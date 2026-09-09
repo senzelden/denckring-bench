@@ -105,6 +105,20 @@ parameters differ from the fixture's inherits no such proof, which is a real lim
 recorded here rather than papered over: for parameterised instances the honest
 claim is that the *form* is satisfiable, not that these exact parameters are.
 
+**The proofs are not equally strong, and the difference is recorded upstream.** A
+`constructed` fixture proves the form is reachable *under this checker's reading of
+it* — which is the same reading the benchmark will grade against, so the proof and
+the grader share whatever misunderstanding they share. An `external` one is a
+published text somebody wrote before the checker existed, and proves the form is
+reachable in the world.
+
+As of `denckring` 0.1.1, **40 of 122 rows have a passing external case**; the other
+82 rest on a constructed proof. Note the qualifier: 54 rows carry external evidence,
+but 14 of those are `satisfied: false` cases — a documented refusal is evidence about
+the *reading* and no evidence at all that the form is reachable. Tier assignment
+should prefer rows with an external existence proof, and any published per-row
+result should say which kind it had.
+
 ### D5. Partial credit and repair are first-class, because they are what is new
 
 `Report.score` is continuous and monotone in violation count, with
@@ -133,11 +147,32 @@ paraphrase of a task.
 
 ### D7. Every run emits a manifest that reproduces it
 
-`denckring` 0.1.0's successor stamps `provenance` on every `Report` and
-`Production`: package version, an independently-moving schema version, the pack
-that answered and the versions of the data distributions it read, the
-`fold_diacritics` policy, and the seed. A run manifest carries that plus the model
-id, sampling parameters, the instance seed and the prompt template version.
+`denckring` stamps `provenance` on every `Report` and `Production`, and has since
+0.1.1: package version, an independently-moving schema version, the pack that
+answered and the versions of the data distributions it read, the `fold_diacritics`
+policy, and the seed. Verified against a clean install from PyPI:
+
+```json
+{"denckring": "0.1.1", "schema_version": "1.0",
+ "pack": {"lang": "en", "pack": "EnglishDataPack",
+          "data": {"denckring-en-data": "0.1.1"}},
+ "fold_diacritics": true, "seed": null}
+```
+
+The data versions are a map rather than one string because German is three
+distributions layered by one pack, and a single version there would be a lie about
+two of them. `schema_version` moves independently of the release, so a caller
+parsing these objects can tell a shape change from a patch.
+
+A run manifest carries that plus the model id, sampling parameters, the instance
+seed, the prompt template version — **and the wall-clock time the run started**.
+
+**The timestamp belongs here and deliberately not on the `Report`.** A verdict is
+reproducible from versions and a seed; a clock adds nothing you can re-run from, and
+stamping one would make the same input produce a different object every time, which
+costs equality, caching and the round-trip tests. A benchmark *run*, unlike a
+verdict, genuinely is an event — it happened once, against model weights that may be
+withdrawn or silently revised — so the time is part of what makes it citable.
 
 A published number that cannot be reproduced from its own metadata is an anecdote.
 
@@ -147,12 +182,22 @@ A published number that cannot be reproduced from its own metadata is an anecdot
 constraint wrongly produces a wrong score wearing a deterministic justification,
 which is worse than an obviously fuzzy metric because nobody argues with it.
 
-The mitigation is upstream and is measurable: as of 2026-09-07, **38 of 532 golden
-cases (7.1%) name a source outside the `denckring` repository**; 491 were written
-for its suite and 3 were produced by the implementation they test. `denckring eval`
-reports that split on its own third line. Raising it is the single most valuable
-thing that can be done for this benchmark's credibility, and it happens in the
-other repository.
+The mitigation is upstream and is measurable: as of `denckring` 0.1.1
+(2026-09-09), **66 of 560 golden cases (11.8%) name a source outside the `denckring`
+repository**, up from 38 of 532 (7.1%) at 0.1.0; 491 were written for its suite and 3
+were produced by the implementation they test. `denckring eval` reports that split on
+its own third line. Raising it is the single most valuable thing that can be done for
+this benchmark's credibility, and it happens in the other repository.
+
+**That it works is no longer a hope.** The texts added between 0.1.0 and 0.1.1 found
+four defects the 491 author-written cases could not, three of them in exactly the
+shape this risk names — a checker reading a constraint more narrowly than its own
+catalogue entry promised. Refrains were compared byte-for-byte, so a villanelle
+returning `Tourterelle:` and then `Tourterelle.` was read as broken; `anaphora` and
+`epistrophe` were defined over "successive clauses or lines" and implemented over
+lines only, so the most quoted epistrophe in English was invisible to the row named
+for its figure. Had the benchmark shipped on 0.1.0, it would have scored models
+against all three, deterministically and wrongly.
 
 **French is capped at 104 of 122 rows, permanently.** The 18 gaps are accentual
 metres blocked on `stress`, which French does not have lexically. Tier C must
