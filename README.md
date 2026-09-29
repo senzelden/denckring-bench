@@ -22,9 +22,14 @@ uv run denckring-bench pool                                  # eligible rows, ex
 uv run denckring-bench run --fake --seed 1                   # offline, minted instances
 uv run denckring-bench run --fake --fixture-params --seed 1  # offline, golden cases; pass@1 1.0
 uv run denckring-bench run --seed 1                          # live: SPENDS MONEY
+uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with repair@k
 ```
 
 A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv). While
 `denckring` comes from the sibling checkout it also needs `--allow-unreleased-upstream`; the
 manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
 given.
+
+`--repair-rounds K` feeds each scored, unsatisfied answer's violations back up to K times and
+reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
+run can make up to `(1 + K)` times as many calls; the live run prints that range before it starts.

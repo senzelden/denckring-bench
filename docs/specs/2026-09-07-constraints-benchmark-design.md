@@ -198,6 +198,19 @@ confused, at the cost of two pass numbers per run. Aggregates split by family an
 kind (D4). The failure taxonomy is, for now, raw `violation.rule` counts. The mapping this
 section calls for does not exist yet.
 
+`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). Only an
+answer that was scored and unsatisfied is repaired. The feedback is rendered from its `Report`
+alone: a lead line, the score, one line per violation with whichever of rule, found, expected
+and offset are set, at most 20 then "... and N more", and the first prompt's fence instruction.
+It is versioned and English only. A chain ends at the first satisfied or unscored attempt, or
+after K rounds. Earlier answers go back to the API exactly as it returned them, thinking blocks
+included, and the history is only appended to; those blocks stay out of the result JSON.
+`repair_at_k[k]`, k = 0..K, is over the instances scored at round 0, so `repair_at_k[0]` is
+`pass@1` and the list never falls. A repair that ends unscored stays a failure and is counted
+(`repair_unscored`). Round 0's tokens stay in `tokens_in`/`tokens_out` and the repairs' are
+counted apart, so a run with repairs compares with one without. **Cost:** each round is one more
+call for every instance still unsatisfied, up to `(1 + K)` times the calls of a single-turn run.
+
 **Cost:** `rule` strings are explicitly *not* stable upstream (the README says so).
 The taxonomy must therefore be built as a mapping this repository owns, and
 expected to need maintenance across `denckring` releases.
@@ -256,11 +269,13 @@ seed, the prompt template version — **and the wall-clock time the run started*
 **As built.** The manifest has `bench_version`; `denckring_provenance`; `model_id`; `sampling`
 (`max_tokens` and `effort`); the run `seed`, `n`, `lang` and `origin` (`minted` or `fixture`;
 a fixture run records `n` as `null`, and its instances do not depend on the seed);
-`prompt_template_version`; `word_source` (distribution, version and filter of the lexicon words
+`prompt_template_version`; `repair_rounds` and `feedback_template_version` (`null` when
+`repair_rounds` is 0); `word_source` (distribution, version and filter of the lexicon words
 are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601); and
 `python_version`. Each instance's own seed comes from the run seed, and each per-instance record
-keeps its parameters, prompt, completion, extraction and full `Report`. `denckring_provenance`
-is `Report.provenance` without `fold_diacritics`. That field is the policy one check applied,
+keeps its parameters, prompt, completion, extraction and full `Report`, and under `repairs` the
+same for each repair attempt, feedback prompt included; it is journalled once its chain ends.
+`denckring_provenance` is `Report.provenance` without `fold_diacritics`. That field is the policy one check applied,
 a check parameter that is `null` where a procedure compares no letters, so it differs between
 rows of one healthy run. It stays on each record's `Report`. Two scored records whose remaining
 provenance differs make the run fail rather than publish a mixed number. So that such a
