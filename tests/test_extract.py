@@ -128,6 +128,28 @@ EXTRACT_TEST_CASES = [
         "two_fenced_blocks",
     ),
     ("```\nNot closed", None, "ambiguous", None, "unclosed_fence"),
+    # Regression tests: unpaired extra fence and closing fence with info
+    (
+        "```\nA\n```\nB\n```",
+        None,
+        "ambiguous",
+        None,
+        "regression_unpaired_extra_fence",
+    ),
+    (
+        "```\nA\n```\nB",
+        None,
+        "fenced",
+        "A",
+        "commentary_after_closed_block",
+    ),
+    (
+        "```\nA\n```python\n```",
+        None,
+        "fenced",
+        "A\n```python",
+        "closing_fence_cannot_have_info_string",
+    ),
     # Refusal override
     (
         "```\nI can't do that\n```",
