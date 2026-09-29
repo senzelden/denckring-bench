@@ -59,7 +59,9 @@ EXTRACT_TEST_CASES = [
         "Content\n\n",
         "fenced_preserves_multiple_trailing_newlines",
     ),
-    ("```\n```", None, "fenced", "", "fenced_empty_content"),
+    ("```\n```", None, "empty", None, "fenced_empty_content"),
+    ("```\n  \n\t\n```", None, "empty", None, "fenced_whitespace_only_content"),
+    ("Here:\n```\n \n```\nDone", None, "empty", None, "fenced_whitespace_with_commentary"),
     # Fenced: info string variants
     ("```python\nContent\n```", None, "fenced", "Content", "fence_info_python"),
     ("```javascript\nContent\n```", None, "fenced", "Content", "fence_info_javascript"),

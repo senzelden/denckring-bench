@@ -45,7 +45,7 @@ def extract(response: str, *, stop_reason: str | None = None) -> Extraction:
     Logic:
         1. If stop_reason is "refusal", return refused status.
         2. Parse fences using a line-based state machine (outside/inside block).
-        3. Return status based on number of completed fence blocks: 0→bare, 1→fenced, ≥2→ambiguous.
+        3. Return status based on number of completed fence blocks: 0→bare, 1→fenced (empty if whitespace-only), ≥2→ambiguous.
         4. Unclosed block at end of input → ambiguous.
     """
     # Normalize CRLF to LF — the only permitted alteration
@@ -108,6 +108,8 @@ def extract(response: str, *, stop_reason: str | None = None) -> Extraction:
         # Exactly one completed block: fenced
         content_lines, _ = blocks[0]
         text = "\n".join(content_lines)
+        if not text.strip():
+            return Extraction(status="empty", text=None)
         return Extraction(status="fenced", text=text)
 
     else:
