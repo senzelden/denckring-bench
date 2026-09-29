@@ -4,12 +4,10 @@ import pytest
 from denckring import prompt_hint
 
 from denckring_bench.mint import Instance, mint, mintable_pool
-from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION, render_prompt
+from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_TEMPLATE_VERSION, render_prompt
 
-FENCE = (
-    "Write only the text itself. Put it inside a single fenced code block (```), "
-    "with nothing else inside the block."
-)
+#: The module's own wrapper text, so the pin below fires when it changes.
+FENCE = _FENCE_INSTRUCTION["en"]
 
 
 def _pool_instances() -> list[Instance]:
@@ -18,10 +16,12 @@ def _pool_instances() -> list[Instance]:
 
 
 def test_wrapper_text_is_pinned_to_the_template_version() -> None:
-    assert (PROMPT_TEMPLATE_VERSION, FENCE) == (
+    assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION) == (
         "1",
-        "Write only the text itself. Put it inside a single fenced code block (```), "
-        "with nothing else inside the block.",
+        {
+            "en": "Write only the text itself. Put it inside a single fenced code block (```), "
+            "with nothing else inside the block."
+        },
     ), "wrapper text changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
