@@ -24,6 +24,10 @@ FEEDBACK_TEMPLATE_VERSION: str = "1"
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
 
+#: A `found` or `expected` value longer than this is cut to it and ends in an ellipsis, so one
+#: checker that reports whole paragraphs cannot make every repair round expensive.
+MAX_FEEDBACK_VALUE_CHARS: int = 200
+
 _FENCE_INSTRUCTION: dict[Lang, str] = {
     "en": (
         "Write only the text itself. Put it inside a single fenced code block (```), "
@@ -65,8 +69,19 @@ def render_prompt(instance: Instance) -> str:
 
 
 def _quote(value: str) -> str:
-    """One line whatever the value holds: newlines and quotes escaped, non-ASCII kept."""
+    """One line whatever the value holds: newlines and quotes escaped, non-ASCII kept, and at
+    most `MAX_FEEDBACK_VALUE_CHARS` characters of it."""
+    if len(value) > MAX_FEEDBACK_VALUE_CHARS:
+        value = value[:MAX_FEEDBACK_VALUE_CHARS] + "…"
     return json.dumps(value, ensure_ascii=False)
+
+
+def _score(report: Report) -> float:
+    """The score to print. An unsatisfied score that would round to 1.000 prints as 0.999, so
+    the feedback never tells the model its failed text is perfect."""
+    if not report.satisfied and f"{report.score:.3f}" == "1.000":
+        return 0.999
+    return report.score
 
 
 def _violation_line(violation: Violation, text: dict[str, str]) -> str:
@@ -86,7 +101,7 @@ def render_feedback(report: Report, lang: Lang) -> str:
     if text is None:
         raise ValueError(f"no feedback template for language {lang!r}")
     instruction = _fence_instruction(lang)
-    lines = [text["lead"], text["score"].format(score=report.score)]
+    lines = [text["lead"], text["score"].format(score=_score(report))]
     shown = report.violations[:MAX_FEEDBACK_VIOLATIONS]
     lines += [_violation_line(v, text) for v in shown]
     if hidden := len(report.violations) - len(shown):

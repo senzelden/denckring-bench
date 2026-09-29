@@ -8,6 +8,7 @@ from denckring_bench.prompts import (
     _FENCE_INSTRUCTION,
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
+    MAX_FEEDBACK_VALUE_CHARS,
     MAX_FEEDBACK_VIOLATIONS,
     PROMPT_LANGS,
     PROMPT_TEMPLATE_VERSION,
@@ -153,3 +154,22 @@ def test_a_first_prompt_is_never_taken_for_feedback(instance: Instance) -> None:
 
 def test_feedback_is_recognised() -> None:
     assert is_feedback(render_feedback(_report([]), "en"))
+
+
+@pytest.mark.parametrize("score", [0.9995, 0.99951, 0.99999999])
+def test_an_unsatisfied_score_never_prints_as_perfect(score: float) -> None:
+    report = _report([Violation(rule="r", found="f", expected="e")], score=score)
+    score_line = render_feedback(report, "en").splitlines()[1]
+    assert not score_line.startswith("Score: 1.000"), score_line
+
+
+def test_long_values_are_cut_with_an_ellipsis() -> None:
+    long = "x" * (MAX_FEEDBACK_VALUE_CHARS * 5)
+    line = render_feedback(
+        _report([Violation(rule="r", found=long, expected=long)]), "en"
+    ).splitlines()[2]
+    cut = "x" * MAX_FEEDBACK_VALUE_CHARS + "…"
+    assert line == f'- rule r, found "{cut}", expected "{cut}"'
+    exact = "y" * MAX_FEEDBACK_VALUE_CHARS
+    kept = render_feedback(_report([Violation(rule="r", found=exact, expected="e")]), "en")
+    assert f'found "{exact}"' in kept, "a value at the cap is kept whole"
