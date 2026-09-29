@@ -182,6 +182,17 @@ def test_a_crashed_run_keeps_its_journal_and_fails(
     assert len(lines) == 1 + 2
 
 
+def test_a_run_refuses_to_overwrite_an_existing_result(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    out.write_text("an earlier, paid result\n", encoding="utf-8")
+    args = ["run", "--fake", "--seed", "1", "--limit", "2", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2
+    assert "exists" in result.output
+    assert out.read_text(encoding="utf-8") == "an earlier, paid result\n"
+    assert not (tmp_path / "run.json.jsonl").exists()
+
+
 def test_a_rerun_refuses_to_overwrite_a_crashed_runs_journal(tmp_path: Path) -> None:
     out = tmp_path / "run.json"
     journal = tmp_path / "run.json.jsonl"

@@ -151,6 +151,10 @@ def run_command(
     # Records land here as they complete, so a crash or Ctrl-C keeps the paid completions; it
     # is removed once the result JSON, which holds the same records, is written.
     journal = path.with_name(path.name + ".jsonl")
+    if path.exists():
+        # An earlier result may be a paid run; never overwrite it.
+        typer.echo(f"error: {path} exists; move it aside or choose another --out", err=True)
+        raise typer.Exit(2)
     if journal.exists():
         # A leftover journal is an earlier run that crashed; it may hold paid completions.
         typer.echo(
