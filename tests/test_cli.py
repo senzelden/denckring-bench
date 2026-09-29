@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import anthropic
 import denckring
@@ -6,6 +7,7 @@ import pytest
 from typer.testing import CliRunner
 
 from denckring_bench import cli as cli_module
+from denckring_bench import run as run_module
 from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
 from denckring_bench.manifest import RunResult
@@ -143,3 +145,36 @@ def test_empty_plan_exits_nonzero_and_writes_nothing(
     assert result.exit_code == 1
     assert "plan is empty" in result.output
     assert not out.exists()
+
+
+def test_a_finished_run_removes_its_journal(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--limit", "2", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert out.exists()
+    assert not (tmp_path / "run.json.jsonl").exists()
+
+
+def test_a_crashed_run_keeps_its_journal_and_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = 0
+    real_check = denckring.check
+
+    def check(*args: Any, **kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 4:  # the provenance probe, then instances 1 and 2; instance 3 crashes
+            raise RuntimeError("checker bug")
+        return real_check(*args, **kwargs)
+
+    monkeypatch.setattr(run_module, "check", check)
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--limit", "5", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code != 0
+    assert isinstance(result.exception, RuntimeError)
+    assert not out.exists()
+    lines = (tmp_path / "run.json.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1 + 2

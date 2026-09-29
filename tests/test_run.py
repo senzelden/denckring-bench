@@ -2,11 +2,14 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
 
 import pytest
 from denckring import check
 
 from denckring_bench import run as run_module
+from denckring_bench.manifest import Manifest
 from denckring_bench.mint import from_fixture, mint, mintable_pool
 from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import render_prompt
@@ -334,3 +337,56 @@ def test_provenance_fallback_is_computed_before_any_model_call(
     with pytest.raises(RuntimeError, match="no provenance"):
         run(rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=2, excluded=[])
     assert model.calls == 0
+
+
+# --- the journal: records persisted as they land (a crash must not lose paid completions) ---
+
+
+def _journal_lines(path: Path) -> tuple[Manifest, list[InstanceRecord]]:
+    first, *rest = path.read_text(encoding="utf-8").splitlines()
+    return Manifest.model_validate_json(first), [
+        InstanceRecord.model_validate_json(line) for line in rest
+    ]
+
+
+def test_journal_holds_the_manifest_then_every_record(rows: list[Row], tmp_path: Path) -> None:
+    journal = tmp_path / "run.json.jsonl"
+    result = run(
+        rows, FakeModel(lambda p: "x"), PARAMS, lang="en", seed=4, n=1, origin="minted",
+        limit=3, excluded=[], journal=journal,
+    )  # fmt: skip
+    manifest, records = _journal_lines(journal)
+    assert records == result.records
+    assert (manifest.seed, manifest.model_id, manifest.limit) == (4, "fake", 3)
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, RuntimeError])
+def test_a_crash_on_instance_3_leaves_the_first_2_records_and_propagates(
+    rows: list[Row], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[BaseException]
+) -> None:
+    real_check = check
+
+    def crashing_check(procedure_id: str, text: str, **kwargs: Any) -> Any:
+        if text == "BOOM":  # an unguarded checker bug (ruling R22)
+            raise RuntimeError("checker bug")
+        return real_check(procedure_id, text, **kwargs)
+
+    def third(prompt: str) -> Completion:
+        if error is KeyboardInterrupt:
+            raise KeyboardInterrupt
+        return _completion("BOOM")
+
+    monkeypatch.setattr(run_module, "check", crashing_check)
+    model = Scripted([lambda p: _completion("x"), lambda p: _completion("x"), third])
+    journal = tmp_path / "run.json.jsonl"
+    with pytest.raises(error):
+        run(
+            rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=5,
+            excluded=[], journal=journal,
+        )  # fmt: skip
+    manifest, records = _journal_lines(journal)
+    assert manifest.seed == 0
+    assert len(records) == 2
+    assert [r.instance for r in records] == plan_instances(
+        rows, lang="en", seed=0, n=1, origin="minted"
+    )[:2]

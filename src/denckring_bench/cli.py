@@ -118,6 +118,11 @@ def run_command(
     else:
         client = AnthropicModel(model)
         typer.echo(f"planned: {len(plan)} instances against {model} (real API calls)")
+    path = out if out is not None else _default_out(client.id, seed)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Records land here as they complete, so a crash or Ctrl-C keeps the paid completions; it
+    # is removed once the result JSON, which holds the same records, is written.
+    journal = path.with_name(path.name + ".jsonl")
     result = run(
         rows,
         client,
@@ -128,10 +133,10 @@ def run_command(
         origin=origin,
         limit=limit,
         excluded=excluded,
+        journal=journal,
     )
-    path = out if out is not None else _default_out(client.id, seed)
-    path.parent.mkdir(parents=True, exist_ok=True)
     result.write(path)
+    journal.unlink()
     _summary(result, path)
 
 

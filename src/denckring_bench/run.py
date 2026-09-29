@@ -3,12 +3,18 @@
 A model call that raises is caught per instance and recorded, so one network error cannot lose a
 run (ruling R22). Rendering and checking are not guarded: an exception there is a bug in this
 repository or upstream, and hiding it would publish a wrong number.
+
+Because those exceptions (and a Ctrl-C) still end the run, each record is appended to a journal
+as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
+then one `InstanceRecord` per line. A crash then costs the run, not the completions paid for.
 """
 
 import platform
 import random
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 from denckring import check
@@ -115,8 +121,14 @@ def run(
     limit: int | None,
     excluded: list[Exclusion],
     clock: Callable[[], datetime] = _utc_now,
+    journal: Path | None = None,
 ) -> RunResult:
-    """Run every planned instance (the first `limit`, if given) and aggregate."""
+    """Run every planned instance (the first `limit`, if given) and aggregate.
+
+    With `journal`, the partial manifest and then each record are appended to it as they land
+    (the file is truncated first); on any exception the journal keeps what was done and the
+    exception propagates.
+    """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
     started = clock()
@@ -130,24 +142,39 @@ def run(
         raise ValueError("the plan is empty: no instances to run")
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
-    records = [run_instance(i, by_id[i.procedure_id], model, params) for i in plan]
-    manifest = Manifest(
-        bench_version=__version__,
-        denckring_provenance=run_provenance(records) or fallback_provenance,
-        model_id=model.id,
-        sampling=params,
-        seed=seed,
-        n=n,
-        lang=lang,
-        origin=origin,
-        prompt_template_version=PROMPT_TEMPLATE_VERSION,
-        word_source=word_source(lang) if origin == "minted" else None,
-        limit=limit,
-        started_at=started.astimezone(UTC).isoformat(),
-        python_version=platform.python_version(),
-    )
+
+    def manifest(provenance: dict[str, Any] | None) -> Manifest:
+        return Manifest(
+            bench_version=__version__,
+            denckring_provenance=provenance,
+            model_id=model.id,
+            sampling=params,
+            seed=seed,
+            n=n,
+            lang=lang,
+            origin=origin,
+            prompt_template_version=PROMPT_TEMPLATE_VERSION,
+            word_source=word_source(lang) if origin == "minted" else None,
+            limit=limit,
+            started_at=started.astimezone(UTC).isoformat(),
+            python_version=platform.python_version(),
+        )
+
+    records: list[InstanceRecord] = []
+    with ExitStack() as stack:
+        sink = None
+        if journal is not None:
+            sink = stack.enter_context(journal.open("w", encoding="utf-8"))
+            sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
+            sink.flush()
+        for instance in plan:
+            record = run_instance(instance, by_id[instance.procedure_id], model, params)
+            records.append(record)
+            if sink is not None:
+                sink.write(record.model_dump_json() + "\n")
+                sink.flush()
     return RunResult(
-        manifest=manifest,
+        manifest=manifest(run_provenance(records) or fallback_provenance),
         aggregates=Aggregates.from_records(records),
         excluded=excluded,
         records=records,

@@ -260,7 +260,10 @@ keeps its parameters, prompt, completion, extraction and full `Report`. `denckri
 is `Report.provenance` without `fold_diacritics`. That field is the policy one check applied,
 a check parameter that is `null` where a procedure compares no letters, so it differs between
 rows of one healthy run. It stays on each record's `Report`. Two scored records whose remaining
-provenance differs make the run fail rather than publish a mixed number.
+provenance differs make the run fail rather than publish a mixed number. So that such a
+failure, a checker bug or a Ctrl-C does not discard completions already paid for, `run` appends
+the manifest as known before the first model call and then each record, as it lands, to
+`<out>.jsonl`; the CLI removes that journal once `<out>` is written.
 
 There is no temperature, since the default model rejects non-default sampling, so `effort` is
 the recorded knob. There is no refusal fallback either. A refusal is recorded as a refusal with
