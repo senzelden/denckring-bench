@@ -34,7 +34,7 @@ denckring = { path = "../denckring", editable = true }
 denckring-en-data = { path = "../denckring/packages/denckring-en-data", editable = true }
 
 [dependency-groups]
-dev = ["pytest", "mypy", "ruff"]
+dev = ["pytest", "mypy", "ruff", "httpx2>=2.13.1"]
 
 [tool.ruff]
 line-length = 100
