@@ -200,9 +200,10 @@ section calls for does not exist yet.
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). Only an
 answer that was scored and unsatisfied is repaired. The feedback is rendered from its `Report`
-alone: a lead line, the score, one line per violation with whichever of rule, found, expected
-and offset are set, at most 20 then "... and N more", and the first prompt's fence instruction.
-It is versioned and English only. A chain ends at the first satisfied or unscored attempt, or
+alone: a lead line, the score (an unsatisfied one never printed as 1.000), one line per
+violation with whichever of rule, found, expected and offset are set (values cut at 200
+characters), at most 20 then "... and N more", and the first prompt's fence instruction. It is
+versioned and English only. A chain ends at the first satisfied or unscored attempt, or
 after K rounds. Earlier answers go back to the API exactly as it returned them, thinking blocks
 included, and the history is only appended to; those blocks stay out of the result JSON.
 `repair_at_k[k]`, k = 0..K, is over the instances scored at round 0, so `repair_at_k[0]` is
@@ -275,13 +276,13 @@ are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601)
 `python_version`. Each instance's own seed comes from the run seed, and each per-instance record
 keeps its parameters, prompt, completion, extraction and full `Report`, and under `repairs` the
 same for each repair attempt, feedback prompt included; it is journalled once its chain ends.
-`denckring_provenance` is `Report.provenance` without `fold_diacritics`. That field is the policy one check applied,
-a check parameter that is `null` where a procedure compares no letters, so it differs between
-rows of one healthy run. It stays on each record's `Report`. Two scored records whose remaining
-provenance differs make the run fail rather than publish a mixed number. So that such a
-failure, a checker bug or a Ctrl-C does not discard completions already paid for, `run` appends
-the manifest as known before the first model call and then each record, as it lands, to
-`<out>.jsonl`; the CLI removes that journal once `<out>` is written.
+`denckring_provenance` is `Report.provenance` without `fold_diacritics`. That field is the
+policy one check applied, a check parameter that is `null` where a procedure compares no letters,
+so it differs between rows of one healthy run. It stays on each record's `Report`. Two scored
+records whose remaining provenance differs make the run fail rather than publish a mixed number.
+So that such a failure, a checker bug or a Ctrl-C does not discard completions already paid for,
+`run` appends the manifest as known before the first model call and then each record, as it
+lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written.
 
 `upstream_source` is `null` for a released install. When `denckring` is installed from a path,
 an editable checkout, a VCS URL or an archive (it has a PEP 610 `direct_url.json`), it records
