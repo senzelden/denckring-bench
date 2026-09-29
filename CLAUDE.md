@@ -40,3 +40,11 @@ While those sources are in place, a live run refuses to start unless given
 not. Every run, fake or live, records the direct URL, the checkout's `HEAD` and a dirty flag in
 the manifest's `upstream_source` (`src/denckring_bench/upstream.py`). Commit upstream before a
 live run, so `dirty` is false and `HEAD` names the code measured.
+
+## Upstream internals in use
+
+Beyond `denckring.__all__`, the bench imports `denckring.core.hints` (`placeholders`),
+`denckring.eval.harness` (`golden_cases`, `unmet_requirements`, `GoldenCase`),
+`denckring.core.registry`, `denckring.core.errors` and `denckring.lang` (`get_pack`). None of
+these is a published API, so re-check every one of them against each upstream release before
+bumping the pin (`grep -rn "from denckring\." src tests`).
