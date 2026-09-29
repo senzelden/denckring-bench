@@ -44,8 +44,9 @@ class Instance(BaseModel):
 
     A minted instance (`origin="minted"`) carries only its row's placeholder parameters, drawn
     from `seed`; everything else is the row's default. A fixture instance
-    (`origin="fixture"`, `seed=None`) carries its golden case's FULL params, so checking the
-    case's text with them reproduces the case's recorded verdict.
+    (`origin="fixture"`, `seed=None`) carries its golden case's full params, so checking the
+    case's text with them reproduces the case's recorded verdict; only cases whose unstated
+    params are at their defaults become instances (ruling R28).
     """
 
     model_config = ConfigDict(frozen=True)
@@ -252,6 +253,20 @@ def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:
     return rows, excluded
 
 
+def _unstated_non_default(procedure_id: str, params: dict[str, Any], stated: set[str]) -> bool:
+    """Whether `params` sets a parameter the hint does not state away from its default.
+
+    A required unstated parameter (a `source` text) has no default, so it always counts.
+    """
+    model = get(procedure_id).params_model()
+    given = model.model_validate(params)
+    return any(
+        field.is_required() or getattr(given, name) != field.get_default(call_default_factory=True)
+        for name, field in model.model_fields.items()
+        if name not in stated
+    )
+
+
 @cache
 def _fixture_instances(lang: Lang) -> dict[str, tuple[Instance, ...]]:
     """Every renderable fixture instance in `lang`, by procedure id; built once per process."""
@@ -264,7 +279,14 @@ def _fixture_instances(lang: Lang) -> dict[str, tuple[Instance, ...]]:
             continue
         # A placeholder the case leaves unset (or `None`) is one its checker infers from the
         # text (`snowball`'s `start`): the prompt cannot state it, so it cannot be rendered.
-        if any(case.params.get(name) is None for name in placeholders(template)):
+        stated = set(placeholders(template))
+        if any(case.params.get(name) is None for name in stated):
+            continue
+        # Ruling R28: the prompt states only the placeholders, so a case that sets any other
+        # parameter away from its default (`pangram`'s `perfect`) would be graded on a
+        # stricter task than the model was given. Compared after validation, so a case that
+        # spells out a default is kept.
+        if _unstated_non_default(case.procedure, dict(case.params), stated):
             continue
         out.setdefault(case.procedure, []).append(
             Instance(
@@ -279,6 +301,7 @@ def _fixture_instances(lang: Lang) -> dict[str, tuple[Instance, ...]]:
 
 
 def from_fixture(procedure_id: str, lang: Lang = "en") -> list[Instance]:
-    """One instance per satisfied golden case of the row that the pack can check and whose
-    prompt can be rendered (every hint placeholder set); none if the row has no such case."""
+    """One instance per satisfied golden case of the row that the pack can check, whose
+    prompt can be rendered (every hint placeholder set) and which leaves every parameter the
+    hint does not state at its default (ruling R28); none if the row has no such case."""
     return list(_fixture_instances(lang).get(procedure_id, ()))

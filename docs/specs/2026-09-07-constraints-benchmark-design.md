@@ -335,8 +335,10 @@ branch, English only:
   also needs an English hint and a satisfied golden case the pack can check, and no row fails
   on those today. `denckring-bench pool` prints the rows and every exclusion by reason.
 - `denckring-bench run --fake --fixture-params --seed 1` runs the whole loop offline, for
-  free. It uses each row's renderable golden cases as instances (34 instances over 33 rows,
-  since 11 rows have no fixture whose hint placeholders are all set) and a fake model that
+  free. It uses each row's renderable golden cases as instances (32 instances over 32 rows,
+  since 12 rows have no fixture whose hint placeholders are all set and whose other
+  parameters are at their defaults: a case like `pangram` with `perfect` would grade a
+  stricter task than its prompt states) and a fake model that
   answers with their golden texts, so every stage is exercised against a known outcome of
   `pass@1` 1.0.
 - A live run is `denckring-bench run --seed N` without `--fake`. It calls the Anthropic API

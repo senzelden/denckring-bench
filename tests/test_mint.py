@@ -201,7 +201,12 @@ def test_fixture_instances_carry_full_case_params_and_reproduce_the_verdict() ->
     for row in phase1_pool("en").eligible:
         instances = from_fixture(row.procedure_id, "en")
         texts = [c for c in cases if c.procedure == row.procedure_id and c.satisfied]
-        renderable = [c for c in texts if from_fixture_renders(row.procedure_id, c.params)]
+        renderable = [
+            c
+            for c in texts
+            if from_fixture_renders(row.procedure_id, c.params)
+            and not _unstated_non_defaults(row.procedure_id, c.params)
+        ]
         assert len(instances) == len(renderable)
         for instance, case in zip(instances, renderable, strict=True):
             assert instance == Instance(
@@ -225,6 +230,35 @@ def from_fixture_renders(procedure_id: str, params: dict[str, Any]) -> bool:
     """A case is renderable when every placeholder of the row's hint is set (not None)."""
     template = get(procedure_id).meta.prompt_hints["en"]
     return all(params.get(name) is not None for name in placeholders(template))
+
+
+def _unstated_non_defaults(procedure_id: str, params: dict[str, Any]) -> dict[str, Any]:
+    """Params the hint does not state whose validated value is not the field's default."""
+    model = get(procedure_id).params_model()
+    validated = model.model_validate(params)
+    stated = _placeholders(procedure_id)
+    return {
+        name: getattr(validated, name)
+        for name, field in model.model_fields.items()
+        if name not in stated
+        and getattr(validated, name) != field.get_default(call_default_factory=True)
+    }
+
+
+def test_every_fixture_instance_leaves_unstated_params_at_their_defaults() -> None:
+    # Ruling R28: the prompt states only the placeholders, so the checker must grade nothing
+    # else; a golden case that tightens an unstated switch would grade a stricter task.
+    total = 0
+    for row in phase1_pool("en").eligible:
+        for instance in from_fixture(row.procedure_id, "en"):
+            assert not _unstated_non_defaults(row.procedure_id, instance.params), instance
+            total += 1
+    assert total
+
+
+def test_the_perfect_pangram_case_is_not_a_fixture_instance() -> None:
+    assert all(not i.params.get("perfect") for i in from_fixture("pangram", "en"))
+    assert from_fixture("pangram", "en"), "the plain pangram case should remain"
 
 
 def test_every_fixture_instance_renders() -> None:
