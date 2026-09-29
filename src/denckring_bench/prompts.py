@@ -6,13 +6,14 @@ text from exactly one (ruling R13).
 """
 
 from denckring import prompt_hint
+from denckring.core.protocol import Lang
 
 from denckring_bench.mint import Instance
 
 #: Bump whenever the wrapper text changes; recorded in the run manifest (spec D7).
 PROMPT_TEMPLATE_VERSION: str = "1"
 
-_FENCE_INSTRUCTION = {
+_FENCE_INSTRUCTION: dict[Lang, str] = {
     "en": (
         "Write only the text itself. Put it inside a single fenced code block (```), "
         "with nothing else inside the block."
