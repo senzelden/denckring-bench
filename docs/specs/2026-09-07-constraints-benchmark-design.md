@@ -355,6 +355,7 @@ branch, English only:
   stricter task than its prompt states) and a fake model that
   answers with their golden texts, so every stage is exercised against a known outcome of
   `pass@1` 1.0.
-- A live run is `denckring-bench run --seed N` without `--fake`. It calls the Anthropic API
+- A live run is `denckring-bench run --seed N` without `--fake` (plus
+  `--allow-unreleased-upstream` until the hints are released, D1). It calls the Anthropic API
   once per instance (44 at the default `n=1`) and **spends money**. No live run has been made,
   and this document contains no model results.
