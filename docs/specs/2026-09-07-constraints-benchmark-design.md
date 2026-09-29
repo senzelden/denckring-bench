@@ -1,7 +1,15 @@
 # A constraints benchmark for language models: design
 
-**Status:** drafted 2026-09-07. Not yet implemented.
-**Depends on:** `denckring` 0.1.0, published to PyPI 2026-09-07.
+**Status:** drafted 2026-09-07; amended 2026-09-29. Phase 1 is implemented on branch
+`feature/phase1` and not released.
+**Depends on:** `denckring` 0.3.1 plus the unreleased `feature/templated-prompt-hints` branch
+(upstream ADR 0050), pending its release. Until then `pyproject.toml` takes `denckring` and
+`denckring-en-data` from `../denckring` through path sources marked TEMPORARY, as `CLAUDE.md`
+records; they go when the release lands.
+
+Figures below that carry no version were measured at 0.1.x. The amendments of 2026-09-29 are
+measured against 0.3.1 plus that branch, where the catalogue has 158 rows and 133 of them are
+implemented.
 
 ## The problem
 
@@ -54,6 +62,10 @@ client in the dependency tree of a package that currently needs three things.
 records the version actually used, which turns staleness into something visible
 in the output rather than something silently assumed.
 
+**Broken on the branch, knowingly.** Phase 1 needs templated hints (D6) that are not yet on
+PyPI, so it builds against a path source. A fresh clone without `../denckring` beside it cannot
+install until the release, and the manifest reports 0.3.1 for code that is not 0.3.1.
+
 ### D2. Instances are minted at evaluation time, not written down
 
 **This is the load-bearing decision.** 100 of the 122 implemented rows are
@@ -71,6 +83,25 @@ repository can have anyway.
 Parameters are drawn from each row's own `params_schema()`, which is already
 published JSON Schema, with a hand-written sampler for the rows whose parameters
 are not uniformly drawable.
+
+**As built (0.3.1 plus the templated-hints branch).** 111 of the 133 implemented rows take a
+parameter. The parameters that define an instance are exactly its hint's placeholders (D6):
+those are the only ones a prompt can tell the model about, so every other parameter stays at
+its default. Each placeholder is drawn by a sampler registered for that `(procedure, parameter)`
+pair, never for a parameter name alone, since `forbidden` is a letter on one row and a word on
+another; else from the schema where it is an `enum`, a boolean or a bounded integer; else the
+row is excluded as `unmintable`. Nothing defaults silently. Words come from upstream's graded
+English lexicon in the pinned `denckring-en-data`, so a draw is reproducible from the lock
+file. Each row's generator is seeded from `seed:procedure:lang`, so adding a row to the pool
+never moves another row's instance.
+
+**Cost, measured:** a row that needs a `source` text or a data document cannot be minted,
+because the prompt cannot carry it, and neither can a placeholder with no sampler. That
+removes 39 of the 83 rows otherwise eligible for Phase 1 in English: 34 need a `source` text or
+a `data` document, and 5 have a placeholder no sampler covers
+(`calculator_word`, `kangaroo_word`, `llull_figure`, `multiple_constraint`, `quenina`). The
+Phase 1 pool is 44 rows. Transformational rows need a source-text channel beside the prompt
+before they can come back.
 
 **Cost:** two runs are not comparable unless they share a seed. D7 makes the seed
 part of the manifest for exactly this reason.
@@ -90,6 +121,18 @@ part of the manifest for exactly this reason.
 
 Mixing these would let a syllable estimate move a headline figure, which is the
 false precision this project's own house style refuses elsewhere.
+
+**As built.** A row is Tier B if its `requires` names `stress`, `phonemes` or any
+`syllables*` capability (upstream spells the one in use `syllables.heuristic`), and Tier A
+otherwise. At 0.3.1 plus the templated-hints branch that gives **90 Tier A and 43 Tier B**
+of 133, against the draft's 81 and 41 of 122 at 0.1.0. Tier C is a language axis over rows,
+not a third value of `tier()`.
+
+Counted by each row's own `languages`, which upstream now defines as authored editorial scope
+rather than capability: English 129 rows (86 A, 43 B), German 46 (42 A, 4 B), French 44 (38 A,
+6 B), and 28 in all three. By capability, on the core German and French packs this repository
+installs, 83 rows run in German and 72 in French. Neither is the 104 the Tier C line assumes,
+and the prompts are the tighter limit anyway (D6).
 
 ### D4. Satisfiability comes from the golden fixtures, not the generators
 
@@ -119,6 +162,17 @@ the *reading* and no evidence at all that the form is reachable. Tier assignment
 should prefer rows with an external existence proof, and any published per-row
 result should say which kind it had.
 
+At 0.3.1 plus the templated-hints branch (2026-09-29), **42 of 133 rows have a passing
+external case**; 56 carry external evidence, 14 of them refusals only. In the Phase 1 English
+pool, 20 of the 44 rows have an external proof.
+
+**A proof counts only if this install can check it.** A golden case may name requirements of
+its own, beyond its row's. Existence proofs are taken only from cases whose requirements the
+installed pack meets, since a case the pack cannot check proves nothing here and its recorded
+verdict need not reproduce. On this install that leaves 664 of 682 cases: all 354 English
+ones, 171 of 181 German and 139 of 147 French. The row figure above is the same either way.
+The run records each row's proof kind, and the aggregates split by it.
+
 ### D5. Partial credit and repair are first-class, because they are what is new
 
 `Report.score` is continuous and monotone in violation count, with
@@ -134,6 +188,14 @@ Metrics: `pass@k`; `score@1` (mean continuous score); **`repair@k`** (pass rate
 after k rounds of violations fed back); per-tier, per-family and per-language
 breakdowns; tokens and latency; and a failure taxonomy keyed on `violation.rule`.
 
+**As built for Phase 1.** Headline `pass@1` and `score@1` are over *scored* instances, those
+whose text was extracted. Beside them go `pass@1 strict`, which counts every unscored instance
+as a failure, and the extraction-failure rate: empty, ambiguous and refused answers plus
+failed model calls, over all instances. Publishing both pass figures stops them being
+confused, at the cost of two pass numbers per run. Aggregates split by family and by proof
+kind (D4). The failure taxonomy is, for now, raw `violation.rule` counts. The mapping this
+section calls for does not exist yet.
+
 **Cost:** `rule` strings are explicitly *not* stable upstream (the README says so).
 The taxonomy must therefore be built as a mapping this repository owns, and
 expected to need maintenance across `denckring` releases.
@@ -144,6 +206,28 @@ expected to need maintenance across `denckring` releases.
 A prompt is that hint plus the instance's rendered parameters. Nothing in the
 prompt path is model-generated, so the benchmark does not measure one model's
 paraphrase of a task.
+
+**Corrected 2026-09-29: D2 and D6 conflicted as written, and the first sentence was wrong.**
+Every hint had been written for the row's default parameters. `lipogram`'s said "the letter
+"e"" whatever `forbidden` was, so a minted instance would have asked for one task while the
+checker judged another. Upstream ADR 0050 (the templated-hints branch) resolves it: hints are
+`str.format` templates over the row's parameters, rendered by `denckring.prompt_hint`, which
+validates values as `check` does and refuses a `None` placeholder rather than phrasing it. A
+prompt here is that rendered hint followed by a versioned wrapper that asks for the text in one
+fenced block (D7 records the version), and an instance's defining parameters are exactly the
+hint's placeholders (D2).
+
+Hints are not in all three languages. On that branch, English has one for all 158 catalogue
+rows, German for 5 and French for 1, and 76 of the 133 implemented rows have a hint in every
+language they declare. The wrapper exists in English only, so Phase 1 runs in English only,
+and Tier C waits on hints that have to be written upstream, not translated here by a model.
+
+**`deterministic: false` is about generation.** 14 rows carry it. Measured on 2026-09-29 on
+this branch, their checkers returned identical `Report`s, provenance aside, for every golden
+case the installed packs can check, both when checked twice in one process and across separate
+processes under different hash seeds. That is 50 of their 62 cases, on 12 of the rows; the
+other two rows need `pos`, which is not installed. The flag describes `apply`, not `check`, so
+it is not a pool criterion. A test keeps check-twice equality for every pool row.
 
 ### D7. Every run emits a manifest that reproduces it
 
@@ -166,6 +250,22 @@ parsing these objects can tell a shape change from a patch.
 
 A run manifest carries that plus the model id, sampling parameters, the instance
 seed, the prompt template version — **and the wall-clock time the run started**.
+
+**As built.** The manifest has `bench_version`; `denckring_provenance`; `model_id`; `sampling`
+(`max_tokens` and `effort`); the run `seed`, `n`, `lang` and `origin` (`minted` or `fixture`);
+`prompt_template_version`; `word_source` (distribution, version and filter of the lexicon words
+are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601); and
+`python_version`. Each instance's own seed comes from the run seed, and each per-instance record
+keeps its parameters, prompt, completion, extraction and full `Report`. `denckring_provenance`
+is `Report.provenance` without `fold_diacritics`. That field is the policy one check applied,
+a check parameter that is `null` where a procedure compares no letters, so it differs between
+rows of one healthy run. It stays on each record's `Report`. Two scored records whose remaining
+provenance differs make the run fail rather than publish a mixed number.
+
+There is no temperature, since the default model rejects non-default sampling, so `effort` is
+the recorded knob. There is no refusal fallback either. A refusal is recorded as a refusal with
+its category, never rescued by a second model, because a fallback silently changes the model
+being measured. The cost is lower coverage, which the extraction-failure rate (D5) shows.
 
 **The timestamp belongs here and deliberately not on the `Report`.** A verdict is
 reproducible from versions and a seed; a clock adds nothing you can re-run from, and
@@ -208,9 +308,35 @@ around its text fails a checker for a reason that is not constraint ability. The
 harness needs an extraction step, and its failure rate must be reported separately
 rather than folded into the score.
 
+As built, extraction is strict and never edits the text inside a fence beyond turning CRLF
+into LF. Exactly one fenced block (backticks at column 0, closed by the same number of
+backticks) gives `fenced`; commentary around one closed block is allowed. A response with no
+well-formed fence gives `bare` and is checked as written, less leading and trailing blank
+lines, with no heuristic stripping of commentary. An unclosed fence or a second block gives
+`ambiguous`, a blank block or blank answer `empty`, and a refusal stop reason `refused`. Only
+`fenced` and `bare` are scored. A model that ignores the fence instruction therefore loses
+under `bare` in plain view, instead of being quietly repaired by a heuristic that could also
+eat a poem's indented lines.
+
 ## Phase 1
 
 Tier A only, one model, `pass@1` and `score@1`, no repair loop, results to JSON.
 Enough to prove the loop end to end: mint an instance, render a prompt, call a
 model, extract the text, check it, aggregate. Everything in D5 beyond `score@1`,
 and tiers B and C, come after that works.
+
+**Built, 2026-09-29, on `feature/phase1`.** Measured against 0.3.1 plus the templated-hints
+branch, English only:
+
+- The pool is 133 rows less 43 Tier B, 4 not offered in English and 3 whose pack lacks
+  `pos`. That leaves 83 eligible, and less the 39 unmintable (D2) it is **44 rows**. A row
+  also needs an English hint and a satisfied golden case the pack can check, and no row fails
+  on those today. `denckring-bench pool` prints the rows and every exclusion by reason.
+- `denckring-bench run --fake --fixture-params --seed 1` runs the whole loop offline, for
+  free. It uses each row's renderable golden cases as instances (34 instances over 33 rows,
+  since 11 rows have no fixture whose hint placeholders are all set) and a fake model that
+  answers with their golden texts, so every stage is exercised against a known outcome of
+  `pass@1` 1.0.
+- A live run is `denckring-bench run --seed N` without `--fake`. It calls the Anthropic API
+  once per instance (44 at the default `n=1`) and **spends money**. No live run has been made,
+  and this document contains no model results.
