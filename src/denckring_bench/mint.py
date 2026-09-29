@@ -252,16 +252,33 @@ def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:
     return rows, excluded
 
 
-def from_fixture(procedure_id: str, lang: Lang = "en") -> list[Instance]:
-    """One instance per satisfied golden case of the row in `lang` that the pack can check."""
-    return [
-        Instance(
-            procedure_id=procedure_id,
-            lang=lang,
-            params=dict(case.params),
-            seed=None,
-            origin="fixture",
+@cache
+def _fixture_instances(lang: Lang) -> dict[str, tuple[Instance, ...]]:
+    """Every renderable fixture instance in `lang`, by procedure id; built once per process."""
+    out: dict[str, list[Instance]] = {}
+    for case in met_cases(lang):
+        if not case.satisfied:
+            continue
+        template = get(case.procedure).meta.prompt_hints.get(lang)
+        if template is None:
+            continue
+        # A placeholder the case leaves unset (or `None`) is one its checker infers from the
+        # text (`snowball`'s `start`): the prompt cannot state it, so it cannot be rendered.
+        if any(case.params.get(name) is None for name in placeholders(template)):
+            continue
+        out.setdefault(case.procedure, []).append(
+            Instance(
+                procedure_id=case.procedure,
+                lang=lang,
+                params=dict(case.params),
+                seed=None,
+                origin="fixture",
+            )
         )
-        for case in met_cases(lang)
-        if case.procedure == procedure_id and case.satisfied
-    ]
+    return {pid: tuple(instances) for pid, instances in out.items()}
+
+
+def from_fixture(procedure_id: str, lang: Lang = "en") -> list[Instance]:
+    """One instance per satisfied golden case of the row that the pack can check and whose
+    prompt can be rendered (every hint placeholder set); none if the row has no such case."""
+    return list(_fixture_instances(lang).get(procedure_id, ()))

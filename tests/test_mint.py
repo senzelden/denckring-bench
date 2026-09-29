@@ -20,6 +20,7 @@ from denckring_bench.mint import (
     mintable_pool,
     word_source,
 )
+from denckring_bench.prompts import render_prompt
 from denckring_bench.tiers import Row, met_cases, phase1_pool
 
 SEEDS = (0, 1, 2, 7, 1234)
@@ -200,8 +201,9 @@ def test_fixture_instances_carry_full_case_params_and_reproduce_the_verdict() ->
     for row in phase1_pool("en").eligible:
         instances = from_fixture(row.procedure_id, "en")
         texts = [c for c in cases if c.procedure == row.procedure_id and c.satisfied]
-        assert len(instances) == len(texts)
-        for instance, case in zip(instances, texts, strict=True):
+        renderable = [c for c in texts if from_fixture_renders(row.procedure_id, c.params)]
+        assert len(instances) == len(renderable)
+        for instance, case in zip(instances, renderable, strict=True):
             assert instance == Instance(
                 procedure_id=row.procedure_id,
                 lang="en",
@@ -217,3 +219,33 @@ def test_fixture_instances_carry_full_case_params_and_reproduce_the_verdict() ->
 
 def test_word_source_names_the_pinned_lexicon_version() -> None:
     assert f"denckring-en-data=={version('denckring-en-data')}" in word_source("en")
+
+
+def from_fixture_renders(procedure_id: str, params: dict[str, Any]) -> bool:
+    """A case is renderable when every placeholder of the row's hint is set (not None)."""
+    template = get(procedure_id).meta.prompt_hints["en"]
+    return all(params.get(name) is not None for name in placeholders(template))
+
+
+def test_every_fixture_instance_renders() -> None:
+    total = 0
+    for row in mintable_pool("en")[0]:
+        for instance in from_fixture(row.procedure_id, "en"):
+            render_prompt(instance)
+            total += 1
+    assert total
+
+
+def test_cases_with_an_unset_placeholder_yield_no_fixture_instance() -> None:
+    # snowball's checker infers `start` from the text, so no golden case sets it.
+    assert from_fixture("snowball", "en") == []
+
+
+def test_fixture_instances_are_built_once_per_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    from_fixture("lipogram", "en")  # warm the cache
+
+    def boom(lang: str) -> None:
+        raise AssertionError("met_cases rebuilt")
+
+    monkeypatch.setattr(mint_module, "met_cases", boom)
+    assert from_fixture("lipogram", "en") == from_fixture("lipogram", "en")

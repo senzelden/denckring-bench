@@ -22,24 +22,10 @@ def rows() -> list[Row]:
     return rows
 
 
-def _renders(row: Row) -> bool:
-    try:
-        for instance in from_fixture(row.procedure_id, "en"):
-            render_prompt(instance)
-    except UnsetHintParameter:
-        return False
-    return True
-
-
 @pytest.fixture(scope="module")
 def fixture_rows(rows: list[Row]) -> list[Row]:
-    """Rows whose fixture instances all render.
-
-    Some golden cases leave a hint placeholder unset because the checker infers it from the
-    text (`snowball`'s `start`); their prompt cannot be rendered, and a fixture run over such a
-    row raises by design (ruling R22), so these tests leave them out.
-    """
-    return [row for row in rows if _renders(row)]
+    """Rows with at least one fixture instance (`from_fixture` skips unrenderable cases)."""
+    return [row for row in rows if from_fixture(row.procedure_id, "en")]
 
 
 def _golden_by_prompt(rows: list[Row]) -> dict[str, str]:
@@ -47,8 +33,9 @@ def _golden_by_prompt(rows: list[Row]) -> dict[str, str]:
     cases = met_cases("en")
     out: dict[str, str] = {}
     for row in rows:
-        own = [c for c in cases if c.procedure == row.procedure_id and c.satisfied]
-        for instance, case in zip(from_fixture(row.procedure_id, "en"), own, strict=True):
+        own = iter(c for c in cases if c.procedure == row.procedure_id and c.satisfied)
+        for instance in from_fixture(row.procedure_id, "en"):
+            case = next(c for c in own if dict(c.params) == instance.params)
             out[render_prompt(instance)] = case.text
     return out
 
@@ -125,10 +112,10 @@ def test_fixture_plan_is_every_fixture_instance_and_ignores_n(rows: list[Row]) -
 # --- one instance ---------------------------------------------------------------------------
 
 
-def test_run_instance_records_row_proof_and_family(rows: list[Row]) -> None:
+def test_run_instance_records_row_proof_and_family(fixture_rows: list[Row]) -> None:
     for row in (
-        next(r for r in rows if r.external_proof),
-        next(r for r in rows if not r.external_proof),
+        next(r for r in fixture_rows if r.external_proof),
+        next(r for r in fixture_rows if not r.external_proof),
     ):
         instance = from_fixture(row.procedure_id, "en")[0]
         record = run_instance(instance, row, FakeModel(lambda p: "x"), PARAMS)
@@ -136,8 +123,8 @@ def test_run_instance_records_row_proof_and_family(rows: list[Row]) -> None:
         assert record.prompt == render_prompt(instance)
 
 
-def test_model_exception_is_recorded_not_raised(rows: list[Row]) -> None:
-    row = rows[0]
+def test_model_exception_is_recorded_not_raised(fixture_rows: list[Row]) -> None:
+    row = fixture_rows[0]
     instance = from_fixture(row.procedure_id, "en")[0]
 
     def boom(prompt: str) -> str:
@@ -148,35 +135,23 @@ def test_model_exception_is_recorded_not_raised(rows: list[Row]) -> None:
     assert (record.completion, record.extraction, record.report) == (None, None, None)
 
 
-def test_unrenderable_fixture_row_raises_rather_than_being_skipped(
+def test_rows_without_a_renderable_fixture_add_nothing_to_a_fixture_plan(
     rows: list[Row], fixture_rows: list[Row]
 ) -> None:
-    unrenderable = [row for row in rows if row not in fixture_rows]
-    if not unrenderable:
-        pytest.skip("every fixture row renders")
-    with pytest.raises(UnsetHintParameter):
-        run(
-            unrenderable[:1],
-            FakeModel(lambda p: "x"),
-            PARAMS,
-            lang="en",
-            seed=0,
-            n=1,
-            origin="fixture",
-            limit=None,
-            excluded=[],
-        )
+    without = [row for row in rows if row not in fixture_rows]
+    assert without, "expected snowball and friends to have no renderable fixture case"
+    assert plan_instances(without, lang="en", seed=0, n=1, origin="fixture") == []
 
 
-def test_render_exceptions_are_not_caught(rows: list[Row]) -> None:
-    row = rows[0]
+def test_render_exceptions_are_not_caught(fixture_rows: list[Row]) -> None:
+    row = fixture_rows[0]
     bad = from_fixture(row.procedure_id, "en")[0].model_copy(update={"lang": "xx"})
     with pytest.raises(ValueError, match="no prompt wrapper"):
         run_instance(bad, row, FakeModel(lambda p: "```\nx\n```"), PARAMS)
 
 
-def test_check_exceptions_are_not_caught(rows: list[Row], monkeypatch: pytest.MonkeyPatch) -> None:
-    row = rows[0]
+def test_check_exceptions_are_not_caught(fixture_rows: list[Row], monkeypatch: pytest.MonkeyPatch) -> None:
+    row = fixture_rows[0]
     instance = from_fixture(row.procedure_id, "en")[0]
 
     def broken(*args: object, **kwargs: object) -> None:
@@ -198,9 +173,9 @@ def test_check_exceptions_are_not_caught(rows: list[Row], monkeypatch: pytest.Mo
     ],
 )
 def test_only_fenced_and_bare_are_checked(
-    rows: list[Row], text: str, stop_reason: str, status: str, checked: bool
+    fixture_rows: list[Row], text: str, stop_reason: str, status: str, checked: bool
 ) -> None:
-    row = rows[0]
+    row = fixture_rows[0]
     instance = from_fixture(row.procedure_id, "en")[0]
     model = Scripted([lambda p: _completion(text, stop_reason)])
     record = run_instance(instance, row, model, PARAMS)
