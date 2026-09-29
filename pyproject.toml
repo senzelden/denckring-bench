@@ -8,7 +8,7 @@ license = "Apache-2.0"
 authors = [{ name = "Dennis Senzel", email = "dennis.senzel@posteo.com" }]
 dependencies = [
     "denckring[en]==0.3.1",
-    "anthropic",
+    "anthropic>=1.9,<2",
     "pydantic>=2.7",
     "typer>=0.12",
 ]
