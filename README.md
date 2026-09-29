@@ -1,15 +1,30 @@
 # denckring-bench
 
 An LLM constraints benchmark built on the [denckring](../denckring) checkers. The design lives in
-`docs/specs/2026-09-07-constraints-benchmark-design.md`.
+`docs/specs/2026-09-07-constraints-benchmark-design.md`; its "Phase 1" section says what is built
+and measured.
 
 ## Install
+
+TEMPORARY: until the templated prompt hints are released, `denckring` is installed from a
+sibling checkout. Clone it beside this repository on its `feature/templated-prompt-hints`
+branch, so that `../denckring` exists, then:
 
 ```bash
 uv sync
 uv run denckring-bench version
 ```
 
-## Status
+## Use
 
-Phase 1 in progress. Only the project skeleton exists so far.
+```bash
+uv run denckring-bench pool                                  # eligible rows, exclusions by reason
+uv run denckring-bench run --fake --seed 1                   # offline, minted instances
+uv run denckring-bench run --fake --fixture-params --seed 1  # offline, golden cases; pass@1 1.0
+uv run denckring-bench run --seed 1                          # live: SPENDS MONEY
+```
+
+A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv). While
+`denckring` comes from the sibling checkout it also needs `--allow-unreleased-upstream`; the
+manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
+given.
