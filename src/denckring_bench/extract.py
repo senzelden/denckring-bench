@@ -4,8 +4,13 @@ Extraction never alters text inside the fence. Line structure is preserved exact
 generated it, including blank lines and indentation — this matters for checkers that validate
 acrostics, stanzas, and other format rules.
 
-CRLF line endings (`\\r\\n`) are normalized to LF (`\\n`) to ensure consistent line handling
-across platforms.
+CRLF line endings (`\\r\\n`) are normalized to LF (`\\n`) — the only sanctioned change to
+response text. This ensures consistent line handling across platforms.
+
+A well-formed fence is 3+ backticks at column 0, optionally followed by an info string and
+trailing spaces on the opening line. The closing fence must have the same number of backticks
+and only spaces/tabs after (no content). Indented backticks are not fences. When no well-formed
+fence exists, the response is bare (not fenced) — it may contain commentary around content.
 """
 
 from __future__ import annotations
@@ -39,54 +44,105 @@ def extract(response: str, *, stop_reason: str | None = None) -> Extraction:
 
     Logic:
         1. If stop_reason is "refusal", return refused status.
-        2. If exactly one fenced block exists, extract its content (fenced status).
-        3. If more than one fenced block or unclosed fence, return ambiguous.
-        4. If no fence: stripped response (bare) or empty if only whitespace.
+        2. If exactly one well-formed fenced block exists, extract its content (fenced).
+        3. Multiple, unclosed, or mismatched fences → ambiguous.
+        4. No well-formed fence: bare text (leading/trailing blank lines stripped) or empty.
     """
-    # Normalize CRLF to LF
+    # Normalize CRLF to LF — the only permitted alteration
     response = response.replace("\r\n", "\n")
 
     # Check refusal first
     if stop_reason == "refusal":
         return Extraction(status="refused", text=None)
 
-    # Look for fenced blocks: ``` with optional info string on its own line
-    # Match fence markers: ``` at start of line, optional non-newline non-backtick info
-    fence_matches = list(re.finditer(r"^```[^\n`]*$", response, re.MULTILINE))
+    # Find all fence-like lines: 3+ backticks at column 0
+    # Pattern matches: backticks, optional info (non-backtick), optional trailing spaces
+    fence_pattern = r"^(`{3,})[^\n`]*[ \t]*$"
+    fences = []  # List of (backtick_count, start_pos, end_pos)
 
-    if len(fence_matches) == 2:
+    for match in re.finditer(fence_pattern, response, re.MULTILINE):
+        backtick_count = len(match.group(1))
+        fences.append((backtick_count, match.start(), match.end()))
+
+    # Find all non-overlapping fence pairs
+    pairs = []  # List of (opening_idx, closing_idx) pairs
+    used = set()  # Track which fences are part of a pair
+
+    for i in range(len(fences)):
+        if i in used:
+            continue
+        opening_ticks, open_start, open_end = fences[i]
+
+        # Find the first closing fence after this opening with matching backtick count
+        for j in range(i + 1, len(fences)):
+            if j in used:
+                continue
+            closing_ticks, close_start, close_end = fences[j]
+            if closing_ticks == opening_ticks:
+                # Found a matching pair
+                pairs.append((i, j))
+                used.add(i)
+                used.add(j)
+                break
+
+    # Return based on number of pairs found
+    if len(pairs) == 1:
         # Exactly one fence pair
-        start_match = fence_matches[0]
-        end_match = fence_matches[1]
+        i, j = pairs[0]
+        open_end = fences[i][2]
+        close_start = fences[j][1]
 
-        # Content starts after the opening fence line
-        start_pos = start_match.end()
-        # Skip the newline after the opening fence if it exists
+        # Content starts after opening fence line (skip newline if present)
+        start_pos = open_end
         if start_pos < len(response) and response[start_pos] == "\n":
             start_pos += 1
 
-        # Content ends at the start of the closing fence line
-        end_pos = end_match.start()
-        # Strip exactly one trailing newline before the closing fence
+        # Content ends before closing fence line (strip trailing newline)
+        end_pos = close_start
         if end_pos > 0 and response[end_pos - 1] == "\n":
             end_pos -= 1
 
         content = response[start_pos:end_pos]
         return Extraction(status="fenced", text=content)
 
-    elif len(fence_matches) > 2:
-        # Multiple fenced blocks
+    elif len(pairs) > 1:
+        # Multiple fence pairs found → ambiguous
         return Extraction(status="ambiguous", text=None)
 
-    elif len(fence_matches) == 1:
-        # Unclosed fence (only one fence marker found)
+    elif len(fences) >= 1:
+        # One or more fences but no complete pairs → ambiguous
         return Extraction(status="ambiguous", text=None)
 
-    # No fenced blocks
-    # Strip leading and trailing blank lines
-    stripped = response.strip()
+    # No well-formed fences found
+    # Strip only leading and trailing blank lines (whitespace-only lines)
+    stripped = _strip_blank_lines(response)
 
     if not stripped:
         return Extraction(status="empty", text=None)
 
     return Extraction(status="bare", text=stripped)
+
+
+def _strip_blank_lines(text: str) -> str:
+    """Strip leading and trailing blank lines (whitespace-only lines).
+
+    Interior blank lines and line-internal spacing preserved exactly.
+    Empty text returns empty string.
+    """
+    lines = text.split("\n")
+
+    # Find first non-blank line
+    start = 0
+    while start < len(lines) and not lines[start].strip():
+        start += 1
+
+    # Find last non-blank line
+    end = len(lines)
+    while end > start and not lines[end - 1].strip():
+        end -= 1
+
+    if start >= end:
+        # All blank lines or empty
+        return ""
+
+    return "\n".join(lines[start:end])
