@@ -16,6 +16,7 @@ from denckring_bench.fakes import golden_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import AnthropicModel, Effort, Model, SamplingParams
+from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.run import Origin, plan_instances, run
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
@@ -33,7 +34,7 @@ def version() -> None:
     typer.echo(f"denckring {denckring.__version__}")
 
 
-def _lang(value: str) -> Lang:
+def _lang(value: str, *, prompts_only: bool = False) -> Lang:
     """`--lang`, checked against the languages denckring knows and the packs installed."""
     if value not in get_args(Lang):
         raise typer.BadParameter(f"must be one of {', '.join(get_args(Lang))}", param_hint="--lang")
@@ -41,6 +42,10 @@ def _lang(value: str) -> Lang:
         get_pack(value)
     except UnknownLanguage as error:
         raise typer.BadParameter(f"no installed pack for {value!r}", param_hint="--lang") from error
+    if prompts_only and value not in PROMPT_LANGS:
+        raise typer.BadParameter(
+            f"Phase 1 prompts exist only for {', '.join(PROMPT_LANGS)}", param_hint="--lang"
+        )
     return cast(Lang, value)
 
 
@@ -97,13 +102,16 @@ def run_command(
     out: Annotated[Path | None, typer.Option(help="Result JSON path.")] = None,
 ) -> None:
     """Run the benchmark and write the result JSON. Without --fake this spends API money."""
-    checked_lang = _lang(lang)
+    checked_lang = _lang(lang, prompts_only=True)
     params = SamplingParams(max_tokens=max_tokens, effort=_effort(effort))
     origin: Origin = "fixture" if fixture_params else "minted"
     rows, excluded = mintable_pool(checked_lang)
     plan = plan_instances(rows, lang=checked_lang, seed=seed, n=n, origin=origin)
     if limit is not None:
         plan = plan[:limit]
+    if not plan:
+        typer.echo("error: the plan is empty (no instances to run); nothing written", err=True)
+        raise typer.Exit(1)
     client: Model
     if fake:
         client = golden_fake(plan)

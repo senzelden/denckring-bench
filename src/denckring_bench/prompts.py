@@ -20,6 +20,9 @@ _FENCE_INSTRUCTION: dict[Lang, str] = {
     ),
 }
 
+#: The languages `render_prompt` can wrap, derived from the wrapper text so the two cannot drift.
+PROMPT_LANGS: tuple[Lang, ...] = tuple(_FENCE_INSTRUCTION)
+
 
 def render_prompt(instance: Instance) -> str:
     """The hint rendered with the instance's parameters, then the fence instruction."""

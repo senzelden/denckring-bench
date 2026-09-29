@@ -11,7 +11,7 @@ from denckring import Report, Violation
 from denckring_bench import __version__
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.manifest import Aggregates, InstanceRecord, RunResult, run_provenance
-from denckring_bench.mint import Instance, mintable_pool, word_source
+from denckring_bench.mint import Instance, from_fixture, mintable_pool, word_source
 from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
 from denckring_bench.run import run
@@ -61,7 +61,8 @@ def test_manifest_records_what_reproduces_the_run() -> None:
 
 def test_fixture_runs_draw_no_words() -> None:
     rows, _ = mintable_pool("en")
-    assert _fake_run(rows[:2], origin="fixture").manifest.word_source is None
+    with_fixture = [r for r in rows if from_fixture(r.procedure_id, "en")]
+    assert _fake_run(with_fixture[:2], origin="fixture").manifest.word_source is None
 
 
 def test_fixed_clock_gives_the_fixed_utc_timestamp() -> None:

@@ -5,12 +5,13 @@ import denckring
 import pytest
 from typer.testing import CliRunner
 
+from denckring_bench import cli as cli_module
 from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
 from denckring_bench.models import AnthropicModel, SamplingParams
-from denckring_bench.prompts import render_prompt
+from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_LANGS, render_prompt
 
 PARAMS = SamplingParams(max_tokens=64)
 
@@ -118,3 +119,27 @@ def test_bad_lang_or_effort_is_a_usage_error_not_a_traceback(args: list[str]) ->
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2, result.output
     assert "Invalid value" in result.output
+
+
+def test_run_rejects_installed_languages_without_a_prompt_wrapper(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--lang", "de", "--limit", "1", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert "Phase 1 prompts exist only for" in result.output
+    assert not out.exists()
+
+
+def test_prompt_langs_come_from_the_wrapper_dict() -> None:
+    assert set(PROMPT_LANGS) == set(_FENCE_INSTRUCTION)
+
+
+def test_empty_plan_exits_nonzero_and_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli_module, "mintable_pool", lambda lang: ([], []))
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--out", str(out)])
+    assert result.exit_code == 1
+    assert "plan is empty" in result.output
+    assert not out.exists()

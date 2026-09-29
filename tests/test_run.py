@@ -301,12 +301,12 @@ def test_all_errors_run_still_carries_run_provenance(rows: list[Row]) -> None:
     assert failed.manifest.denckring_provenance == scored.manifest.denckring_provenance
 
 
-def test_empty_plan_has_no_provenance_to_fall_back_on() -> None:
-    result = run(
-        [], FakeModel(lambda p: "x"), PARAMS, lang="en", seed=0, n=1,
-        origin="minted", limit=None, excluded=[],
-    )  # fmt: skip
-    assert result.manifest.denckring_provenance is None
+def test_empty_plan_is_rejected() -> None:
+    with pytest.raises(ValueError, match="plan is empty"):
+        run(
+            [], FakeModel(lambda p: "x"), PARAMS, lang="en", seed=0, n=1,
+            origin="minted", limit=None, excluded=[],
+        )  # fmt: skip
 
 
 @pytest.mark.parametrize("limit", [0, -1])

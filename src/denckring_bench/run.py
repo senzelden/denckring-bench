@@ -126,6 +126,8 @@ def run(
     plan = plan_instances(rows, lang=lang, seed=seed, n=n, origin=origin)
     if limit is not None:
         plan = plan[:limit]
+    if not plan:
+        raise ValueError("the plan is empty: no instances to run")
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
     records = [run_instance(i, by_id[i.procedure_id], model, params) for i in plan]
