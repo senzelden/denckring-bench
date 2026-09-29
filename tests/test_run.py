@@ -360,6 +360,17 @@ def test_journal_holds_the_manifest_then_every_record(rows: list[Row], tmp_path:
     assert (manifest.seed, manifest.model_id, manifest.limit) == (4, "fake", 3)
 
 
+def test_run_never_overwrites_an_existing_journal(rows: list[Row], tmp_path: Path) -> None:
+    journal = tmp_path / "run.json.jsonl"
+    journal.write_text("paid completions\n", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        run(
+            rows, FakeModel(lambda p: "x"), PARAMS, lang="en", seed=4, n=1, origin="minted",
+            limit=1, excluded=[], journal=journal,
+        )  # fmt: skip
+    assert journal.read_text(encoding="utf-8") == "paid completions\n"
+
+
 @pytest.mark.parametrize("error", [KeyboardInterrupt, RuntimeError])
 def test_a_crash_on_instance_3_leaves_the_first_2_records_and_propagates(
     rows: list[Row], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: type[BaseException]

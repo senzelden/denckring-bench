@@ -45,6 +45,6 @@ live run, so `dirty` is false and `HEAD` names the code measured.
 
 Beyond `denckring.__all__`, the bench imports `denckring.core.hints` (`placeholders`),
 `denckring.eval.harness` (`golden_cases`, `unmet_requirements`, `GoldenCase`),
-`denckring.core.registry`, `denckring.core.errors` and `denckring.lang` (`get_pack`). None of
-these is a published API, so re-check every one of them against each upstream release before
-bumping the pin (`grep -rn "from denckring\." src tests`).
+`denckring.core.registry`, `denckring.core.errors`, `denckring.core.protocol` (`Lang`, `Meta`)
+and `denckring.lang` (`get_pack`). None of these is a published API, so re-check every one of
+them against each upstream release before bumping the pin (`grep -rn "from denckring\." src tests`).

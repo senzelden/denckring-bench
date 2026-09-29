@@ -127,8 +127,9 @@ def run(
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
     With `journal`, the partial manifest and then each record are appended to it as they land
-    (the file is truncated first); on any exception the journal keeps what was done and the
-    exception propagates.
+    (an existing journal is never overwritten: it may hold paid completions, so this raises
+    `FileExistsError`); on any exception the journal keeps what was done and the exception
+    propagates.
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -167,7 +168,7 @@ def run(
     with ExitStack() as stack:
         sink = None
         if journal is not None:
-            sink = stack.enter_context(journal.open("w", encoding="utf-8"))
+            sink = stack.enter_context(journal.open("x", encoding="utf-8"))
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
         for instance in plan:
