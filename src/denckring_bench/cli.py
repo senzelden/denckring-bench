@@ -49,12 +49,12 @@ def _lang(value: str, *, prompts_only: bool = False) -> Lang:
     return cast(Lang, value)
 
 
-def _effort(value: str | None) -> Effort | None:
-    if value is not None and value not in get_args(Effort):
+def _effort(value: str) -> Effort:
+    if value not in get_args(Effort):
         raise typer.BadParameter(
             f"must be one of {', '.join(get_args(Effort))}", param_hint="--effort"
         )
-    return cast("Effort | None", value)
+    return cast(Effort, value)
 
 
 @app.command()
@@ -93,7 +93,9 @@ def run_command(
     limit: Annotated[
         int | None, typer.Option(min=1, help="Run only the first N instances.")
     ] = None,
-    effort: Annotated[str | None, typer.Option(help="low, medium, high, xhigh or max.")] = None,
+    # Ruling R27: an explicit default, because the API's own default is model-dependent and
+    # the manifest should state the knob a number was measured at.
+    effort: Annotated[str, typer.Option(help="low, medium, high, xhigh or max.")] = "high",
     max_tokens: Annotated[int, typer.Option(min=1)] = 16000,
     fake: Annotated[bool, typer.Option(help="Use the offline golden fake, no API calls.")] = False,
     fixture_params: Annotated[

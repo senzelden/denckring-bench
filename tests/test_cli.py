@@ -178,3 +178,13 @@ def test_a_crashed_run_keeps_its_journal_and_fails(
     assert not out.exists()
     lines = (tmp_path / "run.json.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1 + 2
+
+
+def test_effort_defaults_to_an_explicit_high_in_the_manifest(tmp_path: Path) -> None:
+    # Ruling R27: the API default is model-dependent, so the manifest states the knob.
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--limit", "1", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert RunResult.load(out).manifest.sampling.effort == "high"

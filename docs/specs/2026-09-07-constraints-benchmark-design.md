@@ -266,7 +266,8 @@ the manifest as known before the first model call and then each record, as it la
 `<out>.jsonl`; the CLI removes that journal once `<out>` is written.
 
 There is no temperature, since the default model rejects non-default sampling, so `effort` is
-the recorded knob. There is no refusal fallback either. A refusal is recorded as a refusal with
+the recorded knob. The CLI sends it explicitly (`high` unless `--effort` says otherwise), since
+the API's own default depends on the model. There is no refusal fallback either. A refusal is recorded as a refusal with
 its category, never rescued by a second model, because a fallback silently changes the model
 being measured. The cost is lower coverage, which the extraction-failure rate (D5) shows.
 
