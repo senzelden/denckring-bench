@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
+from denckring import check
 
 from denckring_bench import run as run_module
 from denckring_bench.mint import from_fixture, mint, mintable_pool
@@ -313,3 +314,23 @@ def test_limit_below_one_is_rejected(rows: list[Row], limit: int) -> None:
     model = FakeModel(lambda p: "x")
     with pytest.raises(ValueError, match="limit"):
         run(rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=limit, excluded=[])
+
+
+def test_an_empty_check_yields_run_provenance_for_every_row(rows: list[Row]) -> None:
+    for row in rows:
+        instance = mint(row.procedure_id, "en", 1)
+        report = check(row.procedure_id, "", lang="en", **instance.params)
+        assert report.provenance is not None, row.procedure_id
+
+
+def test_provenance_fallback_is_computed_before_any_model_call(
+    rows: list[Row], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("no provenance")
+
+    monkeypatch.setattr(run_module, "check", broken)
+    model = Scripted([lambda p: _completion("x")])
+    with pytest.raises(RuntimeError, match="no provenance"):
+        run(rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=2, excluded=[])
+    assert model.calls == 0

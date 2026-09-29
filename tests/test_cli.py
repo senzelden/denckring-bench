@@ -80,6 +80,7 @@ def test_default_out_path_names_timestamp_model_and_seed(
     assert result.exit_code == 0, result.output
     (written,) = (tmp_path / "runs").glob("*.json")
     assert written.name.endswith("-golden-fake-seed7.json")
+    assert ":" not in written.name
 
 
 def test_the_network_guard_fails_a_test_that_forgets_fake() -> None:
@@ -103,3 +104,17 @@ def test_golden_fake_gives_minted_instances_the_placeholder() -> None:
     )
     text = golden_fake([minted]).complete(render_prompt(minted), params=PARAMS).text
     assert text == PLACEHOLDER
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["run", "--fake", "--seed", "1", "--lang", "xx"],
+        ["run", "--fake", "--seed", "1", "--effort", "extreme"],
+        ["pool", "--lang", "xx"],
+    ],
+)
+def test_bad_lang_or_effort_is_a_usage_error_not_a_traceback(args: list[str]) -> None:
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert "Invalid value" in result.output

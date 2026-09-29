@@ -15,6 +15,8 @@ import anthropic
 from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
 from pydantic import BaseModel, ConfigDict
 
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
 
 class Completion(BaseModel):
     """One model response as stored in a per-instance record."""
@@ -36,7 +38,7 @@ class SamplingParams(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     max_tokens: int = 16000
-    effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
+    effort: Effort | None = None
 
 
 class Model(Protocol):

@@ -3,16 +3,19 @@
 import re
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, cast, get_args
 
 import denckring
 import typer
+from denckring.core.errors import UnknownLanguage
+from denckring.core.protocol import Lang
+from denckring.lang import get_pack
 
 from denckring_bench import __version__
 from denckring_bench.fakes import golden_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import mintable_pool
-from denckring_bench.models import AnthropicModel, Model, SamplingParams
+from denckring_bench.models import AnthropicModel, Effort, Model, SamplingParams
 from denckring_bench.run import Origin, plan_instances, run
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
@@ -30,10 +33,29 @@ def version() -> None:
     typer.echo(f"denckring {denckring.__version__}")
 
 
+def _lang(value: str) -> Lang:
+    """`--lang`, checked against the languages denckring knows and the packs installed."""
+    if value not in get_args(Lang):
+        raise typer.BadParameter(f"must be one of {', '.join(get_args(Lang))}", param_hint="--lang")
+    try:
+        get_pack(value)
+    except UnknownLanguage as error:
+        raise typer.BadParameter(f"no installed pack for {value!r}", param_hint="--lang") from error
+    return cast(Lang, value)
+
+
+def _effort(value: str | None) -> Effort | None:
+    if value is not None and value not in get_args(Effort):
+        raise typer.BadParameter(
+            f"must be one of {', '.join(get_args(Effort))}", param_hint="--effort"
+        )
+    return cast("Effort | None", value)
+
+
 @app.command()
 def pool(lang: Annotated[str, typer.Option(help="Language code.")] = "en") -> None:
     """List the eligible Phase 1 rows and the exclusions, grouped by reason."""
-    eligible, excluded = mintable_pool(lang)  # type: ignore[arg-type]
+    eligible, excluded = mintable_pool(_lang(lang))
     typer.echo(f"eligible: {len(eligible)}")
     for row in eligible:
         typer.echo(f"  {row.procedure_id}{' [external proof]' if row.external_proof else ''}")
@@ -75,12 +97,11 @@ def run_command(
     out: Annotated[Path | None, typer.Option(help="Result JSON path.")] = None,
 ) -> None:
     """Run the benchmark and write the result JSON. Without --fake this spends API money."""
-    if effort not in (None, "low", "medium", "high", "xhigh", "max"):
-        raise typer.BadParameter("must be low, medium, high, xhigh or max", param_hint="--effort")
-    params = SamplingParams(max_tokens=max_tokens, effort=effort)  # type: ignore[arg-type]
+    checked_lang = _lang(lang)
+    params = SamplingParams(max_tokens=max_tokens, effort=_effort(effort))
     origin: Origin = "fixture" if fixture_params else "minted"
-    rows, excluded = mintable_pool(lang)  # type: ignore[arg-type]
-    plan = plan_instances(rows, lang=lang, seed=seed, n=n, origin=origin)  # type: ignore[arg-type]
+    rows, excluded = mintable_pool(checked_lang)
+    plan = plan_instances(rows, lang=checked_lang, seed=seed, n=n, origin=origin)
     if limit is not None:
         plan = plan[:limit]
     client: Model
@@ -93,7 +114,7 @@ def run_command(
         rows,
         client,
         params,
-        lang=lang,  # type: ignore[arg-type]
+        lang=checked_lang,
         seed=seed,
         n=n,
         origin=origin,
