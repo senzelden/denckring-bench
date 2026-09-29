@@ -3,7 +3,7 @@
 import pytest
 from denckring.core.protocol import Lang, Meta
 from denckring.core.registry import all_procedures, get
-from denckring.eval.harness import golden_cases
+from denckring.eval.harness import golden_cases, unmet_requirements
 from denckring.lang import get_pack
 
 from denckring_bench.tiers import phase1_pool, tier
@@ -135,3 +135,26 @@ def test_a_language_with_no_prompt_hints_or_support_excludes_rows_with_a_reason(
     assert set(r.procedure_id for r in pool.eligible) | {
         e.procedure_id for e in pool.excluded
     } == set(all_procedures())
+
+
+def test_existence_proofs_ignore_cases_the_pack_cannot_meet() -> None:
+    pack = get_pack("en")
+    cases = [c for c in golden_cases() if c.lang == "en" and not unmet_requirements(c, pack)]
+    for row in phase1_pool("en").eligible:
+        own = [c for c in cases if c.procedure == row.procedure_id]
+        assert any(c.satisfied for c in own), row.procedure_id
+        assert row.external_proof is any(c.provenance == "external" and c.satisfied for c in own), (
+            row.procedure_id
+        )
+
+
+def test_a_satisfied_case_with_unmet_requirements_is_not_a_proof(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Constructed condition: current data has no such case, so make every case unmeetable."""
+    import denckring_bench.tiers as tiers_mod
+
+    monkeypatch.setattr(tiers_mod, "unmet_requirements", lambda case, pack: ["nonexistent"])
+    pool = phase1_pool("en")
+    assert pool.eligible == []
+    assert any(e.reason.startswith("no_satisfied_case") for e in pool.excluded)

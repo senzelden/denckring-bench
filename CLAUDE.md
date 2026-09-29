@@ -27,7 +27,10 @@ End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Au
 
 ## TEMPORARY upstream source
 
-`pyproject.toml` points `denckring` at `../denckring` via `[tool.uv.sources]` because the
-templated prompt hints are on that repo's `feature/templated-prompt-hints` branch, not yet on
-PyPI. Spec D1 requires the published package: replace it with the released PyPI version once
-available.
+`pyproject.toml` points `denckring` at `../denckring` and `denckring-en-data` at
+`../denckring/packages/denckring-en-data` via `[tool.uv.sources]`, because the templated prompt
+hints are on that repo's `feature/templated-prompt-hints` branch, not yet on PyPI. Both sources
+are `editable = true`: `denckring-en-data` declares its own workspace source for `denckring`
+(editable), and a non-editable path source for `denckring` made uv reject the lock as
+conflicting URLs. Spec D1 requires the published package: drop both sources and depend on the
+released `denckring[en]==<version>` from PyPI once available.
