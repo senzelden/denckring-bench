@@ -7,13 +7,16 @@ and measured.
 ## Install
 
 TEMPORARY: until the templated prompt hints are released, `denckring` is installed from a
-sibling checkout. Clone it beside this repository on its `feature/templated-prompt-hints`
-branch, so that `../denckring` exists, then:
+sibling checkout. Clone it beside this repository on its `feature/hint-audit` branch (the
+templated hints plus the 2026-09-29 hint audit), so that `../denckring` exists, then:
 
 ```bash
 uv sync
 uv run denckring-bench version
 ```
+
+To reproduce a recorded run, check `../denckring` out at the commit its manifest records as
+`upstream_source.git_head`.
 
 ## Use
 

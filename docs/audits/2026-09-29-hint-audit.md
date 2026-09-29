@@ -100,6 +100,11 @@ user's decision, and the hints are unchanged.
   rare" fails for `consonant=r`.
 - **sentence_length_constraint and snowball_sentence:** a hyphen splits a word in two, so
   "well-known" counts as two words.
+- **Trivial passes (final review, 2026-09-29):** a single word passes `word_ladder` (the hint's
+  "a chain" implies at least two); a short word such as `tent` passes `eodermdrome` (the live
+  run's passing answer was `dead`); the bare numeral `MMXXVI` passes `chronogram` for 2026,
+  though the hint asks for a phrase. These are checker leniencies, not leaks: a pass on these
+  rows says little until the checkers require a minimum size.
 
 ## de/fr items left for the user
 

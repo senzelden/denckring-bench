@@ -88,10 +88,11 @@ def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
         ]
     )
     assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en")) == (
-        "1",
+        "2",
         "A checker found that your text does not meet the constraint. Revise it.\n"
         "Score: 0.250 (1.000 means the constraint is met).\n"
-        '- rule letter, found "e", expected "no \'e\'", at offset 3\n'
+        '- rule letter, found "e", expected "no \'e\'", '
+        "at character 3 of your text, counting from 0\n"
         '- rule count, expected "14 lines"\n'
         "\n" + FENCE,
     ), "feedback text changed: bump FEEDBACK_TEMPLATE_VERSION and update this pin"
@@ -110,7 +111,8 @@ def test_feedback_gives_only_the_fields_that_are_set() -> None:
     full = render_feedback(
         _report([Violation(rule="r", found="x", expected="y", offset=0)]), "en"
     ).splitlines()[2]
-    assert all(part in full for part in ("rule r", 'found "x"', 'expected "y"', "at offset 0"))
+    offset = "at character 0 of your text, counting from 0"
+    assert all(part in full for part in ("rule r", 'found "x"', 'expected "y"', offset))
 
 
 def test_one_line_per_violation_whatever_the_found_text_holds() -> None:

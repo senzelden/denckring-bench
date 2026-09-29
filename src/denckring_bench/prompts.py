@@ -19,7 +19,7 @@ from denckring_bench.mint import Instance
 PROMPT_TEMPLATE_VERSION: str = "1"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
-FEEDBACK_TEMPLATE_VERSION: str = "1"
+FEEDBACK_TEMPLATE_VERSION: str = "2"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -42,7 +42,7 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
         "rule": "rule {rule}",
         "found": "found {found}",
         "expected": "expected {expected}",
-        "offset": "at offset {offset}",
+        "offset": "at character {offset} of your text, counting from 0",
         "more": "... and {count} more",
     },
 }

@@ -282,7 +282,8 @@ so it differs between rows of one healthy run. It stays on each record's `Report
 records whose remaining provenance differs make the run fail rather than publish a mixed number.
 So that such a failure, a checker bug or a Ctrl-C does not discard completions already paid for,
 `run` appends the manifest as known before the first model call and then each record, as it
-lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written.
+lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written. A record is
+journalled when its repair chain ends, so a crash mid-chain loses that one instance's attempts.
 
 `upstream_source` is `null` for a released install. When `denckring` is installed from a path,
 an editable checkout, a VCS URL or an archive (it has a PEP 610 `direct_url.json`), it records
@@ -373,5 +374,12 @@ branch, English only:
   `pass@1` 1.0.
 - A live run is `denckring-bench run --seed N` without `--fake` (plus
   `--allow-unreleased-upstream` until the hints are released, D1). It calls the Anthropic API
-  once per instance (44 at the default `n=1`) and **spends money**. No live run has been made,
-  and this document contains no model results.
+  once per instance (44 at the default `n=1`), plus up to `K` more per failed instance with
+  `--repair-rounds K` (D5), and **spends money**.
+- **First live runs, 2026-09-29.** A 5-instance smoke run and one full run, both
+  `claude-sonnet-5-5` at effort high, seed 1, `n=1`, no repair rounds. The full run
+  (`runs/full-seed1-n1.json`, git-ignored; upstream `feature/hint-audit` at `8af1e3a`, after
+  the hint audit in `docs/audits/2026-09-29-hint-audit.md`) scored 42 of 44 instances: `pass@1`
+  0.857, `pass@1 strict` 0.818, `score@1` 0.993, extraction-failure rate 0.045 (two answers
+  that corrected themselves in a second fenced block). One seed and one sample per row: this
+  shows the loop runs live, not how the model ranks.
