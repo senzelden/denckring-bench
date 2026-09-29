@@ -1,0 +1,230 @@
+"""Run manifest, aggregates and the JSON result (spec D5, D7; rulings R21, R22)."""
+
+import json
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import pytest
+from denckring import Report, Violation
+
+from denckring_bench import __version__
+from denckring_bench.extract import Extraction, ExtractionStatus
+from denckring_bench.manifest import Aggregates, InstanceRecord, RunResult, run_provenance
+from denckring_bench.mint import Instance, mintable_pool, word_source
+from denckring_bench.models import Completion, FakeModel, SamplingParams
+from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
+from denckring_bench.run import run
+from denckring_bench.tiers import Row
+
+FIXED = datetime(2026, 9, 29, 12, 34, 56, tzinfo=UTC)
+TIME_LIKE = ("time", "date", "clock", "started", "_at", "when")
+
+
+def _fake_run(rows: list[Row] | None = None, **overrides: Any) -> RunResult:
+    pool, excluded = mintable_pool("en")
+    kwargs: dict[str, Any] = {
+        "lang": "en",
+        "seed": 4,
+        "n": 1,
+        "origin": "minted",
+        "limit": 6,
+        "excluded": excluded,
+        "clock": lambda: FIXED,
+    }
+    kwargs.update(overrides)
+    model = FakeModel(lambda p: "```\nA plain little text.\n```", id="fake-model")
+    return run(
+        pool if rows is None else rows, model, SamplingParams(max_tokens=99, effort="low"), **kwargs
+    )
+
+
+# --- manifest -------------------------------------------------------------------------------
+
+
+def test_manifest_records_what_reproduces_the_run() -> None:
+    m = _fake_run().manifest
+    assert m.bench_version == __version__
+    assert (m.model_id, m.seed, m.n, m.lang, m.origin, m.limit) == (
+        "fake-model",
+        4,
+        1,
+        "en",
+        "minted",
+        6,
+    )
+    assert m.sampling == SamplingParams(max_tokens=99, effort="low")
+    assert m.prompt_template_version == PROMPT_TEMPLATE_VERSION
+    assert m.word_source == word_source("en")
+    assert m.python_version.count(".") == 2
+
+
+def test_fixture_runs_draw_no_words() -> None:
+    rows, _ = mintable_pool("en")
+    assert _fake_run(rows[:2], origin="fixture").manifest.word_source is None
+
+
+def test_fixed_clock_gives_the_fixed_utc_timestamp() -> None:
+    assert _fake_run().manifest.started_at == "2026-09-29T12:34:56+00:00"
+    east = datetime(2026, 9, 29, 14, 34, 56, tzinfo=timezone(timedelta(hours=2)))
+    assert _fake_run(clock=lambda: east).manifest.started_at == "2026-09-29T12:34:56+00:00"
+
+
+def test_naive_clock_is_rejected() -> None:
+    with pytest.raises(ValueError, match="timezone"):
+        _fake_run(clock=lambda: datetime(2026, 9, 29, 12, 0))
+
+
+def _keys(value: Any) -> list[str]:
+    if isinstance(value, dict):
+        return [k for k, v in value.items() for k in (k, *_keys(v))]
+    if isinstance(value, list):
+        return [k for v in value for k in _keys(v)]
+    return []
+
+
+def test_the_timestamp_lives_on_the_manifest_only() -> None:
+    result = _fake_run()
+    assert not [f for f in Report.model_fields if any(t in f for t in TIME_LIKE)]
+    reports = [r.report for r in result.records if r.report is not None]
+    assert reports, "the fake run must check something"
+    for report in reports:
+        assert report.provenance is not None
+        keys = _keys(report.provenance.model_dump())
+        assert not [k for k in keys if any(t in k.lower() for t in TIME_LIKE)]
+    provenance = reports[0].provenance
+    assert provenance is not None
+    assert result.manifest.denckring_provenance == provenance.model_dump(
+        exclude={"fold_diacritics"}
+    )
+    assert result.model_dump_json().count(result.manifest.started_at) == 1
+
+
+def test_mixed_provenance_raises() -> None:
+    records = _fake_run().records
+    scored = [r for r in records if r.report is not None]
+    report = scored[0].report
+    assert report is not None and report.provenance is not None
+    other = report.model_copy(
+        update={"provenance": report.provenance.model_copy(update={"denckring": "9.9.9"})}
+    )
+    mixed = [*records, scored[0].model_copy(update={"report": other})]
+    with pytest.raises(ValueError, match="provenance"):
+        run_provenance(mixed)
+
+
+def test_per_check_policy_may_differ_within_a_run() -> None:
+    records = _fake_run().records
+    scored = [r for r in records if r.report is not None]
+    report = scored[0].report
+    assert report is not None and report.provenance is not None
+    flipped = report.model_copy(
+        update={
+            "provenance": report.provenance.model_copy(
+                update={"fold_diacritics": not report.provenance.fold_diacritics}
+            )
+        }
+    )
+    both = [*records, scored[0].model_copy(update={"report": flipped})]
+    assert run_provenance(both) == run_provenance(records)
+    assert run_provenance(both) is not None
+
+
+def test_no_scored_record_means_no_provenance() -> None:
+    assert run_provenance([]) is None
+
+
+def test_json_round_trip(tmp_path: Path) -> None:
+    result = _fake_run()
+    path = tmp_path / "run.json"
+    result.write(path)
+    assert RunResult.load(path) == result
+    assert path.read_text().startswith("{\n  ")
+    assert json.loads(path.read_text())["manifest"]["started_at"] == "2026-09-29T12:34:56+00:00"
+
+
+# --- aggregate arithmetic on hand-built records ---------------------------------------------
+
+
+def _record(
+    pid: str,
+    family: str,
+    external: bool,
+    status: ExtractionStatus | None,
+    score: float | None = None,
+    rules: tuple[str, ...] = (),
+    tokens: tuple[int, int] = (0, 0),
+    latency: float = 0.0,
+) -> InstanceRecord:
+    instance = Instance(procedure_id=pid, lang="en", params={}, seed=1, origin="minted")
+    completion = None
+    if status is not None:
+        completion = Completion(
+            text="",
+            stop_reason="end_turn",
+            refusal_category=None,
+            input_tokens=tokens[0],
+            output_tokens=tokens[1],
+            latency_s=latency,
+            model="m",
+        )
+    report = None
+    if score is not None:
+        report = Report(
+            procedure=pid,
+            satisfied=score == 1.0,
+            score=score,
+            violations=[Violation(rule=r, found="f", expected="e") for r in rules],
+        )
+    return InstanceRecord(
+        instance=instance,
+        row_external_proof=external,
+        family=family,
+        prompt="p",
+        completion=completion,
+        error=None if status is not None else "OSError: x",
+        extraction=None if status is None else Extraction(status=status, text=None),
+        report=report,
+    )
+
+
+def test_aggregate_arithmetic() -> None:
+    records = [
+        # A satisfied report's violations (none upstream today) are not failures to count.
+        _record("a", "lipogram", True, "fenced", 1.0, ("advisory",), (10, 20), 1.0),
+        _record("a", "lipogram", True, "bare", 0.5, ("letter", "letter"), (10, 30), 2.0),
+        _record("b", "acrostic", False, "fenced", 0.0, ("initial",), (5, 5), 3.0),
+        _record("b", "acrostic", False, "ambiguous", tokens=(1, 1), latency=2.0),
+        _record("b", "acrostic", False, None),
+    ]
+    agg = Aggregates.from_records(records)
+    assert (agg.instances, agg.scored, agg.error) == (5, 3, 1)
+    assert agg.extraction == {"fenced": 2, "bare": 1, "empty": 0, "ambiguous": 1, "refused": 0}
+    assert agg.extraction_failure_rate == 2 / 5
+    assert agg.pass_at_1 == 1 / 3
+    assert agg.pass_at_1_strict == 1 / 5
+    assert agg.score_at_1 == 0.5
+    assert (agg.tokens_in, agg.tokens_out) == (26, 56)
+    assert agg.latency_mean_s == 2.0
+    assert agg.violation_rules == {"letter": 2, "initial": 1}
+
+    lip, acr = agg.by_family["lipogram"], agg.by_family["acrostic"]
+    assert (lip.instances, lip.scored, lip.pass_at_1, lip.score_at_1) == (2, 2, 0.5, 0.75)
+    assert lip.pass_at_1_strict == 0.5
+    assert (acr.instances, acr.scored, acr.pass_at_1, acr.score_at_1) == (3, 1, 0.0, 0.0)
+    assert acr.pass_at_1_strict == 0.0
+    assert agg.by_proof["external"] == lip
+    assert agg.by_proof["constructed"] == acr
+
+
+def test_nothing_scored_leaves_headline_rates_undefined() -> None:
+    agg = Aggregates.from_records([_record("a", "x", True, None)])
+    assert (agg.pass_at_1, agg.score_at_1, agg.latency_mean_s) == (None, None, None)
+    assert agg.pass_at_1_strict == 0.0
+    assert agg.extraction_failure_rate == 1.0
+
+
+def test_empty_run_has_no_rates() -> None:
+    agg = Aggregates.from_records([])
+    assert (agg.instances, agg.pass_at_1, agg.pass_at_1_strict) == (0, None, None)
+    assert agg.extraction_failure_rate is None

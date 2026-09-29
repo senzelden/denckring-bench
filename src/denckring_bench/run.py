@@ -1,0 +1,134 @@
+"""The Phase 1 run loop: plan, render, complete, extract, check (spec Phase 1).
+
+A model call that raises is caught per instance and recorded, so one network error cannot lose a
+run (ruling R22). Rendering and checking are not guarded: an exception there is a bug in this
+repository or upstream, and hiding it would publish a wrong number.
+"""
+
+import platform
+import random
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Literal
+
+from denckring import check
+from denckring.core.protocol import Lang
+
+from denckring_bench import __version__
+from denckring_bench.extract import extract
+from denckring_bench.manifest import (
+    Aggregates,
+    InstanceRecord,
+    Manifest,
+    RunResult,
+    run_provenance,
+)
+from denckring_bench.mint import Instance, from_fixture, mint, word_source
+from denckring_bench.models import Completion, Model, SamplingParams
+from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION, render_prompt
+from denckring_bench.tiers import Exclusion, Row
+
+__all__ = ["InstanceRecord", "instance_seed", "plan_instances", "run", "run_instance"]
+
+Origin = Literal["minted", "fixture"]
+
+
+def instance_seed(seed: int, index: int) -> int:
+    """The seed of a run's `index`-th instance per row.
+
+    Derived through a string-seeded generator (SHA-512, stable across processes) so that
+    different run seeds never share an instance seed the way `seed + index` would.
+    """
+    return random.Random(f"run:{seed}:{index}").getrandbits(63)
+
+
+def plan_instances(
+    rows: list[Row], *, lang: Lang, seed: int, n: int, origin: Origin
+) -> list[Instance]:
+    """Rows in pool order, then index. A fixture plan is every fixture instance; `n` is unused."""
+    if origin == "fixture":
+        return [i for row in rows for i in from_fixture(row.procedure_id, lang)]
+    return [
+        mint(row.procedure_id, lang, instance_seed(seed, index))
+        for row in rows
+        for index in range(n)
+    ]
+
+
+def run_instance(
+    instance: Instance, row: Row, model: Model, params: SamplingParams
+) -> InstanceRecord:
+    prompt = render_prompt(instance)
+    completion: Completion | None = None
+    error: str | None = None
+    try:
+        completion = model.complete(prompt, params=params)
+    except Exception as exc:  # ruling R22: any model failure is this instance's, not the run's
+        error = f"{type(exc).__name__}: {exc}"
+    extraction = None
+    report = None
+    if completion is not None:
+        extraction = extract(completion.text, stop_reason=completion.stop_reason)
+        if extraction.status in ("fenced", "bare") and extraction.text is not None:
+            report = check(
+                instance.procedure_id, extraction.text, lang=instance.lang, **instance.params
+            )
+    return InstanceRecord(
+        instance=instance,
+        row_external_proof=row.external_proof,
+        family=row.family,
+        prompt=prompt,
+        completion=completion,
+        error=error,
+        extraction=extraction,
+        report=report,
+    )
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
+def run(
+    rows: list[Row],
+    model: Model,
+    params: SamplingParams,
+    *,
+    lang: Lang,
+    seed: int,
+    n: int,
+    origin: Origin,
+    limit: int | None,
+    excluded: list[Exclusion],
+    clock: Callable[[], datetime] = _utc_now,
+) -> RunResult:
+    """Run every planned instance (the first `limit`, if given) and aggregate."""
+    started = clock()
+    if started.tzinfo is None:
+        raise ValueError("the run clock must return a timezone-aware datetime")
+    by_id = {row.procedure_id: row for row in rows}
+    plan = plan_instances(rows, lang=lang, seed=seed, n=n, origin=origin)
+    if limit is not None:
+        plan = plan[:limit]
+    records = [run_instance(i, by_id[i.procedure_id], model, params) for i in plan]
+    manifest = Manifest(
+        bench_version=__version__,
+        denckring_provenance=run_provenance(records),
+        model_id=model.id,
+        sampling=params,
+        seed=seed,
+        n=n,
+        lang=lang,
+        origin=origin,
+        prompt_template_version=PROMPT_TEMPLATE_VERSION,
+        word_source=word_source(lang) if origin == "minted" else None,
+        limit=limit,
+        started_at=started.astimezone(UTC).isoformat(),
+        python_version=platform.python_version(),
+    )
+    return RunResult(
+        manifest=manifest,
+        aggregates=Aggregates.from_records(records),
+        excluded=excluded,
+        records=records,
+    )
