@@ -26,7 +26,7 @@ packages = ["src/denckring_bench"]
 
 [tool.uv.sources]
 # TEMPORARY: the templated prompt hints this project renders are on denckring's
-# `feature/templated-prompt-hints` branch and not yet on PyPI. Spec D1 requires the published
+# `feature/hint-audit` branch (templated hints plus the hint audit), not yet on PyPI. Spec D1 requires the published
 # package; drop both sources and use `denckring[en]==<released version>` from PyPI once released.
 # Both are editable because denckring-en-data's own workspace source for denckring is editable;
 # a non-editable denckring here makes uv reject the lock as conflicting URLs.

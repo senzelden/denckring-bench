@@ -2,8 +2,8 @@
 
 **Status:** drafted 2026-09-07; amended 2026-09-29. Phase 1 is implemented on branch
 `feature/phase1` and not released.
-**Depends on:** `denckring` 0.3.1 plus the unreleased `feature/templated-prompt-hints` branch
-(upstream ADR 0050), pending its release. Until then `pyproject.toml` takes `denckring` and
+**Depends on:** `denckring` 0.3.1 plus the unreleased `feature/hint-audit` branch (the templated
+hints of upstream ADR 0050 and the 2026-09-29 hint audit), pending its release. Until then `pyproject.toml` takes `denckring` and
 `denckring-en-data` from `../denckring` through path sources marked TEMPORARY, as `CLAUDE.md`
 records; they go when the release lands.
 
