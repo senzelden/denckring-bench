@@ -1,10 +1,105 @@
+from pathlib import Path
+
+import anthropic
 import denckring
+import pytest
 from typer.testing import CliRunner
 
 from denckring_bench.cli import app
+from denckring_bench.fakes import PLACEHOLDER, golden_fake
+from denckring_bench.manifest import RunResult
+from denckring_bench.mint import Instance, from_fixture, mintable_pool
+from denckring_bench.models import AnthropicModel, SamplingParams
+from denckring_bench.prompts import render_prompt
+
+PARAMS = SamplingParams(max_tokens=64)
 
 
 def test_version_prints_bench_and_denckring_versions() -> None:
     result = CliRunner().invoke(app, ["version"])
     assert result.exit_code == 0
     assert denckring.__version__ in result.output
+
+
+def test_pool_lists_eligible_ids_and_exclusions_by_reason() -> None:
+    result = CliRunner().invoke(app, ["pool"])
+    assert result.exit_code == 0
+    rows, excluded = mintable_pool("en")
+    assert f"eligible: {len(rows)}" in result.output
+    assert f"  {rows[0].procedure_id}" in result.output
+    assert "[external proof]" in result.output
+    assert "tier_b" in result.output
+    assert all(e.procedure_id in result.output for e in excluded)
+
+
+def test_fake_fixture_run_passes_everything_and_exercises_commentary(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--fixture-params", "--seed", "1", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert run.aggregates.pass_at_1 == 1.0
+    assert run.aggregates.extraction["fenced"] == run.aggregates.instances > 3
+    texts = [r.completion.text for r in run.records if r.completion is not None]
+    assert any(t.startswith("```") for t in texts)  # a fence with nothing around it
+    assert any(not t.startswith("```") and t.endswith("brief.") for t in texts)  # commentary
+    assert run.manifest.seed == 1 and run.manifest.origin == "fixture"
+    assert "pass@1=1.000" in result.output and str(out) in result.output
+
+
+def test_fake_minted_run_with_limit_writes_that_many_records(tmp_path: Path) -> None:
+    out = tmp_path / "sub" / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--n", "1", "--limit", "5", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert len(run.records) == 5
+    assert run.manifest.origin == "minted" and run.manifest.limit == 5
+    assert all(r.completion is not None and PLACEHOLDER in r.completion.text for r in run.records)
+
+
+def test_run_without_seed_is_a_usage_error() -> None:
+    result = CliRunner().invoke(app, ["run", "--fake"])
+    assert result.exit_code == 2
+    assert "--seed" in result.output
+
+
+@pytest.mark.parametrize("flag", ["--limit", "--n"])
+def test_nonpositive_counts_are_usage_errors(flag: str) -> None:
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", flag, "0"])
+    assert result.exit_code == 2
+
+
+def test_default_out_path_names_timestamp_model_and_seed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "7", "--limit", "1"])
+    assert result.exit_code == 0, result.output
+    (written,) = (tmp_path / "runs").glob("*.json")
+    assert written.name.endswith("-golden-fake-seed7.json")
+
+
+def test_the_network_guard_fails_a_test_that_forgets_fake() -> None:
+    model = AnthropicModel("m", client=anthropic.Anthropic(api_key="not-a-real-key"))
+    with pytest.raises(pytest.fail.Exception, match="network"):
+        model.complete("p", params=PARAMS)
+
+
+def test_golden_fake_answers_golden_text_and_wraps_every_third() -> None:
+    rows, _ = mintable_pool("en")
+    instances = [i for r in rows for i in from_fixture(r.procedure_id, "en")][:6]
+    fake = golden_fake(instances)
+    answers = [fake.complete(render_prompt(i), params=PARAMS).text for i in instances]
+    assert [a.startswith("```") for a in answers] == [True, True, False, True, True, False]
+    assert all(a.rstrip().endswith("```") for a in (answers[0], answers[1], answers[3]))
+
+
+def test_golden_fake_gives_minted_instances_the_placeholder() -> None:
+    minted = Instance(
+        procedure_id="lipogram", lang="en", params={"forbidden": "e"}, seed=1, origin="minted"
+    )
+    text = golden_fake([minted]).complete(render_prompt(minted), params=PARAMS).text
+    assert text == PLACEHOLDER
