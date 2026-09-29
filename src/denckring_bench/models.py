@@ -1,4 +1,4 @@
-"""Model clients: send one prompt, get one recorded completion.
+"""Model clients: send a prompt, alone or after earlier turns, get one recorded completion.
 
 No sampling knobs beyond `max_tokens` and `effort`: the default model rejects non-default
 temperature/top_p. No refusal `fallbacks` either: a fallback would silently swap the model being
@@ -8,10 +8,12 @@ measured, so a refusal is recorded as a refusal.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
-from typing import Literal, Protocol
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal, Protocol, cast
 
 import anthropic
+from anthropic.types import ContentBlock, Message, MessageParam
 from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
 from pydantic import BaseModel, ConfigDict
 
@@ -41,10 +43,28 @@ class SamplingParams(BaseModel):
     effort: Effort | None = None
 
 
+@dataclass(frozen=True)
+class Turn:
+    """One exchange of a conversation: the user prompt and the model's answer to it.
+
+    `replay` is the answer as the provider returned it, which a later request must send back
+    unmodified (for Anthropic, every content block, thinking included; ruling R32). It is opaque
+    to the bench, lives only for the run, and is never written to the result JSON.
+    """
+
+    prompt: str
+    completion: Completion
+    replay: object = None
+
+
 class Model(Protocol):
     id: str
 
     def complete(self, prompt: str, *, params: SamplingParams) -> Completion: ...
+
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        """Answer `prompt` as the next user turn after `history`, which this model produced."""
+        ...
 
 
 class AnthropicModel:
@@ -55,20 +75,25 @@ class AnthropicModel:
         self._client = client if client is not None else anthropic.Anthropic()
 
     def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
-        request: MessageCreateParamsNonStreaming = {
-            "model": self.id,
-            "max_tokens": params.max_tokens,
-            "messages": [{"role": "user", "content": prompt}],
-        }
-        if params.effort is not None:
-            request["output_config"] = {"effort": params.effort}
+        return self.converse((), prompt, params=params).completion
+
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        # The API is stateless: every request carries the whole conversation. Each earlier
+        # answer goes back as the exact `response.content` list the SDK returned (thinking
+        # blocks and their signatures untouched), never rebuilt from its text, and the history
+        # is append-only, so no earlier thinking block is invalidated (ruling R32).
+        messages: list[MessageParam] = []
+        for turn in history:
+            messages.append({"role": "user", "content": turn.prompt})
+            messages.append({"role": "assistant", "content": _replay(turn)})
+        messages.append({"role": "user", "content": prompt})
         start = time.perf_counter()
-        response = self._client.messages.create(**request)
+        response = self._send(messages, params)
         latency = time.perf_counter() - start
         category: str | None = None
         if response.stop_reason == "refusal" and response.stop_details is not None:
             category = response.stop_details.category
-        return Completion(
+        completion = Completion(
             text="".join(b.text for b in response.content if b.type == "text"),
             stop_reason=response.stop_reason,
             refusal_category=category,
@@ -77,10 +102,35 @@ class AnthropicModel:
             latency_s=latency,
             model=response.model,
         )
+        return Turn(prompt=prompt, completion=completion, replay=response.content)
+
+    def _send(self, messages: list[MessageParam], params: SamplingParams) -> Message:
+        """The one place a request leaves the process (the test suite guards it)."""
+        request: MessageCreateParamsNonStreaming = {
+            "model": self.id,
+            "max_tokens": params.max_tokens,
+            "messages": messages,
+        }
+        if params.effort is not None:
+            request["output_config"] = {"effort": params.effort}
+        return self._client.messages.create(**request)
+
+
+def _replay(turn: Turn) -> list[ContentBlock]:
+    """An earlier answer's content blocks, exactly as the SDK returned them."""
+    if not isinstance(turn.replay, list):
+        raise ValueError(
+            "an earlier turn has no Anthropic content to replay; "
+            "a conversation must be continued by the model that produced it"
+        )
+    return cast(list[ContentBlock], turn.replay)
 
 
 class FakeModel:
-    """Deterministic offline model for tests. A mapping miss raises KeyError."""
+    """Deterministic offline model for tests. A mapping miss raises KeyError.
+
+    In a conversation the answer depends on the latest prompt only; the history is ignored.
+    """
 
     def __init__(self, responses: Callable[[str], str] | Mapping[str, str], id: str = "fake"):
         self.id = id
@@ -97,3 +147,6 @@ class FakeModel:
             latency_s=0.0,
             model=self.id,
         )
+
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        return Turn(prompt=prompt, completion=self.complete(prompt, params=params))

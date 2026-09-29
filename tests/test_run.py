@@ -1,6 +1,6 @@
 """The run loop (Phase 1): plan, render, complete, extract, check — FakeModel only, no network."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -11,7 +11,7 @@ from denckring import check
 from denckring_bench import run as run_module
 from denckring_bench.manifest import Manifest
 from denckring_bench.mint import from_fixture, mint, mintable_pool
-from denckring_bench.models import Completion, FakeModel, SamplingParams
+from denckring_bench.models import Completion, FakeModel, SamplingParams, Turn
 from denckring_bench.prompts import render_prompt
 from denckring_bench.run import InstanceRecord, plan_instances, run, run_instance
 from denckring_bench.tiers import Row, met_cases
@@ -60,6 +60,9 @@ class Scripted:
         action = self.script[self.calls % len(self.script)]
         self.calls += 1
         return action(prompt)
+
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        return Turn(prompt=prompt, completion=self.complete(prompt, params=params))
 
 
 def _completion(text: str, stop_reason: str = "end_turn") -> Completion:

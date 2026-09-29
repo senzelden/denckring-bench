@@ -2,11 +2,13 @@
 
 It exists so the whole pipeline (render, complete, extract, check, aggregate) can be run end to
 end for free, and so a fixture run has a known outcome: every golden text passes its own checker.
+It never improves on feedback: a repair prompt gets `PLACEHOLDER`, so a minted fake run with
+repair rounds exercises the whole repair chain and its repair@k stays flat.
 """
 
 from denckring_bench.mint import Instance
 from denckring_bench.models import FakeModel
-from denckring_bench.prompts import render_prompt
+from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
 
 #: What a minted instance (no golden text) gets: well formed, but expected to fail its checker.
@@ -31,8 +33,9 @@ def _golden_text(instance: Instance) -> str | None:
 def golden_fake(instances: list[Instance]) -> FakeModel:
     """A `FakeModel` that answers each instance's prompt with its golden text in a fence.
 
-    Instances without a golden text (minted ones) get `PLACEHOLDER`. A prompt that is not one
-    of `instances` raises `KeyError`, as any `FakeModel` mapping miss does.
+    Instances without a golden text (minted ones) get `PLACEHOLDER`, and so does every repair
+    prompt. Any other prompt that is not one of `instances` raises `KeyError`, as any
+    `FakeModel` mapping miss does.
     """
     responses: dict[str, str] = {}
     for index, instance in enumerate(instances, start=1):
@@ -41,4 +44,10 @@ def golden_fake(instances: list[Instance]) -> FakeModel:
         if index % COMMENTARY_EVERY == 0:
             answer = f"Here is my attempt:\n\n{answer}\n\nI hope that fits the brief."
         responses[render_prompt(instance)] = answer
-    return FakeModel(responses, id="golden-fake")
+
+    def respond(prompt: str) -> str:
+        if prompt not in responses and is_feedback(prompt):
+            return PLACEHOLDER
+        return responses[prompt]
+
+    return FakeModel(respond, id="golden-fake")

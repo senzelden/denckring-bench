@@ -11,6 +11,10 @@ score (spec, "Refusals and formatting are confounds"; ruling R21). `pass_at_1_st
 counts every unscored instance as a failure, is published beside it so the two cannot be
 confused.
 
+`repair_at_k[k]` is the pass rate after k rounds of violations fed back (spec D5, ruling R33),
+over the instances scored at round 0, so `repair_at_k[0] == pass_at_1` and the list never
+decreases.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -22,7 +26,7 @@ from typing import Any, Literal, get_args
 
 from denckring import Report
 from denckring.core.protocol import Lang
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.mint import Instance
@@ -32,6 +36,19 @@ from denckring_bench.upstream import UpstreamSource
 
 #: Statuses that failed extraction. A model error (no completion at all) counts too.
 _FAILED: tuple[ExtractionStatus, ...] = ("empty", "ambiguous", "refused")
+
+
+class RepairAttempt(BaseModel):
+    """One round of feedback and the model's revised answer (spec D5, ruling R34)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The feedback message, rendered from the previous attempt's `Report` alone.
+    prompt: str
+    completion: Completion | None
+    error: str | None
+    extraction: Extraction | None
+    report: Report | None
 
 
 class InstanceRecord(BaseModel):
@@ -51,6 +68,9 @@ class InstanceRecord(BaseModel):
     extraction: Extraction | None
     #: denckring's `Report` in full; `None` unless the extraction was `fenced` or `bare`.
     report: Report | None
+    #: Repair rounds, in order. Only a scored, unsatisfied round-0 answer is repaired; the chain
+    #: ends at the first satisfied or unscored attempt, or after the run's `repair_rounds`.
+    repairs: list[RepairAttempt] = Field(default_factory=list)
 
 
 class Manifest(BaseModel):
@@ -71,6 +91,10 @@ class Manifest(BaseModel):
     lang: Lang
     origin: Literal["minted", "fixture"]
     prompt_template_version: str
+    #: Rounds of violation feedback allowed per instance; 0 is a single-turn run.
+    repair_rounds: int
+    #: `prompts.FEEDBACK_TEMPLATE_VERSION`; `None` when `repair_rounds` is 0 (no feedback sent).
+    feedback_template_version: str | None
     #: `mint.word_source(lang)`; `None` for a fixture run, which draws no words.
     word_source: str | None
     limit: int | None
@@ -148,13 +172,27 @@ class Aggregates(BaseModel):
     latency_mean_s: float | None
     #: Raw `violation.rule` strings across failed reports; not stable upstream (spec D5).
     violation_rules: dict[str, int]
+    #: Index k = 0..repair_rounds: the share of instances scored at round 0 that were satisfied
+    #: within k repair rounds. Empty when nothing was scored at round 0. The counts, tokens and
+    #: latency above are round 0's; repairs are counted below.
+    repair_at_k: list[float]
+    #: Repair attempts made, and those that ended unscored (model error or failed extraction).
+    repairs: int
+    repair_unscored: int
+    repair_tokens_in: int
+    repair_tokens_out: int
 
     @classmethod
-    def from_records(cls, records: list[InstanceRecord]) -> "Aggregates":
+    def from_records(cls, records: list[InstanceRecord], *, repair_rounds: int = 0) -> "Aggregates":
+        """Aggregate `records` of a run that allowed `repair_rounds` rounds of feedback."""
+        if repair_rounds < 0:
+            raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
         statuses = Counter(r.extraction.status for r in records if r.extraction is not None)
         errors = sum(r.error is not None for r in records)
         completions = [r.completion for r in records if r.completion is not None]
         overall = Breakdown.from_records(records)
+        attempts = [a for r in records for a in r.repairs]
+        repaired = [a.completion for a in attempts if a.completion is not None]
         rules = Counter(
             v.rule
             for r in records
@@ -179,7 +217,34 @@ class Aggregates(BaseModel):
             tokens_out=sum(c.output_tokens for c in completions),
             latency_mean_s=_rate(sum(c.latency_s for c in completions), len(completions)),
             violation_rules=dict(rules.most_common()),
+            repair_at_k=_repair_at_k(records, repair_rounds),
+            repairs=len(attempts),
+            repair_unscored=sum(a.report is None for a in attempts),
+            repair_tokens_in=sum(c.input_tokens for c in repaired),
+            repair_tokens_out=sum(c.output_tokens for c in repaired),
         )
+
+
+def _rounds_to_satisfy(record: InstanceRecord) -> int | None:
+    """The round (0 = the first answer) whose answer was satisfied; `None` if none was."""
+    reports = [record.report, *(a.report for a in record.repairs)]
+    return next((k for k, r in enumerate(reports) if r is not None and r.satisfied), None)
+
+
+def _repair_at_k(records: list[InstanceRecord], repair_rounds: int) -> list[float]:
+    if over := [r for r in records if len(r.repairs) > repair_rounds]:
+        raise ValueError(
+            f"{over[0].instance.procedure_id} has {len(over[0].repairs)} repairs, "
+            f"more than the run's {repair_rounds} rounds"
+        )
+    scored = [r for r in records if r.report is not None]
+    if not scored:
+        return []
+    rounds = [_rounds_to_satisfy(r) for r in scored]
+    return [
+        sum(n is not None and n <= k for n in rounds) / len(scored)
+        for k in range(repair_rounds + 1)
+    ]
 
 
 #: Provenance fields that are a property of one check, not of the run: `fold_diacritics` is the

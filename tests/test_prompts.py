@@ -1,10 +1,20 @@
 import re
 
 import pytest
-from denckring import prompt_hint
+from denckring import Report, Violation, prompt_hint
 
 from denckring_bench.mint import Instance, mint, mintable_pool
-from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_TEMPLATE_VERSION, render_prompt
+from denckring_bench.prompts import (
+    _FENCE_INSTRUCTION,
+    FEEDBACK_LANGS,
+    FEEDBACK_TEMPLATE_VERSION,
+    MAX_FEEDBACK_VIOLATIONS,
+    PROMPT_LANGS,
+    PROMPT_TEMPLATE_VERSION,
+    is_feedback,
+    render_feedback,
+    render_prompt,
+)
 
 #: The module's own wrapper text, so the pin below fires when it changes.
 FENCE = _FENCE_INSTRUCTION["en"]
@@ -60,3 +70,86 @@ def test_unsupported_language_raises() -> None:
     instance = Instance(procedure_id="lipogram", lang="de", params={}, seed=None, origin="minted")
     with pytest.raises(ValueError, match="'de'"):
         render_prompt(instance)
+
+
+# --- repair feedback (spec D5, ruling R31) --------------------------------------------------
+
+
+def _report(violations: list[Violation], score: float = 0.25) -> Report:
+    return Report(procedure="lipogram", satisfied=False, score=score, violations=violations)
+
+
+def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
+    report = _report(
+        [
+            Violation(rule="letter", found="e", expected="no 'e'", offset=3),
+            Violation(rule="count", found="", expected="14 lines"),
+        ]
+    )
+    assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en")) == (
+        "1",
+        "A checker found that your text does not meet the constraint. Revise it.\n"
+        "Score: 0.250 (1.000 means the constraint is met).\n"
+        '- rule letter, found "e", expected "no \'e\'", at offset 3\n'
+        '- rule count, expected "14 lines"\n'
+        "\n" + FENCE,
+    ), "feedback text changed: bump FEEDBACK_TEMPLATE_VERSION and update this pin"
+
+
+def test_feedback_ends_with_the_first_prompts_fence_instruction() -> None:
+    instance = mint("lipogram", "en", seed=3)
+    first = render_prompt(instance)
+    feedback = render_feedback(_report([Violation(rule="r", found="f", expected="e")]), "en")
+    assert first.endswith(FENCE) and feedback.endswith(FENCE)
+
+
+def test_feedback_gives_only_the_fields_that_are_set() -> None:
+    bare = render_feedback(_report([Violation(rule="only-rule", found="", expected="")]), "en")
+    assert bare.splitlines()[2] == "- rule only-rule"
+    full = render_feedback(
+        _report([Violation(rule="r", found="x", expected="y", offset=0)]), "en"
+    ).splitlines()[2]
+    assert all(part in full for part in ("rule r", 'found "x"', 'expected "y"', "at offset 0"))
+
+
+def test_one_line_per_violation_whatever_the_found_text_holds() -> None:
+    violations = [Violation(rule="r", found="two\nlines", expected='a "quote"')]
+    lines = render_feedback(_report(violations), "en").splitlines()
+    assert lines[2].startswith("- rule r") and "two\\nlines" in lines[2]
+    assert not lines[3], "the violation list is followed by the blank line before the fence"
+
+
+@pytest.mark.parametrize("count", [0, 1, MAX_FEEDBACK_VIOLATIONS, MAX_FEEDBACK_VIOLATIONS + 7])
+def test_violations_are_capped_and_the_rest_counted(count: int) -> None:
+    violations = [Violation(rule=f"r{i}", found="f", expected="e") for i in range(count)]
+    lines = render_feedback(_report(violations), "en").splitlines()
+    listed = [line for line in lines if line.startswith("- ")]
+    assert [line.split(",")[0] for line in listed] == [
+        f"- rule r{i}" for i in range(min(count, MAX_FEEDBACK_VIOLATIONS))
+    ]
+    hidden = count - len(listed)
+    assert (f"... and {hidden} more" in lines) == (hidden > 0)
+
+
+def test_feedback_is_rendered_from_the_report_alone() -> None:
+    report = _report([Violation(rule="r", found="f", expected="e")], score=0.5)
+    assert render_feedback(report, "en") == render_feedback(report.model_copy(), "en")
+    assert "Score: 0.500" in render_feedback(report, "en")
+
+
+def test_feedback_in_an_unsupported_language_raises() -> None:
+    with pytest.raises(ValueError, match="'de'"):
+        render_feedback(_report([]), "de")
+
+
+def test_feedback_exists_for_every_prompt_language() -> None:
+    assert set(FEEDBACK_LANGS) == set(PROMPT_LANGS)
+
+
+@pytest.mark.parametrize("instance", _pool_instances(), ids=lambda i: f"{i.procedure_id}-{i.seed}")
+def test_a_first_prompt_is_never_taken_for_feedback(instance: Instance) -> None:
+    assert not is_feedback(render_prompt(instance))
+
+
+def test_feedback_is_recognised() -> None:
+    assert is_feedback(render_feedback(_report([]), "en"))

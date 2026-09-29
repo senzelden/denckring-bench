@@ -7,6 +7,11 @@ repository or upstream, and hiding it would publish a wrong number.
 Because those exceptions (and a Ctrl-C) still end the run, each record is appended to a journal
 as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
 then one `InstanceRecord` per line. A crash then costs the run, not the completions paid for.
+
+With `repair_rounds` K > 0 (spec D5, ruling R30), a scored but unsatisfied answer is followed by
+up to K rounds of feedback in the same conversation, each rendered from the previous `Report`.
+A chain ends at the first satisfied or unscored attempt, or after K rounds; the instance's
+record, repairs included, is journalled once its chain is complete.
 """
 
 import platform
@@ -17,22 +22,29 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from denckring import check
+from denckring import Report, check
 from denckring.core.protocol import Lang
 
 from denckring_bench import __version__
-from denckring_bench.extract import extract
+from denckring_bench.extract import Extraction, extract
 from denckring_bench.manifest import (
     Aggregates,
     InstanceRecord,
     Manifest,
+    RepairAttempt,
     RunResult,
     provenance_of,
     run_provenance,
 )
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
-from denckring_bench.models import Completion, Model, SamplingParams
-from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION, render_prompt
+from denckring_bench.models import Completion, Model, SamplingParams, Turn
+from denckring_bench.prompts import (
+    FEEDBACK_LANGS,
+    FEEDBACK_TEMPLATE_VERSION,
+    PROMPT_TEMPLATE_VERSION,
+    render_feedback,
+    render_prompt,
+)
 from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.upstream import upstream_source
 
@@ -63,33 +75,64 @@ def plan_instances(
     ]
 
 
-def run_instance(
-    instance: Instance, row: Row, model: Model, params: SamplingParams
-) -> InstanceRecord:
-    prompt = render_prompt(instance)
-    completion: Completion | None = None
+def _attempt(
+    instance: Instance, model: Model, history: list[Turn], prompt: str, params: SamplingParams
+) -> tuple[Turn | None, str | None, Extraction | None, Report | None]:
+    """One model call on top of `history`, extracted and checked."""
+    turn: Turn | None = None
     error: str | None = None
     try:
-        completion = model.complete(prompt, params=params)
+        turn = model.converse(tuple(history), prompt, params=params)
     except Exception as exc:  # ruling R22: any model failure is this instance's, not the run's
         error = f"{type(exc).__name__}: {exc}"
     extraction = None
     report = None
-    if completion is not None:
+    if turn is not None:
+        completion = turn.completion
         extraction = extract(completion.text, stop_reason=completion.stop_reason)
         if extraction.status in ("fenced", "bare") and extraction.text is not None:
             report = check(
                 instance.procedure_id, extraction.text, lang=instance.lang, **instance.params
             )
+    return turn, error, extraction, report
+
+
+def _completion(turn: Turn | None) -> Completion | None:
+    return None if turn is None else turn.completion
+
+
+def run_instance(
+    instance: Instance, row: Row, model: Model, params: SamplingParams, *, repair_rounds: int = 0
+) -> InstanceRecord:
+    prompt = render_prompt(instance)
+    turn, error, extraction, report = _attempt(instance, model, [], prompt, params)
+    history = [] if turn is None else [turn]
+    repairs: list[RepairAttempt] = []
+    last = report
+    while last is not None and not last.satisfied and len(repairs) < repair_rounds:
+        feedback = render_feedback(last, instance.lang)
+        r_turn, r_error, r_extraction, last = _attempt(instance, model, history, feedback, params)
+        repairs.append(
+            RepairAttempt(
+                prompt=feedback,
+                completion=_completion(r_turn),
+                error=r_error,
+                extraction=r_extraction,
+                report=last,
+            )
+        )
+        if r_turn is not None:
+            history.append(r_turn)
     return InstanceRecord(
         instance=instance,
         row_external_proof=row.external_proof,
         family=row.family,
         prompt=prompt,
-        completion=completion,
+        completion=_completion(turn),
         error=error,
         extraction=extraction,
         report=report,
+        repairs=repairs,
     )
 
 
@@ -123,16 +166,22 @@ def run(
     excluded: list[Exclusion],
     clock: Callable[[], datetime] = _utc_now,
     journal: Path | None = None,
+    repair_rounds: int = 0,
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
     With `journal`, the partial manifest and then each record are appended to it as they land
     (an existing journal is never overwritten: it may hold paid completions, so this raises
     `FileExistsError`); on any exception the journal keeps what was done and the exception
-    propagates.
+    propagates. `repair_rounds` bounds the feedback rounds per instance (0: single-turn).
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
+    if repair_rounds < 0:
+        raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
+    if repair_rounds and lang not in FEEDBACK_LANGS:
+        # Before any model call: failing at the first repair would waste the answers paid for.
+        raise ValueError(f"no feedback template for language {lang!r}")
     started = clock()
     if started.tzinfo is None:
         raise ValueError("the run clock must return a timezone-aware datetime")
@@ -157,6 +206,8 @@ def run(
             lang=lang,
             origin=origin,
             prompt_template_version=PROMPT_TEMPLATE_VERSION,
+            repair_rounds=repair_rounds,
+            feedback_template_version=FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
             word_source=word_source(lang) if origin == "minted" else None,
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
@@ -172,14 +223,16 @@ def run(
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
         for instance in plan:
-            record = run_instance(instance, by_id[instance.procedure_id], model, params)
+            record = run_instance(
+                instance, by_id[instance.procedure_id], model, params, repair_rounds=repair_rounds
+            )
             records.append(record)
             if sink is not None:
                 sink.write(record.model_dump_json() + "\n")
                 sink.flush()
     return RunResult(
         manifest=manifest(run_provenance(records) or fallback_provenance),
-        aggregates=Aggregates.from_records(records),
+        aggregates=Aggregates.from_records(records, repair_rounds=repair_rounds),
         excluded=excluded,
         records=records,
     )

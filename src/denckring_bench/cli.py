@@ -110,6 +110,14 @@ def run_command(
         bool, typer.Option(help="Use the golden cases' fixture instances instead of minting.")
     ] = False,
     out: Annotated[Path | None, typer.Option(help="Result JSON path.")] = None,
+    repair_rounds: Annotated[
+        int,
+        typer.Option(
+            min=0,
+            help="Rounds of violation feedback per unsatisfied answer (repair@k); each round is "
+            "another API call per instance still unsatisfied.",
+        ),
+    ] = 0,
     allow_unreleased_upstream: Annotated[
         bool,
         typer.Option(
@@ -145,7 +153,10 @@ def run_command(
         client = golden_fake(plan)
     else:
         client = AnthropicModel(model)
-        typer.echo(f"planned: {len(plan)} instances against {model} (real API calls)")
+        # Each repair round is one more call for every instance still unsatisfied.
+        most = len(plan) * (1 + repair_rounds)
+        calls = f"{len(plan)}" if most == len(plan) else f"{len(plan)} to {most}"
+        typer.echo(f"planned: {len(plan)} instances against {model} ({calls} real API calls)")
     path = out if out is not None else _default_out(client.id, seed)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Records land here as they complete, so a crash or Ctrl-C keeps the paid completions; it
@@ -174,6 +185,7 @@ def run_command(
         limit=limit,
         excluded=excluded,
         journal=journal,
+        repair_rounds=repair_rounds,
     )
     result.write(path)
     journal.unlink()
@@ -187,4 +199,9 @@ def _summary(result: RunResult, path: Path) -> None:
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
         f"extraction failure rate={_pct(agg.extraction_failure_rate)} truncated={agg.truncated}"
     )
+    if result.manifest.repair_rounds:
+        rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
+        typer.echo(
+            f"{rates or 'repair@k=n/a'} repairs={agg.repairs} repair unscored={agg.repair_unscored}"
+        )
     typer.echo(f"wrote {path}")

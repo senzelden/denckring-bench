@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -12,7 +13,7 @@ from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
-from denckring_bench.models import AnthropicModel, Completion, FakeModel, SamplingParams
+from denckring_bench.models import AnthropicModel, Completion, FakeModel, SamplingParams, Turn
 from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_LANGS, render_prompt
 from denckring_bench.upstream import UpstreamSource
 
@@ -245,6 +246,9 @@ class _Constructed:
     def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
         return FakeModel(lambda p: "x", id=self.id).complete(prompt, params=params)
 
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        return Turn(prompt=prompt, completion=self.complete(prompt, params=params))
+
 
 @pytest.fixture
 def path_install(monkeypatch: pytest.MonkeyPatch) -> list[str]:
@@ -298,3 +302,69 @@ def test_fake_run_needs_no_flag_and_still_records_the_source(
     assert result.exit_code == 0, result.output
     assert path_install == []
     assert RunResult.load(out).manifest.upstream_source == _PATH_INSTALL
+
+
+# --- repair rounds (spec D5, ruling R30) ----------------------------------------------------
+
+
+def test_fake_minted_run_with_repair_rounds_runs_every_chain(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--limit", "4", "--repair-rounds", "2"]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    agg = run.aggregates
+    assert run.manifest.repair_rounds == 2
+    assert agg.repair_at_k[0] == agg.pass_at_1
+    assert agg.repair_at_k == sorted(agg.repair_at_k) and len(agg.repair_at_k) == 3
+    for record in run.records:
+        unsatisfied = record.report is not None and not record.report.satisfied
+        assert len(record.repairs) == (2 if unsatisfied else 0)  # the fake never improves
+        assert all(
+            a.completion is not None and a.completion.text == PLACEHOLDER for a in record.repairs
+        )
+    assert agg.repairs == sum(len(r.repairs) for r in run.records) > 0
+    for k, rate in enumerate(agg.repair_at_k):
+        assert f"repair@{k}={rate:.3f}" in result.output
+
+
+def test_fake_fixture_run_with_repair_rounds_needs_no_repair(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--fixture-params", "--seed", "1", "--repair-rounds", "2"]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert run.aggregates.repairs == 0
+    assert run.aggregates.repair_at_k == [1.0, 1.0, 1.0]
+    assert "pass@1=1.000" in result.output
+
+
+def test_summary_mentions_repair_only_when_rounds_were_allowed(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--limit", "2", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert "repair@" not in result.output
+    assert RunResult.load(out).manifest.repair_rounds == 0
+
+
+def test_negative_repair_rounds_are_a_usage_error() -> None:
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--repair-rounds", "-1"])
+    assert result.exit_code == 2
+
+
+def test_a_live_run_with_repair_rounds_states_the_most_calls_it_may_make(
+    path_install: list[str], tmp_path: Path
+) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--seed", "1", "--limit", "3", "--repair-rounds", "2", "--out", str(out)]
+    result = CliRunner().invoke(app, [*args, "--allow-unreleased-upstream"])
+    assert result.exit_code == 0, result.output
+    assert "(3 to 9 real API calls)" in result.output
+
+
+def test_the_network_guard_also_covers_conversations() -> None:
+    model = AnthropicModel("m", client=anthropic.Anthropic(api_key="not-a-real-key"))
+    with pytest.raises(pytest.fail.Exception, match="network"):
+        model.converse((), "p", params=PARAMS)
