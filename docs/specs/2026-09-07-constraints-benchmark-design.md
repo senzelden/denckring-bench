@@ -252,7 +252,8 @@ A run manifest carries that plus the model id, sampling parameters, the instance
 seed, the prompt template version — **and the wall-clock time the run started**.
 
 **As built.** The manifest has `bench_version`; `denckring_provenance`; `model_id`; `sampling`
-(`max_tokens` and `effort`); the run `seed`, `n`, `lang` and `origin` (`minted` or `fixture`);
+(`max_tokens` and `effort`); the run `seed`, `n`, `lang` and `origin` (`minted` or `fixture`;
+a fixture run records `n` as `null`, and its instances do not depend on the seed);
 `prompt_template_version`; `word_source` (distribution, version and filter of the lexicon words
 are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601); and
 `python_version`. Each instance's own seed comes from the run seed, and each per-instance record

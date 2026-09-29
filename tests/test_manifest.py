@@ -65,6 +65,14 @@ def test_fixture_runs_draw_no_words() -> None:
     assert _fake_run(with_fixture[:2], origin="fixture").manifest.word_source is None
 
 
+def test_fixture_runs_record_no_n() -> None:
+    # A fixture plan is every fixture instance; `n` did not shape it, so it is not stated.
+    rows, _ = mintable_pool("en")
+    with_fixture = [r for r in rows if from_fixture(r.procedure_id, "en")]
+    assert _fake_run(with_fixture[:2], origin="fixture").manifest.n is None
+    assert _fake_run().manifest.n == 1
+
+
 def test_fixed_clock_gives_the_fixed_utc_timestamp() -> None:
     assert _fake_run().manifest.started_at == "2026-09-29T12:34:56+00:00"
     east = datetime(2026, 9, 29, 14, 34, 56, tzinfo=timezone(timedelta(hours=2)))

@@ -61,8 +61,12 @@ class Manifest(BaseModel):
     denckring_provenance: dict[str, Any] | None
     model_id: str
     sampling: SamplingParams
+    #: The run id instances are minted from. A fixture run mints nothing, so there it only
+    #: names the run: fixture instances do not depend on it.
     seed: int
-    n: int
+    #: Instances minted per row; `None` for a fixture run, whose plan is every fixture
+    #: instance whatever `n` is.
+    n: int | None
     lang: Lang
     origin: Literal["minted", "fixture"]
     prompt_template_version: str

@@ -150,7 +150,7 @@ def run(
             model_id=model.id,
             sampling=params,
             seed=seed,
-            n=n,
+            n=n if origin == "minted" else None,
             lang=lang,
             origin=origin,
             prompt_template_version=PROMPT_TEMPLATE_VERSION,

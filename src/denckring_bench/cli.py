@@ -86,9 +86,16 @@ def _default_out(model_id: str, seed: int) -> Path:
 
 @app.command(name="run")
 def run_command(
-    seed: Annotated[int, typer.Option(help="Run seed; runs are only comparable with one.")],
+    seed: Annotated[
+        int,
+        typer.Option(
+            help="Run seed; runs are only comparable with one. Fixture instances do not use it."
+        ),
+    ],
     model: Annotated[str, typer.Option(help="Anthropic model id.")] = "claude-sonnet-5-5",
-    n: Annotated[int, typer.Option(min=1, help="Instances minted per row.")] = 1,
+    n: Annotated[
+        int, typer.Option(min=1, help="Instances minted per row; only 1 with --fixture-params.")
+    ] = 1,
     lang: Annotated[str, typer.Option(help="Language code.")] = "en",
     limit: Annotated[
         int | None, typer.Option(min=1, help="Run only the first N instances.")
@@ -105,6 +112,9 @@ def run_command(
 ) -> None:
     """Run the benchmark and write the result JSON. Without --fake this spends API money."""
     checked_lang = _lang(lang, prompts_only=True)
+    if fixture_params and n != 1:
+        # A fixture plan is every fixture instance once; a larger `n` would silently do nothing.
+        raise typer.BadParameter("a fixture run has no n; omit it", param_hint="--n")
     params = SamplingParams(max_tokens=max_tokens, effort=_effort(effort))
     origin: Origin = "fixture" if fixture_params else "minted"
     rows, excluded = mintable_pool(checked_lang)

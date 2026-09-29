@@ -189,3 +189,12 @@ def test_effort_defaults_to_an_explicit_high_in_the_manifest(tmp_path: Path) -> 
     )
     assert result.exit_code == 0, result.output
     assert RunResult.load(out).manifest.sampling.effort == "high"
+
+
+def test_n_other_than_1_with_fixture_params_is_a_usage_error(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--fixture-params", "--seed", "1", "--n", "3", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert "--n" in result.output
+    assert not out.exists()
