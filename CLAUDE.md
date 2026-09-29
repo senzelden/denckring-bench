@@ -34,3 +34,9 @@ are `editable = true`: `denckring-en-data` declares its own workspace source for
 (editable), and a non-editable path source for `denckring` made uv reject the lock as
 conflicting URLs. Spec D1 requires the published package: drop both sources and depend on the
 released `denckring[en]==<version>` from PyPI once available.
+
+While those sources are in place, a live run refuses to start unless given
+`--allow-unreleased-upstream` (ruling R26): `denckring.__version__` names a release the code is
+not. Every run, fake or live, records the direct URL, the checkout's `HEAD` and a dirty flag in
+the manifest's `upstream_source` (`src/denckring_bench/upstream.py`). Commit upstream before a
+live run, so `dirty` is false and `HEAD` names the code measured.

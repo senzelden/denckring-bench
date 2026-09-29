@@ -12,8 +12,9 @@ from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
-from denckring_bench.models import AnthropicModel, SamplingParams
+from denckring_bench.models import AnthropicModel, Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_LANGS, render_prompt
+from denckring_bench.upstream import UpstreamSource
 
 PARAMS = SamplingParams(max_tokens=64)
 
@@ -198,3 +199,79 @@ def test_n_other_than_1_with_fixture_params_is_a_usage_error(tmp_path: Path) -> 
     assert result.exit_code == 2, result.output
     assert "--n" in result.output
     assert not out.exists()
+
+
+# --- ruling R26: a live run against an unreleased upstream needs an explicit flag -----------
+
+_PATH_INSTALL = UpstreamSource(
+    direct_url={"url": "file:///somewhere/denckring", "dir_info": {"editable": True}},
+    git_head="0" * 40,
+    dirty=False,
+)
+
+
+class _Constructed:
+    """Stands in for `AnthropicModel`: records construction, answers without the network."""
+
+    made: list[str] = []
+
+    def __init__(self, model_id: str) -> None:
+        self.id = model_id
+        _Constructed.made.append(model_id)
+
+    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+        return FakeModel(lambda p: "x", id=self.id).complete(prompt, params=params)
+
+
+@pytest.fixture
+def path_install(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    _Constructed.made = []
+    monkeypatch.setattr(cli_module, "upstream_source", lambda: _PATH_INSTALL)
+    monkeypatch.setattr(run_module, "upstream_source", lambda: _PATH_INSTALL)
+    monkeypatch.setattr(cli_module, "AnthropicModel", _Constructed)
+    return _Constructed.made
+
+
+def test_live_run_refuses_an_unreleased_upstream(path_install: list[str], tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(app, ["run", "--seed", "1", "--limit", "1", "--out", str(out)])
+    assert result.exit_code == 2, result.output
+    assert "--allow-unreleased-upstream" in result.output
+    assert path_install == []
+    assert not out.exists()
+
+
+def test_live_run_accepts_an_unreleased_upstream_when_allowed(
+    path_install: list[str], tmp_path: Path
+) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--seed", "1", "--limit", "1", "--out", str(out), "--allow-unreleased-upstream"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert path_install == ["claude-sonnet-5-5"]
+    assert RunResult.load(out).manifest.upstream_source == _PATH_INSTALL
+
+
+def test_live_run_against_a_release_needs_no_flag(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _Constructed.made = []
+    monkeypatch.setattr(cli_module, "upstream_source", lambda: None)
+    monkeypatch.setattr(run_module, "upstream_source", lambda: None)
+    monkeypatch.setattr(cli_module, "AnthropicModel", _Constructed)
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(app, ["run", "--seed", "1", "--limit", "1", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert RunResult.load(out).manifest.upstream_source is None
+
+
+def test_fake_run_needs_no_flag_and_still_records_the_source(
+    path_install: list[str], tmp_path: Path
+) -> None:
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--limit", "1", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert path_install == []
+    assert RunResult.load(out).manifest.upstream_source == _PATH_INSTALL

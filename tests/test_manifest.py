@@ -9,6 +9,7 @@ import pytest
 from denckring import Report, Violation
 
 from denckring_bench import __version__
+from denckring_bench import run as run_module
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.manifest import Aggregates, InstanceRecord, RunResult, run_provenance
 from denckring_bench.mint import Instance, from_fixture, mintable_pool, word_source
@@ -16,6 +17,7 @@ from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
 from denckring_bench.run import run
 from denckring_bench.tiers import Row
+from denckring_bench.upstream import UpstreamSource
 
 FIXED = datetime(2026, 9, 29, 12, 34, 56, tzinfo=UTC)
 TIME_LIKE = ("time", "date", "clock", "started", "_at", "when")
@@ -71,6 +73,16 @@ def test_fixture_runs_record_no_n() -> None:
     with_fixture = [r for r in rows if from_fixture(r.procedure_id, "en")]
     assert _fake_run(with_fixture[:2], origin="fixture").manifest.n is None
     assert _fake_run().manifest.n == 1
+
+
+def test_manifest_records_the_upstream_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = UpstreamSource(
+        direct_url={"url": "file:///x", "dir_info": {"editable": True}}, git_head="abc", dirty=True
+    )
+    monkeypatch.setattr(run_module, "upstream_source", lambda: source)
+    assert _fake_run().manifest.upstream_source == source
+    monkeypatch.setattr(run_module, "upstream_source", lambda: None)
+    assert _fake_run().manifest.upstream_source is None
 
 
 def test_fixed_clock_gives_the_fixed_utc_timestamp() -> None:

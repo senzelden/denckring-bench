@@ -28,6 +28,7 @@ from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.mint import Instance
 from denckring_bench.models import Completion, SamplingParams
 from denckring_bench.tiers import Exclusion
+from denckring_bench.upstream import UpstreamSource
 
 #: Statuses that failed extraction. A model error (no completion at all) counts too.
 _FAILED: tuple[ExtractionStatus, ...] = ("empty", "ambiguous", "refused")
@@ -76,6 +77,10 @@ class Manifest(BaseModel):
     #: UTC, ISO-8601, taken when the run started.
     started_at: str
     python_version: str
+    #: Set when `denckring` is not an index install (ruling R26): its direct URL and, for a
+    #: local checkout, the git `HEAD` and dirty flag, since `denckring_provenance` then names a
+    #: release the code is not. `None` for a released install.
+    upstream_source: UpstreamSource | None
 
 
 def _rate(numerator: float, denominator: int) -> float | None:

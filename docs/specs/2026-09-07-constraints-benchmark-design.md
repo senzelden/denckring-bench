@@ -64,7 +64,9 @@ in the output rather than something silently assumed.
 
 **Broken on the branch, knowingly.** Phase 1 needs templated hints (D6) that are not yet on
 PyPI, so it builds against a path source. A fresh clone without `../denckring` beside it cannot
-install until the release, and the manifest reports 0.3.1 for code that is not 0.3.1.
+install until the release, and `denckring_provenance` reports 0.3.1 for code that is not 0.3.1.
+The manifest's `upstream_source` (D7) says which code it was, and a live run refuses such an
+install without `--allow-unreleased-upstream`.
 
 ### D2. Instances are minted at evaluation time, not written down
 
@@ -265,6 +267,13 @@ provenance differs make the run fail rather than publish a mixed number. So that
 failure, a checker bug or a Ctrl-C does not discard completions already paid for, `run` appends
 the manifest as known before the first model call and then each record, as it lands, to
 `<out>.jsonl`; the CLI removes that journal once `<out>` is written.
+
+`upstream_source` is `null` for a released install. When `denckring` is installed from a path,
+an editable checkout, a VCS URL or an archive (it has a PEP 610 `direct_url.json`), it records
+that direct URL and, for a local git checkout, `git rev-parse HEAD` and whether
+`git status --porcelain` was non-empty. A number measured on unreleased code then says which
+code. Because it spends money on that code, a live run refuses such an install unless given
+`--allow-unreleased-upstream`; a `--fake` run needs no flag and records the field all the same.
 
 There is no temperature, since the default model rejects non-default sampling, so `effort` is
 the recorded knob. The CLI sends it explicitly (`high` unless `--effort` says otherwise), since

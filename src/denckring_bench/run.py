@@ -34,6 +34,7 @@ from denckring_bench.mint import Instance, from_fixture, mint, word_source
 from denckring_bench.models import Completion, Model, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION, render_prompt
 from denckring_bench.tiers import Exclusion, Row
+from denckring_bench.upstream import upstream_source
 
 __all__ = ["InstanceRecord", "instance_seed", "plan_instances", "run", "run_instance"]
 
@@ -142,6 +143,7 @@ def run(
         raise ValueError("the plan is empty: no instances to run")
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
+    upstream = upstream_source()
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -158,6 +160,7 @@ def run(
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
             python_version=platform.python_version(),
+            upstream_source=upstream,
         )
 
     records: list[InstanceRecord] = []

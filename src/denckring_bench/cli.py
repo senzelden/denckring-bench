@@ -18,6 +18,7 @@ from denckring_bench.mint import mintable_pool
 from denckring_bench.models import AnthropicModel, Effort, Model, SamplingParams
 from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.run import Origin, plan_instances, run
+from denckring_bench.upstream import upstream_source
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
 
@@ -109,6 +110,12 @@ def run_command(
         bool, typer.Option(help="Use the golden cases' fixture instances instead of minting.")
     ] = False,
     out: Annotated[Path | None, typer.Option(help="Result JSON path.")] = None,
+    allow_unreleased_upstream: Annotated[
+        bool,
+        typer.Option(
+            help="Allow a live run while denckring is a path/editable (unreleased) install."
+        ),
+    ] = False,
 ) -> None:
     """Run the benchmark and write the result JSON. Without --fake this spends API money."""
     checked_lang = _lang(lang, prompts_only=True)
@@ -124,6 +131,15 @@ def run_command(
     if not plan:
         typer.echo("error: the plan is empty (no instances to run); nothing written", err=True)
         raise typer.Exit(1)
+    # Ruling R26: a paid number from unreleased upstream code needs a deliberate opt-in; the
+    # manifest then records which code (`upstream_source`), fake or live.
+    if not fake and not allow_unreleased_upstream and (source := upstream_source()) is not None:
+        typer.echo(
+            f"error: denckring is not a released install ({source.direct_url.get('url')}); "
+            "a live run needs --allow-unreleased-upstream",
+            err=True,
+        )
+        raise typer.Exit(2)
     client: Model
     if fake:
         client = golden_fake(plan)
