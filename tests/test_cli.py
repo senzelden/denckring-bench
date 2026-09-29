@@ -49,6 +49,7 @@ def test_fake_fixture_run_passes_everything_and_exercises_commentary(tmp_path: P
     assert any(not t.startswith("```") and t.endswith("brief.") for t in texts)  # commentary
     assert run.manifest.seed == 1 and run.manifest.origin == "fixture"
     assert "pass@1=1.000" in result.output and str(out) in result.output
+    assert "truncated=0" in result.output
 
 
 def test_fake_minted_run_with_limit_writes_that_many_records(tmp_path: Path) -> None:

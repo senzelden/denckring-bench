@@ -147,6 +147,6 @@ def _summary(result: RunResult, path: Path) -> None:
     typer.echo(
         f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
-        f"extraction failure rate={_pct(agg.extraction_failure_rate)}"
+        f"extraction failure rate={_pct(agg.extraction_failure_rate)} truncated={agg.truncated}"
     )
     typer.echo(f"wrote {path}")

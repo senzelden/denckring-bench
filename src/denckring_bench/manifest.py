@@ -129,7 +129,12 @@ class Aggregates(BaseModel):
     by_family: dict[str, Breakdown]
     #: `external` or `constructed` existence proof (spec D4).
     by_proof: dict[str, Breakdown]
+    #: Completions that stopped at `max_tokens`: cut off, so a failure may be the budget's
+    #: rather than the model's. Counted whatever their extraction status.
+    truncated: int
     tokens_in: int
+    #: As the API bills it: on current models this includes thinking tokens, not only the
+    #: visible answer.
     tokens_out: int
     latency_mean_s: float | None
     #: Raw `violation.rule` strings across failed reports; not stable upstream (spec D5).
@@ -160,6 +165,7 @@ class Aggregates(BaseModel):
             by_proof=_group(
                 records, lambda r: "external" if r.row_external_proof else "constructed"
             ),
+            truncated=sum(c.stop_reason == "max_tokens" for c in completions),
             tokens_in=sum(c.input_tokens for c in completions),
             tokens_out=sum(c.output_tokens for c in completions),
             latency_mean_s=_rate(sum(c.latency_s for c in completions), len(completions)),

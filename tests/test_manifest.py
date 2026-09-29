@@ -156,13 +156,14 @@ def _record(
     rules: tuple[str, ...] = (),
     tokens: tuple[int, int] = (0, 0),
     latency: float = 0.0,
+    stop_reason: str = "end_turn",
 ) -> InstanceRecord:
     instance = Instance(procedure_id=pid, lang="en", params={}, seed=1, origin="minted")
     completion = None
     if status is not None:
         completion = Completion(
             text="",
-            stop_reason="end_turn",
+            stop_reason=stop_reason,
             refusal_category=None,
             input_tokens=tokens[0],
             output_tokens=tokens[1],
@@ -216,6 +217,18 @@ def test_aggregate_arithmetic() -> None:
     assert acr.pass_at_1_strict == 0.0
     assert agg.by_proof["external"] == lip
     assert agg.by_proof["constructed"] == acr
+
+
+def test_truncated_counts_completions_stopped_by_max_tokens() -> None:
+    records = [
+        _record("a", "x", True, "fenced", 0.0, stop_reason="max_tokens"),
+        _record("a", "x", True, "empty", stop_reason="max_tokens"),
+        _record("a", "x", True, "fenced", 1.0),
+        _record("a", "x", True, "refused", stop_reason="refusal"),
+        _record("a", "x", True, None),
+    ]
+    assert Aggregates.from_records(records).truncated == 2
+    assert Aggregates.from_records([]).truncated == 0
 
 
 def test_nothing_scored_leaves_headline_rates_undefined() -> None:
