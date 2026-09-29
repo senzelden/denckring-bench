@@ -5,8 +5,8 @@ placeholders of the row's prompt hint in `lang` (upstream ADR 0050): those are t
 the prompt can tell the model about, so every other parameter is left unset and the row's
 default applies. Each placeholder is drawn, in sorted name order, by
 
-1. a hand-written sampler registered for `(procedure_id, param)` in `ROW_SAMPLERS`, else one
-   registered for the parameter name alone in `PARAM_SAMPLERS`;
+1. a hand-written sampler registered for `(procedure_id, param)` in `SAMPLERS` (never for a
+   parameter name alone: ruling R23);
 2. else the row's JSON schema, where it is uniformly drawable: an `enum`, a `boolean`, or an
    `integer` with both `minimum` and `maximum`;
 3. else `Unmintable`, which `mintable_pool` turns into an exclusion. Nothing defaults silently.
@@ -139,44 +139,50 @@ def word_source(lang: Lang) -> str:
     return f"{dists}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
 
 
-#: Shared by parameter name, where every Phase 1 row using the name means the same thing.
-PARAM_SAMPLERS: dict[str, Sampler] = {
-    "forbidden": _letter,
-    "initial": _letter,
-    "final": _letter,
-    "vowel": _vowel,
-    "consonant": _consonant,
-    "target": _word,
-    "name": _word,
-    "bank": _word,
-    "opening": _word,
-    "closing": _word,
+#: Integer ranges, inclusive: benchmark choices (rulings in the T2 report). The test holds each
+#: inside the row's schema bounds and around the row's default where it has one.
+INT_RANGES: dict[tuple[str, str], tuple[int, int]] = {
+    ("alliterative_verse", "minimum"): (2, 4),
+    ("tmesis", "minimum"): (1, 3),
+    ("paragram", "minimum"): (1, 3),
+    ("charade", "parts"): (2, 3),
+    ("sentence_length_constraint", "words"): (3, 12),
+    ("snowball", "start"): (1, 3),
+    ("snowball", "step"): (1, 2),
+    ("reverse_snowball", "start"): (6, 10),
+    ("reverse_snowball", "step"): (-2, -1),
+    ("snowball_sentence", "start"): (1, 3),
+    ("snowball_sentence", "step"): (1, 2),
+    ("chronogram", "year"): (1000, 2026),
+    ("pangrammatic_window", "max_length"): (40, 100),
 }
 
-#: Per row, where the name means something row-specific or needs a range. Integer ranges are
-#: benchmark choices (rulings in the T2 report), each containing the row's default if it has one.
-ROW_SAMPLERS: dict[tuple[str, str], Sampler] = {
-    ("liponym", "forbidden"): _word,
-    ("consonantal_lipogram", "forbidden"): _some_consonants,
-    ("bivocalic", "vowels"): _two_vowels,
+#: Every hand sampler, registered per `(procedure_id, param)` and never by name alone (ruling
+#: R23): the same name means a letter on one row and a word on another (`forbidden`), so a
+#: name-keyed match would hand a future row a wrong-typed draw without anything noticing.
+SAMPLERS: dict[tuple[str, str], Sampler] = {
+    ("lipogram", "forbidden"): _letter,
+    ("pangrammatic_lipogram", "forbidden"): _letter,
+    ("tautogram", "initial"): _letter,
+    ("homoteleuton", "final"): _letter,
     ("abecedarian", "start"): _letter,
     ("serial_lipogram", "start"): _letter,
+    ("univocalic", "vowel"): _vowel,
+    ("bivocalic", "vowels"): _two_vowels,
+    ("monoconsonantal", "consonant"): _consonant,
+    ("consonantal_lipogram", "forbidden"): _some_consonants,
+    ("acrostic", "target"): _word,
+    ("telestich", "target"): _word,
+    ("beau_present", "name"): _word,
+    ("belle_absente", "name"): _word,
+    ("letter_bank", "bank"): _word,
+    ("anaphora", "opening"): _word,
+    ("epistrophe", "closing"): _word,
+    ("liponym", "forbidden"): _word,
     # Initials and finals are one line each, so both words need the same length.
     ("double_acrostic", "first"): _word_of(5, 5),
     ("double_acrostic", "last"): _word_of(5, 5),
-    ("alliterative_verse", "minimum"): _between(2, 4),
-    ("tmesis", "minimum"): _between(1, 3),
-    ("paragram", "minimum"): _between(1, 3),
-    ("charade", "parts"): _between(2, 3),
-    ("sentence_length_constraint", "words"): _between(3, 12),
-    ("snowball", "start"): _between(1, 3),
-    ("snowball", "step"): _between(1, 2),
-    ("reverse_snowball", "start"): _between(6, 10),
-    ("reverse_snowball", "step"): _between(-2, -1),
-    ("snowball_sentence", "start"): _between(1, 3),
-    ("snowball_sentence", "step"): _between(1, 2),
-    ("chronogram", "year"): _between(1000, 2026),
-    ("pangrammatic_window", "max_length"): _between(40, 100),
+    **{key: _between(low, high) for key, (low, high) in INT_RANGES.items()},
 }
 
 
@@ -194,7 +200,7 @@ def _from_schema(schema: dict[str, Any], rng: random.Random) -> tuple[bool, Any]
 
 
 def _draw(procedure_id: str, param: str, lang: Lang, rng: random.Random, schema: Any) -> Any:
-    sampler = ROW_SAMPLERS.get((procedure_id, param)) or PARAM_SAMPLERS.get(param)
+    sampler = SAMPLERS.get((procedure_id, param))
     if sampler is not None:
         try:
             return sampler(rng, lang)

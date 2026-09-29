@@ -3,6 +3,7 @@
 import json
 import random
 from importlib.metadata import version
+from typing import Any
 
 import denckring
 import pytest
@@ -86,11 +87,70 @@ def test_every_minted_instance_is_renderable_and_checkable(mintable: list[Row], 
 
 def test_every_hand_sampler_is_used_by_a_mintable_row(mintable: list[Row]) -> None:
     placeholders_by_row = {r.procedure_id: _placeholders(r.procedure_id) for r in mintable}
-    for pid, param in mint_module.ROW_SAMPLERS:
+    for pid, param in mint_module.SAMPLERS:
         assert param in placeholders_by_row.get(pid, set()), (pid, param)
-    used = set().union(*placeholders_by_row.values())
-    for param in mint_module.PARAM_SAMPLERS:
-        assert param in used, param
+
+
+def _misfits(pid: str, param: str, sampler: mint_module.Sampler) -> list[str]:
+    """Why a sampler does not fit its row: missing slot, or a draw the row's model rejects."""
+    procedure = get(pid)
+    if param not in procedure.params_schema().get("properties", {}):
+        return [f"{param} is not a parameter of {pid}"]
+    if param not in _placeholders(pid):
+        return [f"{param} is not a placeholder of {pid}'s en hint"]
+    base = mint(pid, "en", 0).params
+    problems = []
+    for draw in range(50):
+        value = sampler(random.Random(draw), "en")
+        try:
+            denckring.prompt_hint(pid, lang="en", **{**base, param: value})
+        except InvalidParams as error:
+            problems.append(f"draw {value!r}: {error}")
+    return problems
+
+
+def test_every_sampler_fits_its_row_and_its_draws_validate() -> None:
+    for (pid, param), sampler in mint_module.SAMPLERS.items():
+        assert _misfits(pid, param, sampler) == [], (pid, param)
+
+
+def test_the_fit_check_rejects_a_letter_drawn_for_an_integer() -> None:
+    pid, param = next(iter(mint_module.INT_RANGES))
+    letter = mint_module.SAMPLERS[next(k for k in mint_module.SAMPLERS if k[1] == "forbidden")]
+    assert _misfits(pid, param, letter)
+
+
+def _integer_schema(pid: str, param: str) -> dict[str, Any]:
+    prop = get(pid).params_schema()["properties"][param]
+    for option in [prop, *prop.get("anyOf", [])]:
+        if option.get("type") == "integer":
+            return {**option, "default": prop.get("default")}
+    raise AssertionError(f"{pid}.{param} is not an integer parameter")
+
+
+@pytest.mark.parametrize(("pid", "param"), sorted(mint_module.INT_RANGES))
+def test_integer_range_respects_the_schema_and_contains_the_default(pid: str, param: str) -> None:
+    low, high = mint_module.INT_RANGES[(pid, param)]
+    schema = _integer_schema(pid, param)
+    assert low <= high
+    if "minimum" in schema:
+        assert low >= schema["minimum"]
+    if "exclusiveMinimum" in schema:
+        assert low > schema["exclusiveMinimum"]
+    if "maximum" in schema:
+        assert high <= schema["maximum"]
+    if "exclusiveMaximum" in schema:
+        assert high < schema["exclusiveMaximum"]
+    if schema["default"] is not None:
+        assert low <= schema["default"] <= high
+
+
+def test_every_integer_sampler_draws_from_a_declared_range() -> None:
+    for pid, param in mint_module.SAMPLERS:
+        prop = get(pid).params_schema()["properties"][param]
+        kinds = {prop.get("type")} | {o.get("type") for o in prop.get("anyOf", [])}
+        if "integer" in kinds:
+            assert (pid, param) in mint_module.INT_RANGES, (pid, param)
 
 
 def test_a_placeholder_without_sampler_or_drawable_schema_is_excluded_as_unmintable(
@@ -101,11 +161,10 @@ def test_a_placeholder_without_sampler_or_drawable_schema_is_excluded_as_unminta
         (r.procedure_id, name)
         for r in before
         for name in sorted(_placeholders(r.procedure_id))
-        if (r.procedure_id, name) in mint_module.ROW_SAMPLERS or name in mint_module.PARAM_SAMPLERS
+        if (r.procedure_id, name) in mint_module.SAMPLERS
     ]
     assert hand_sampled, "no hand-sampled row to take the sampler away from"
-    monkeypatch.setattr(mint_module, "ROW_SAMPLERS", {})
-    monkeypatch.setattr(mint_module, "PARAM_SAMPLERS", {})
+    monkeypatch.setattr(mint_module, "SAMPLERS", {})
     rows, excluded = mintable_pool("en")
     kept = {r.procedure_id for r in rows}
     reasons = {e.procedure_id: e.reason for e in excluded}
