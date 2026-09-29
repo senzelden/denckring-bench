@@ -262,3 +262,31 @@ def test_empty_run_has_no_rates() -> None:
     agg = Aggregates.from_records([])
     assert (agg.instances, agg.pass_at_1, agg.pass_at_1_strict) == (0, None, None)
     assert agg.extraction_failure_rate is None
+
+
+# --- results written before repair@k still load (they were K = 0 runs) ---------------------
+
+PRE_REPAIR = Path(__file__).parent / "data" / "pre-repair-result.json"
+
+
+def test_a_result_written_before_repair_at_k_loads_as_a_single_turn_run() -> None:
+    raw = json.loads(PRE_REPAIR.read_text(encoding="utf-8"))
+    assert "repair_rounds" not in raw["manifest"], "the fixture must predate repair@k"
+    assert "repairs" not in raw["records"][0]
+    result = RunResult.load(PRE_REPAIR)
+    assert (result.manifest.repair_rounds, result.manifest.feedback_template_version) == (0, None)
+    assert all(r.repairs == [] for r in result.records)
+    agg = result.aggregates
+    assert agg.repair_at_k == ([] if agg.pass_at_1 is None else [agg.pass_at_1])
+    assert (agg.repairs, agg.repair_unscored, agg.repair_tokens_in, agg.repair_tokens_out) == (
+        0,
+        0,
+        0,
+        0,
+    )
+
+
+def test_an_old_result_with_nothing_scored_has_an_empty_repair_at_k() -> None:
+    raw = json.loads(PRE_REPAIR.read_text(encoding="utf-8"))
+    raw["aggregates"]["pass_at_1"] = None
+    assert Aggregates.model_validate(raw["aggregates"]).repair_at_k == []

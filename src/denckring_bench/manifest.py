@@ -26,7 +26,7 @@ from typing import Any, Literal, get_args
 
 from denckring import Report
 from denckring.core.protocol import Lang
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.mint import Instance
@@ -91,10 +91,12 @@ class Manifest(BaseModel):
     lang: Lang
     origin: Literal["minted", "fixture"]
     prompt_template_version: str
-    #: Rounds of violation feedback allowed per instance; 0 is a single-turn run.
-    repair_rounds: int
+    #: Rounds of violation feedback allowed per instance; 0 is a single-turn run. Defaults
+    #: here and on the repair aggregates are the K = 0 values, so results written before repair@k
+    #: existed still load.
+    repair_rounds: int = 0
     #: `prompts.FEEDBACK_TEMPLATE_VERSION`; `None` when `repair_rounds` is 0 (no feedback sent).
-    feedback_template_version: str | None
+    feedback_template_version: str | None = None
     #: `mint.word_source(lang)`; `None` for a fixture run, which draws no words.
     word_source: str | None
     limit: int | None
@@ -177,10 +179,19 @@ class Aggregates(BaseModel):
     #: latency above are round 0's; repairs are counted below.
     repair_at_k: list[float]
     #: Repair attempts made, and those that ended unscored (model error or failed extraction).
-    repairs: int
-    repair_unscored: int
-    repair_tokens_in: int
-    repair_tokens_out: int
+    repairs: int = 0
+    repair_unscored: int = 0
+    repair_tokens_in: int = 0
+    repair_tokens_out: int = 0
+
+    @model_validator(mode="before")
+    @classmethod
+    def _single_turn_repair_at_k(cls, data: Any) -> Any:
+        """A result written before repair@k was a K = 0 run: its `repair_at_k` is `[pass@1]`."""
+        if isinstance(data, dict) and "repair_at_k" not in data:
+            pass_at_1 = data.get("pass_at_1")
+            data = {**data, "repair_at_k": [] if pass_at_1 is None else [pass_at_1]}
+        return data
 
     @classmethod
     def from_records(cls, records: list[InstanceRecord], *, repair_rounds: int = 0) -> "Aggregates":

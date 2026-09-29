@@ -1,0 +1,616 @@
+{
+  "manifest": {
+    "bench_version": "0.0.0",
+    "denckring_provenance": {
+      "denckring": "0.3.1",
+      "schema_version": "1.0",
+      "pack": {
+        "lang": "en",
+        "pack": "EnglishDataPack",
+        "data": {
+          "denckring-en-data": "0.3.1"
+        }
+      },
+      "seed": null
+    },
+    "model_id": "golden-fake",
+    "sampling": {
+      "max_tokens": 16000,
+      "effort": "high"
+    },
+    "seed": 1,
+    "n": 1,
+    "lang": "en",
+    "origin": "minted",
+    "prompt_template_version": "1",
+    "word_source": "denckring-en-data==0.3.1:graded_words:band<=10:len4-8:ascii-lower",
+    "limit": 2,
+    "started_at": "2026-09-29T20:09:56.266938+00:00",
+    "python_version": "3.14.5",
+    "upstream_source": {
+      "direct_url": {
+        "url": "file:///home/senzelden/code/denckring",
+        "dir_info": {
+          "editable": true
+        }
+      },
+      "git_head": "88d8b49d7f1f27d42cc32a7961f1c7ea20a29550",
+      "dirty": false
+    }
+  },
+  "aggregates": {
+    "instances": 2,
+    "scored": 2,
+    "extraction": {
+      "fenced": 2,
+      "bare": 0,
+      "empty": 0,
+      "ambiguous": 0,
+      "refused": 0
+    },
+    "error": 0,
+    "extraction_failure_rate": 0.0,
+    "pass_at_1": 0.0,
+    "score_at_1": 0.0,
+    "pass_at_1_strict": 0.0,
+    "by_family": {
+      "letter": {
+        "instances": 1,
+        "scored": 1,
+        "pass_at_1": 0.0,
+        "score_at_1": 0.0,
+        "pass_at_1_strict": 0.0
+      },
+      "syntax": {
+        "instances": 1,
+        "scored": 1,
+        "pass_at_1": 0.0,
+        "score_at_1": 0.0,
+        "pass_at_1_strict": 0.0
+      }
+    },
+    "by_proof": {
+      "external": {
+        "instances": 2,
+        "scored": 2,
+        "pass_at_1": 0.0,
+        "score_at_1": 0.0,
+        "pass_at_1_strict": 0.0
+      }
+    },
+    "truncated": 0,
+    "tokens_in": 0,
+    "tokens_out": 0,
+    "latency_mean_s": 0.0,
+    "violation_rules": {
+      "missing_unit": 6,
+      "wrong_letter": 1,
+      "wrong_opening": 1
+    }
+  },
+  "excluded": [
+    {
+      "procedure_id": "alcaic_stanza",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "alexandrine",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "arca_musarithmica",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "assonance_constraint",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "ballade",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "blank_verse",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "buchstabwechsel",
+      "reason": "language: not offered in en"
+    },
+    {
+      "procedure_id": "chimera",
+      "reason": "missing_capability: pack lacks pos"
+    },
+    {
+      "procedure_id": "cinquain",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "clerihew",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "curtal_sonnet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "dactylic_hexameter",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "denckring",
+      "reason": "language: not offered in en"
+    },
+    {
+      "procedure_id": "double_dactyl",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "elegiac_couplet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "englyn",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "ghazal",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "haibun",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "haiku",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "hemeling",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "hendecasyllable",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "heroic_couplet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "homosyntaxism",
+      "reason": "missing_capability: pack lacks pos"
+    },
+    {
+      "procedure_id": "iambic_pentameter",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "limerick",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "monosyllabic_prose",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "ottava_rima",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "paronomasia",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "petrarchan_sonnet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "poesie_automat",
+      "reason": "language: not offered in en"
+    },
+    {
+      "procedure_id": "portmanteau",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "proteus_verse",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "renga",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "rhyme_royal",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "rhyme_scheme",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "rondeau",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "sapphic_stanza",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "senryu",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "shakespearean_sonnet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "sonnet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "spenserian_stanza",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "spoonerism",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "syllable_count",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "tanka",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "terza_rima",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "triolet",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "trochaic_tetrameter",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "verbless_prose",
+      "reason": "missing_capability: pack lacks pos"
+    },
+    {
+      "procedure_id": "villanelle",
+      "reason": "tier_b: prosodic requirement"
+    },
+    {
+      "procedure_id": "wechselsatz",
+      "reason": "language: not offered in en"
+    },
+    {
+      "procedure_id": "anagram",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "calculator_word",
+      "reason": "unmintable: digits (no sampler and no uniformly drawable schema)"
+    },
+    {
+      "procedure_id": "cut_up",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "kangaroo_word",
+      "reason": "unmintable: synonym (no sampler and no uniformly drawable schema)"
+    },
+    {
+      "procedure_id": "llull_figure",
+      "reason": "unmintable: arity (no sampler and no uniformly drawable schema)"
+    },
+    {
+      "procedure_id": "antigram",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "antonymic_substitution",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "antonymic_translation",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "boustrophedon",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "cent_mille_milliards",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "column_reading",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "definitional_expansion",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "definitional_literature",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "definitional_translation",
+      "reason": "unmintable: data (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "diastic",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "every_nth_word",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "fold_in",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "haikuization",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "homoconsonantism",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "homophonic_translation",
+      "reason": "unmintable: data (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "homovocalism",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "ideenwuerfeln",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "larding",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "lipogrammatic_translation",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "mathews_algorithm",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "melting_text",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "mesostic",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "multiple_constraint",
+      "reason": "unmintable: constraints (no sampler and no uniformly drawable schema)"
+    },
+    {
+      "procedure_id": "n_plus_7",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "pasigraphy",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "perverb",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "quenina",
+      "reason": "unmintable: n (no sampler and no uniformly drawable schema)"
+    },
+    {
+      "procedure_id": "recombination",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "s_plus_7",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "slenderizing",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "synonymic_substitution",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "text_folding",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "transposal",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    },
+    {
+      "procedure_id": "univocalic_translation",
+      "reason": "unmintable: source (required but not stated in the hint)"
+    }
+  ],
+  "records": [
+    {
+      "instance": {
+        "procedure_id": "acrostic",
+        "lang": "en",
+        "params": {
+          "target": "prevent",
+          "unit": "line"
+        },
+        "seed": 7465495678954453016,
+        "origin": "minted"
+      },
+      "row_external_proof": true,
+      "family": "letter",
+      "prompt": "Write a poem whose lines begin with the letters of \"prevent\", in order.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "completion": {
+        "text": "```\nA plain little text.\n```",
+        "stop_reason": "end_turn",
+        "refusal_category": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_s": 0.0,
+        "model": "golden-fake"
+      },
+      "error": null,
+      "extraction": {
+        "status": "fenced",
+        "text": "A plain little text."
+      },
+      "report": {
+        "procedure": "acrostic",
+        "satisfied": false,
+        "score": 0.0,
+        "violations": [
+          {
+            "rule": "wrong_letter",
+            "offset": 0,
+            "found": "a",
+            "expected": "p",
+            "note": null
+          },
+          {
+            "rule": "missing_unit",
+            "offset": null,
+            "found": "",
+            "expected": "r",
+            "note": null
+          },
+          {
+            "rule": "missing_unit",
+            "offset": null,
+            "found": "",
+            "expected": "e",
+            "note": null
+          },
+          {
+            "rule": "missing_unit",
+            "offset": null,
+            "found": "",
+            "expected": "v",
+            "note": null
+          },
+          {
+            "rule": "missing_unit",
+            "offset": null,
+            "found": "",
+            "expected": "e",
+            "note": null
+          },
+          {
+            "rule": "missing_unit",
+            "offset": null,
+            "found": "",
+            "expected": "n",
+            "note": null
+          },
+          {
+            "rule": "missing_unit",
+            "offset": null,
+            "found": "",
+            "expected": "t",
+            "note": null
+          }
+        ],
+        "metrics": {
+          "target_length": 7.0,
+          "units": 1.0,
+          "matches": 0.0
+        },
+        "evidence": [],
+        "provenance": {
+          "denckring": "0.3.1",
+          "schema_version": "1.0",
+          "pack": {
+            "lang": "en",
+            "pack": "EnglishDataPack",
+            "data": {
+              "denckring-en-data": "0.3.1"
+            }
+          },
+          "fold_diacritics": true,
+          "seed": null
+        }
+      }
+    },
+    {
+      "instance": {
+        "procedure_id": "anaphora",
+        "lang": "en",
+        "params": {
+          "opening": "finite",
+          "unit": "line"
+        },
+        "seed": 7465495678954453016,
+        "origin": "minted"
+      },
+      "row_external_proof": true,
+      "family": "syntax",
+      "prompt": "Begin every line with \"finite\". A line starts only after a line break; a clause starts after every comma, semicolon, colon or line break.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "completion": {
+        "text": "```\nA plain little text.\n```",
+        "stop_reason": "end_turn",
+        "refusal_category": null,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "latency_s": 0.0,
+        "model": "golden-fake"
+      },
+      "error": null,
+      "extraction": {
+        "status": "fenced",
+        "text": "A plain little text."
+      },
+      "report": {
+        "procedure": "anaphora",
+        "satisfied": false,
+        "score": 0.0,
+        "violations": [
+          {
+            "rule": "wrong_opening",
+            "offset": 0,
+            "found": "a",
+            "expected": "finite",
+            "note": null
+          }
+        ],
+        "metrics": {
+          "units": 1.0,
+          "matched": 0.0
+        },
+        "evidence": [],
+        "provenance": {
+          "denckring": "0.3.1",
+          "schema_version": "1.0",
+          "pack": {
+            "lang": "en",
+            "pack": "EnglishDataPack",
+            "data": {
+              "denckring-en-data": "0.3.1"
+            }
+          },
+          "fold_diacritics": null,
+          "seed": null
+        }
+      }
+    }
+  ]
+}
