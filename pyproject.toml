@@ -5,6 +5,7 @@ description = "An LLM constraints benchmark built on the denckring checkers."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Dennis Senzel", email = "dennis.senzel@posteo.com" }]
 dependencies = [
     "denckring[en]==0.3.1",
