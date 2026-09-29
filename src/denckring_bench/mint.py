@@ -1,0 +1,261 @@
+"""Benchmark instances, minted from a seed rather than stored (spec D2).
+
+A task is `(procedure_id, params, lang, seed)`. The parameters that define it are the
+placeholders of the row's prompt hint in `lang` (upstream ADR 0050): those are the only ones
+the prompt can tell the model about, so every other parameter is left unset and the row's
+default applies. Each placeholder is drawn, in sorted name order, by
+
+1. a hand-written sampler registered for `(procedure_id, param)` in `ROW_SAMPLERS`, else one
+   registered for the parameter name alone in `PARAM_SAMPLERS`;
+2. else the row's JSON schema, where it is uniformly drawable: an `enum`, a `boolean`, or an
+   `integer` with both `minimum` and `maximum`;
+3. else `Unmintable`, which `mintable_pool` turns into an exclusion. Nothing defaults silently.
+
+A row with a required parameter its hint does not state (a `source` text, a data blob) is
+`Unmintable` too: without the value there is no task to check, and the prompt cannot carry it.
+
+Words come from upstream's graded English lexicon (`LanguagePack.graded_words()`, SCOWL size
+bands, vendored in the pinned `denckring-en-data`), so a draw is reproducible from the repo and
+its pinned packages; `word_source(lang)` names that source for a run manifest.
+"""
+
+import random
+from collections.abc import Callable
+from functools import cache
+from importlib.metadata import version
+from typing import Any, Literal
+
+from denckring.core.errors import MissingCapability, NoPromptHint
+from denckring.core.hints import placeholders
+from denckring.core.protocol import Lang
+from denckring.core.registry import get
+from denckring.lang import get_pack
+from pydantic import BaseModel, ConfigDict
+
+from denckring_bench.tiers import Exclusion, Row, met_cases, phase1_pool
+
+#: The most common SCOWL band: everyday words, so a drawn target is a fair thing to ask for.
+WORD_BAND = 10
+WORD_LENGTHS = (4, 8)
+
+
+class Instance(BaseModel):
+    """One benchmark task.
+
+    A minted instance (`origin="minted"`) carries only its row's placeholder parameters, drawn
+    from `seed`; everything else is the row's default. A fixture instance
+    (`origin="fixture"`, `seed=None`) carries its golden case's FULL params, so checking the
+    case's text with them reproduces the case's recorded verdict.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    procedure_id: str
+    lang: Lang
+    #: JSON-serialisable values only.
+    params: dict[str, Any]
+    seed: int | None
+    origin: Literal["minted", "fixture"]
+
+
+class Unmintable(Exception):
+    """No sampler and no drawable schema for a placeholder parameter."""
+
+    def __init__(self, procedure_id: str, param: str, reason: str) -> None:
+        self.procedure_id = procedure_id
+        self.param = param
+        self.reason = reason
+        super().__init__(f"{procedure_id}: cannot mint {param!r}: {reason}")
+
+
+Sampler = Callable[[random.Random, Lang], Any]
+
+
+# --- hand-written samplers ------------------------------------------------------------------
+
+
+def _letter(rng: random.Random, lang: Lang) -> str:
+    return rng.choice(get_pack(lang).alphabet())
+
+
+def _vowel(rng: random.Random, lang: Lang) -> str:
+    return rng.choice(sorted(get_pack(lang).vowels()))
+
+
+def _consonants(lang: Lang) -> list[str]:
+    pack = get_pack(lang)
+    return [c for c in pack.alphabet() if c not in pack.vowels()]
+
+
+def _consonant(rng: random.Random, lang: Lang) -> str:
+    return rng.choice(_consonants(lang))
+
+
+def _two_vowels(rng: random.Random, lang: Lang) -> str:
+    return "".join(sorted(rng.sample(sorted(get_pack(lang).vowels()), 2)))
+
+
+def _some_consonants(rng: random.Random, lang: Lang) -> str:
+    return "".join(sorted(rng.sample(_consonants(lang), rng.randint(2, 3))))
+
+
+@cache
+def _words(lang: Lang, low: int, high: int) -> tuple[str, ...]:
+    table = get_pack(lang).graded_words()
+    return tuple(
+        sorted(
+            w
+            for w, band in table.items()
+            if band <= WORD_BAND and w.isascii() and w.isalpha() and w.islower()
+            if low <= len(w) <= high
+        )
+    )
+
+
+def _word_of(low: int, high: int) -> Sampler:
+    def draw(rng: random.Random, lang: Lang) -> str:
+        return rng.choice(_words(lang, low, high))
+
+    return draw
+
+
+_word = _word_of(*WORD_LENGTHS)
+
+
+def _between(low: int, high: int) -> Sampler:
+    def draw(rng: random.Random, lang: Lang) -> int:
+        return rng.randint(low, high)
+
+    return draw
+
+
+def word_source(lang: Lang) -> str:
+    """Where drawn words come from, for a run manifest: distribution, version and filter."""
+    # Not on the `LanguagePack` protocol; a pack without data distributions ships its lexicon
+    # inside `denckring` itself.
+    names: tuple[str, ...] = getattr(get_pack(lang), "data_distributions", ()) or ("denckring",)
+    dists = ",".join(f"{d}=={version(d)}" for d in names)
+    low, high = WORD_LENGTHS
+    return f"{dists}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
+
+
+#: Shared by parameter name, where every Phase 1 row using the name means the same thing.
+PARAM_SAMPLERS: dict[str, Sampler] = {
+    "forbidden": _letter,
+    "initial": _letter,
+    "final": _letter,
+    "vowel": _vowel,
+    "consonant": _consonant,
+    "target": _word,
+    "name": _word,
+    "bank": _word,
+    "opening": _word,
+    "closing": _word,
+}
+
+#: Per row, where the name means something row-specific or needs a range. Integer ranges are
+#: benchmark choices (rulings in the T2 report), each containing the row's default if it has one.
+ROW_SAMPLERS: dict[tuple[str, str], Sampler] = {
+    ("liponym", "forbidden"): _word,
+    ("consonantal_lipogram", "forbidden"): _some_consonants,
+    ("bivocalic", "vowels"): _two_vowels,
+    ("abecedarian", "start"): _letter,
+    ("serial_lipogram", "start"): _letter,
+    # Initials and finals are one line each, so both words need the same length.
+    ("double_acrostic", "first"): _word_of(5, 5),
+    ("double_acrostic", "last"): _word_of(5, 5),
+    ("alliterative_verse", "minimum"): _between(2, 4),
+    ("tmesis", "minimum"): _between(1, 3),
+    ("paragram", "minimum"): _between(1, 3),
+    ("charade", "parts"): _between(2, 3),
+    ("sentence_length_constraint", "words"): _between(3, 12),
+    ("snowball", "start"): _between(1, 3),
+    ("snowball", "step"): _between(1, 2),
+    ("reverse_snowball", "start"): _between(6, 10),
+    ("reverse_snowball", "step"): _between(-2, -1),
+    ("snowball_sentence", "start"): _between(1, 3),
+    ("snowball_sentence", "step"): _between(1, 2),
+    ("chronogram", "year"): _between(1000, 2026),
+    ("pangrammatic_window", "max_length"): _between(40, 100),
+}
+
+
+# --- minting --------------------------------------------------------------------------------
+
+
+def _from_schema(schema: dict[str, Any], rng: random.Random) -> tuple[bool, Any]:
+    if "enum" in schema:
+        return True, rng.choice(schema["enum"])
+    if schema.get("type") == "boolean":
+        return True, rng.choice([True, False])
+    if schema.get("type") == "integer" and "minimum" in schema and "maximum" in schema:
+        return True, rng.randint(schema["minimum"], schema["maximum"])
+    return False, None
+
+
+def _draw(procedure_id: str, param: str, lang: Lang, rng: random.Random, schema: Any) -> Any:
+    sampler = ROW_SAMPLERS.get((procedure_id, param)) or PARAM_SAMPLERS.get(param)
+    if sampler is not None:
+        try:
+            return sampler(rng, lang)
+        except MissingCapability as error:
+            raise Unmintable(procedure_id, param, f"sampler needs {error}") from error
+    drawable, value = _from_schema(schema if isinstance(schema, dict) else {}, rng)
+    if drawable:
+        return value
+    raise Unmintable(procedure_id, param, "no sampler and no uniformly drawable schema")
+
+
+def mint(procedure_id: str, lang: Lang, seed: int) -> Instance:
+    """Draw the row's placeholder parameters from `seed`.
+
+    The generator is seeded with `"{seed}:{procedure_id}:{lang}"` (a string seed is hashed
+    with SHA-512, so it is stable across processes), not shared across rows: a row's draw then
+    depends only on its own triple, never on which rows were minted before it, so adding,
+    removing or reordering rows in the pool leaves every other row's instance unchanged.
+    """
+    procedure = get(procedure_id)
+    template = procedure.meta.prompt_hints.get(lang)
+    if template is None:
+        raise NoPromptHint(procedure_id, lang)
+    names = sorted(set(placeholders(template)))
+    schema = procedure.params_schema()
+    for name in sorted(set(schema.get("required", ())) - set(names)):
+        # Ledger R18: a required value the hint cannot state (a `source` text, a data blob)
+        # would make an unanswerable prompt, so the row cannot be minted in Phase 1.
+        raise Unmintable(procedure_id, name, "required but not stated in the hint")
+    properties = schema.get("properties", {})
+    rng = random.Random(f"{seed}:{procedure_id}:{lang}")
+    params = {name: _draw(procedure_id, name, lang, rng, properties.get(name)) for name in names}
+    return Instance(procedure_id=procedure_id, lang=lang, params=params, seed=seed, origin="minted")
+
+
+def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:
+    """The Phase 1 pool with unmintable rows moved to the exclusions (`unmintable: <param>`)."""
+    pool = phase1_pool(lang)
+    rows: list[Row] = []
+    excluded = list(pool.excluded)
+    for row in pool.eligible:
+        try:
+            mint(row.procedure_id, lang, seed=0)
+        except Unmintable as error:
+            reason = f"unmintable: {error.param} ({error.reason})"
+            excluded.append(Exclusion(procedure_id=row.procedure_id, reason=reason))
+            continue
+        rows.append(row)
+    return rows, excluded
+
+
+def from_fixture(procedure_id: str, lang: Lang = "en") -> list[Instance]:
+    """One instance per satisfied golden case of the row in `lang` that the pack can check."""
+    return [
+        Instance(
+            procedure_id=procedure_id,
+            lang=lang,
+            params=dict(case.params),
+            seed=None,
+            origin="fixture",
+        )
+        for case in met_cases(lang)
+        if case.procedure == procedure_id and case.satisfied
+    ]

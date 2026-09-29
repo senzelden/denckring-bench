@@ -4,7 +4,7 @@ from typing import Literal
 
 from denckring.core.protocol import Lang, Meta
 from denckring.core.registry import all_procedures
-from denckring.eval.harness import golden_cases, unmet_requirements
+from denckring.eval.harness import GoldenCase, golden_cases, unmet_requirements
 from denckring.lang import get_pack
 from pydantic import BaseModel, ConfigDict
 
@@ -42,12 +42,20 @@ class Pool(BaseModel):
     excluded: list[Exclusion]
 
 
+def met_cases(lang: Lang = "en") -> list[GoldenCase]:
+    """The golden cases in `lang` whose own `requires` the installed pack meets.
+
+    A case whose requirements the pack cannot meet is no existence proof (D4), and its
+    recorded verdict need not reproduce here.
+    """
+    pack = get_pack(lang)
+    return [c for c in golden_cases() if c.lang == lang and not unmet_requirements(c, pack)]
+
+
 def phase1_pool(lang: Lang = "en") -> Pool:
     """Partition every registered procedure into eligible rows and exclusions."""
-    pack = get_pack(lang)
-    capabilities = pack.capabilities
-    # A case whose own `requires` the installed pack cannot meet is no existence proof (D4).
-    cases = [c for c in golden_cases() if c.lang == lang and not unmet_requirements(c, pack)]
+    capabilities = get_pack(lang).capabilities
+    cases = met_cases(lang)
     eligible: list[Row] = []
     excluded: list[Exclusion] = []
     for pid, proc in sorted(all_procedures().items()):
