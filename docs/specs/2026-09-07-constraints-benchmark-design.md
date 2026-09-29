@@ -285,9 +285,11 @@ which is worse than an obviously fuzzy metric because nobody argues with it.
 The mitigation is upstream and is measurable: as of `denckring` 0.1.1
 (2026-09-09), **66 of 560 golden cases (11.8%) name a source outside the `denckring`
 repository**, up from 38 of 532 (7.1%) at 0.1.0; 491 were written for its suite and 3
-were produced by the implementation they test. `denckring eval` reports that split on
-its own third line. Raising it is the single most valuable thing that can be done for
-this benchmark's credibility, and it happens in the other repository.
+were produced by the implementation they test. At 0.3.1 plus the templated-hints branch
+(2026-09-29) it is **85 of 682 (12.5%)**, with 593 constructed and 4 self-generated.
+`denckring eval` reports that split on its own third line. Raising it is the single most
+valuable thing that can be done for this benchmark's credibility, and it happens in the other
+repository.
 
 **That it works is no longer a hope.** The texts added between 0.1.0 and 0.1.1 found
 four defects the 491 author-written cases could not, three of them in exactly the
