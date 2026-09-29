@@ -4,7 +4,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
-from denckring.core.errors import UnsetHintParameter
 
 from denckring_bench import run as run_module
 from denckring_bench.mint import from_fixture, mint, mintable_pool
@@ -150,7 +149,9 @@ def test_render_exceptions_are_not_caught(fixture_rows: list[Row]) -> None:
         run_instance(bad, row, FakeModel(lambda p: "```\nx\n```"), PARAMS)
 
 
-def test_check_exceptions_are_not_caught(fixture_rows: list[Row], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_exceptions_are_not_caught(
+    fixture_rows: list[Row], monkeypatch: pytest.MonkeyPatch
+) -> None:
     row = fixture_rows[0]
     instance = from_fixture(row.procedure_id, "en")[0]
 
@@ -284,3 +285,31 @@ def test_run_records_manifest_and_exclusions(rows: list[Row]) -> None:
     )
     assert m.started_at == "2026-09-29T12:34:56+00:00"
     assert all(isinstance(r, InstanceRecord) for r in result.records)
+
+
+def test_all_errors_run_still_carries_run_provenance(rows: list[Row]) -> None:
+    def boom(prompt: str) -> str:
+        raise ConnectionError("down")
+
+    kwargs = {"lang": "en", "seed": 2, "n": 1, "origin": "minted", "excluded": []}
+    failed = run(rows, FakeModel(boom), PARAMS, limit=3, **kwargs)  # type: ignore[arg-type]
+    assert failed.aggregates.scored == 0
+    scored = run(rows, FakeModel(lambda p: "x"), PARAMS, limit=3, **kwargs)  # type: ignore[arg-type]
+    assert scored.aggregates.scored == 3
+    assert failed.manifest.denckring_provenance is not None
+    assert failed.manifest.denckring_provenance == scored.manifest.denckring_provenance
+
+
+def test_empty_plan_has_no_provenance_to_fall_back_on() -> None:
+    result = run(
+        [], FakeModel(lambda p: "x"), PARAMS, lang="en", seed=0, n=1,
+        origin="minted", limit=None, excluded=[],
+    )  # fmt: skip
+    assert result.manifest.denckring_provenance is None
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_limit_below_one_is_rejected(rows: list[Row], limit: int) -> None:
+    model = FakeModel(lambda p: "x")
+    with pytest.raises(ValueError, match="limit"):
+        run(rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=limit, excluded=[])

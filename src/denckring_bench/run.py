@@ -9,7 +9,7 @@ import platform
 import random
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from denckring import check
 from denckring.core.protocol import Lang
@@ -21,6 +21,7 @@ from denckring_bench.manifest import (
     InstanceRecord,
     Manifest,
     RunResult,
+    provenance_of,
     run_provenance,
 )
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
@@ -89,6 +90,19 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _fallback_provenance(plan: list[Instance]) -> dict[str, Any] | None:
+    """Run-level provenance when nothing was scored (every answer errored or was refused).
+
+    A check of the empty string on the first planned row: its provenance does not depend on the
+    text, and no model answer is scored to obtain it.
+    """
+    if not plan:
+        return None
+    first = plan[0]
+    report = check(first.procedure_id, "", lang=first.lang, **first.params)
+    return provenance_of(report)
+
+
 def run(
     rows: list[Row],
     model: Model,
@@ -103,6 +117,8 @@ def run(
     clock: Callable[[], datetime] = _utc_now,
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate."""
+    if limit is not None and limit < 1:
+        raise ValueError(f"limit must be at least 1, got {limit}")
     started = clock()
     if started.tzinfo is None:
         raise ValueError("the run clock must return a timezone-aware datetime")
@@ -113,7 +129,7 @@ def run(
     records = [run_instance(i, by_id[i.procedure_id], model, params) for i in plan]
     manifest = Manifest(
         bench_version=__version__,
-        denckring_provenance=run_provenance(records),
+        denckring_provenance=run_provenance(records) or _fallback_provenance(plan),
         model_id=model.id,
         sampling=params,
         seed=seed,

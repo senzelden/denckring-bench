@@ -57,7 +57,7 @@ class Manifest(BaseModel):
 
     bench_version: str
     #: `Report.provenance` less its per-check fields, identical across every scored record;
-    #: `None` if nothing was scored.
+    #: `None` if nothing was scored (`run` then falls back to `provenance_of` an empty check).
     denckring_provenance: dict[str, Any] | None
     model_id: str
     sampling: SamplingParams
@@ -173,6 +173,13 @@ class Aggregates(BaseModel):
 PER_CHECK_PROVENANCE: tuple[str, ...] = ("fold_diacritics",)
 
 
+def provenance_of(report: Report) -> dict[str, Any] | None:
+    """One report's provenance without the per-check fields; `None` if it carries none."""
+    if report.provenance is None:
+        return None
+    return report.provenance.model_dump(exclude=set(PER_CHECK_PROVENANCE))
+
+
 def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
     """The run-level provenance every scored record shares; a mixed run is a bug and raises.
 
@@ -185,12 +192,7 @@ def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
     for record in records:
         if record.report is None:
             continue
-        provenance = record.report.provenance
-        current = (
-            provenance.model_dump(exclude=set(PER_CHECK_PROVENANCE))
-            if provenance is not None
-            else None
-        )
+        current = provenance_of(record.report)
         if first:
             seen, first = current, False
         elif current != seen:
