@@ -132,11 +132,16 @@ wheels = [
 [[package]]
 name = "denckring"
 version = "0.3.1"
-source = { directory = "../denckring" }
+source = { editable = "../denckring" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
+]
+
+[package.optional-dependencies]
+en = [
+    { name = "denckring-en-data" },
 ]
 
 [package.metadata]
@@ -177,7 +182,7 @@ version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
-    { name = "denckring" },
+    { name = "denckring", extra = ["en"] },
     { name = "pydantic" },
     { name = "typer" },
 ]
@@ -192,7 +197,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic" },
-    { name = "denckring", directory = "../denckring" },
+    { name = "denckring", extras = ["en"], editable = "../denckring" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "typer", specifier = ">=0.12" },
 ]
@@ -203,6 +208,17 @@ dev = [
     { name = "pytest" },
     { name = "ruff" },
 ]
+
+[[package]]
+name = "denckring-en-data"
+version = "0.3.1"
+source = { editable = "../denckring/packages/denckring-en-data" }
+dependencies = [
+    { name = "denckring" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "denckring", editable = "../denckring" }]
 
 [[package]]
 name = "docstring-parser"

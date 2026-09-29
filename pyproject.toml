@@ -7,7 +7,7 @@ requires-python = ">=3.11"
 license = "Apache-2.0"
 authors = [{ name = "Dennis Senzel", email = "dennis.senzel@posteo.com" }]
 dependencies = [
-    "denckring==0.3.1",
+    "denckring[en]==0.3.1",
     "anthropic",
     "pydantic>=2.7",
     "typer>=0.12",
@@ -27,7 +27,8 @@ packages = ["src/denckring_bench"]
 # TEMPORARY: the templated prompt hints this project renders are on denckring's
 # `feature/templated-prompt-hints` branch and not yet on PyPI. Spec D1 requires the published
 # package; replace this with `denckring==<released version>` from PyPI once it is released.
-denckring = { path = "../denckring", editable = false }
+denckring = { path = "../denckring", editable = true }
+denckring-en-data = { path = "../denckring/packages/denckring-en-data", editable = true }
 
 [dependency-groups]
 dev = ["pytest", "mypy", "ruff"]
