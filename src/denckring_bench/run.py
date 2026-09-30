@@ -49,6 +49,7 @@ from denckring_bench.prompts import (
     render_format_feedback,
     render_prompt,
 )
+from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.upstream import bench_source, upstream_source
 
@@ -232,6 +233,7 @@ def run(
             python_version=platform.python_version(),
             upstream_source=upstream,
             bench_source=bench,
+            taxonomy_version=taxonomy_version(),
         )
 
     records: list[InstanceRecord] = []

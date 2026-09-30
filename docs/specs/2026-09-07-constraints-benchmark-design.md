@@ -204,12 +204,17 @@ confused, at the cost of two pass numbers per run. Aggregates split by family an
 kind (D4). The failure taxonomy maps each `violation.rule` to one of seven classes
 (`data/failure_classes.toml`, one-line definitions: excluded letter, letter inventory, word
 choice, position, structure, form and count, length); `failure_classes` counts failed scored
-reports once per class they show, beside the raw `violation_rules`, and a rule the file lacks
-counts as `unmapped`. Rule strings are not a published upstream API, so a test scans the installed
-checkers' source for every rule a pool row can emit (literals, f-strings, locals and helper
-parameters followed; anything else stops the scan), cross-checks it against the golden cases'
-reports, and fails on an unmapped rule or a stale entry. The bench's own `too_short` (length
-floor) is in the file; so is eodermdrome's, which says the same thing.
+reports once per class they show, beside the raw `violation_rules`. A rule the file lacks counts
+as `unmapped`, a failed report with no violations as `unclassified`. The manifest records the
+file's hash (`taxonomy_version`; `null` before it existed), and class counts compare only
+across runs of one version. Rule strings are not a published upstream API, so a test scans the
+installed checkers' source for every rule a pool row can emit, fails on an unmapped rule or a
+stale entry, and cross-checks the scan against the golden cases' reports. The scan resolves
+literals, f-strings, conditionals, locals bound by assignment or a literal loop, module
+constants and helper parameters, and refuses the constructions it knows it cannot follow; a
+rule built another way (a `Violation` subclass, `partial`, a later `.rule =`) is caught only by
+the stale and golden cross-checks. The bench's own word-floor rule is `below_word_floor` (R46:
+eodermdrome already emits `too_short`, for a text under two letters); both are class `length`.
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored,
 unsatisfied answer is repaired with feedback rendered from its `Report` alone: a lead line, the

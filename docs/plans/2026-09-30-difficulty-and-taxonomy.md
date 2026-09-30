@@ -31,7 +31,7 @@ one paid validation run afterwards, `n=3` at easy and at hard, no repair.
 
 ## Task B — failure taxonomy (spec D5)
 - A repo-owned mapping (data file) from every `violation.rule` string a pool row's checker can
-  emit, plus the bench's own rules (Task C's `too_short`), to a small set of failure classes
+  emit, plus the bench's own rules (Task C's `below_word_floor`), to a small set of failure classes
   (choose them from what the rules are; e.g. letter use, word choice / lexicon, form and
   count, order and position, length). Each class has a one-line definition.
 - Guard: enumerate the rule strings the installed `denckring` can emit for pool rows
@@ -59,8 +59,9 @@ one paid validation run afterwards, `n=3` at easy and at hard, no repair.
   asserting that easy prompts equal the recorded ones.
 - Grading: an instance is satisfied only if the checker is satisfied AND the floor is met.
   The record keeps the checker's `Report` untouched and adds a bench length verdict
-  (`words`, `floor`, `met`); a missed floor adds the bench violation `too_short` (in repair
-  feedback too). score = checker score × min(1, words/floor). Aggregates add
+  (`words`, `floor`, `met`); a missed floor adds the bench violation `below_word_floor` (in repair
+  feedback too; R46: not `too_short`, which eodermdrome already emits for a text under two
+  letters). score = checker score × min(1, words/floor). Aggregates add
   `length_met_rate` and pass/score by whether the floor was met, so checker failures and
   length failures stay apart.
 - Harder draws per level, per row, in the same `(procedure_id, param)` registry style:

@@ -16,7 +16,7 @@ from denckring_bench.mint import Instance, from_fixture, mintable_pool, word_sou
 from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
 from denckring_bench.run import run
-from denckring_bench.taxonomy import UNMAPPED, failure_class
+from denckring_bench.taxonomy import UNCLASSIFIED, UNMAPPED, failure_class, taxonomy_version
 from denckring_bench.tiers import Row
 from denckring_bench.upstream import BenchSource, UpstreamSource
 
@@ -272,6 +272,15 @@ def test_failure_classes_count_each_failed_scored_report_once_per_class() -> Non
     assert Aggregates.from_records([]).failure_classes == {}
 
 
+def test_a_failed_report_without_violations_is_unclassified() -> None:
+    records = [_record("a", "x", True, "fenced", 0.5), _record("a", "x", True, "fenced", 1.0)]
+    assert Aggregates.from_records(records).failure_classes == {UNCLASSIFIED: 1}
+
+
+def test_manifest_records_the_taxonomy_version() -> None:
+    assert _fake_run().manifest.taxonomy_version == taxonomy_version()
+
+
 def test_truncated_counts_completions_stopped_by_max_tokens() -> None:
     records = [
         _record("a", "x", True, "fenced", 0.0, stop_reason="max_tokens"),
@@ -337,6 +346,7 @@ def test_a_result_written_before_the_taxonomy_gets_its_classes_from_its_records(
     assert "failure_classes" not in raw["aggregates"]
     assert raw["aggregates"]["violation_rules"], "the fixture must have failures to classify"
     result = RunResult.load(PRE_REPAIR)
+    assert result.manifest.taxonomy_version is None
     assert result.aggregates.failure_classes
     assert result.aggregates.failure_classes == (
         Aggregates.from_records(result.records).failure_classes

@@ -7,19 +7,40 @@ against every `denckring` release (CLAUDE.md).
 
 The guard that keeps the mapping honest reads the installed checkers' source rather than
 trusting a list: `emittable_rules` parses each pool row's procedure module, and every
-`denckring` module it imports, for `Violation(...)` calls and resolves each call's `rule`
-argument to the strings it can take. A literal resolves to itself; an f-string, a conditional
-expression, a local assigned or looped over literals, and a helper's parameter (resolved at
-each call site in the scanned modules) are followed; anything else raises `UnresolvedRule`, so
-an upstream change in how rules are built stops the guard instead of shrinking the set
-silently. The static set over-approximates (a module's every rule counts, whichever row calls
-it); the golden cases' reports are the cross-check that it does not under-approximate.
+`denckring` module it imports, for calls of `Violation` (or a name it is imported as) and
+reduces each call's `rule` argument (keyword, or first positional) to the strings it can take.
+Exactly these constructions are resolved:
+
+- a string literal;
+- an f-string whose parts resolve (the cartesian product), and `a if c else b`;
+- a name bound in its own function by plain assignment or by `for` over a literal tuple or list
+  (tuple targets included), else a module-level assignment;
+- a parameter of the enclosing function, at every reachable call site (keyword, position, or
+  the parameter's default).
+
+These are refused with `UnresolvedRule`: any other expression; a name also bound another way
+(tuple unpacking, `+=`, walrus, `with`); a loop over a non-literal; `*args` or `**kwargs` at a
+call site; a helper reached only by reference; a `Violation` call without a rule;
+`Violation.model_validate` / `model_construct` / `model_validate_json`; a `model_copy` whose
+`update` literal names `rule`; a relative import; a row module with no readable source.
+
+Any other way of building a rule is NOT seen: a `Violation` subclass with a default `rule`,
+`functools.partial(Violation, ...)`, `Violation.parse_obj`, `model_copy(update=<variable>)`, a
+`.rule` assigned after construction, or a closure reading an enclosing function's local (the
+scan resolves the name at module level instead). No pool module does any of these today. Such
+a rule is caught only by the cross-checks: the stale-entry guard when an existing rule moves to
+one of them, and the golden cases' reports when a golden case emits it.
+
+The static set over-approximates (a procedure module's every rule counts, and shared code is
+reached by bare name); the golden cases' reports are the cross-check that it does not
+under-approximate.
 
 `failure_class` never raises: a rule the mapping lacks (a result from another `denckring`
 release) is counted under `UNMAPPED`, visibly, rather than dropped.
 """
 
 import ast
+import hashlib
 import tomllib
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
@@ -41,8 +62,12 @@ UNMAPPED = "unmapped"
 #: Checker modules; each one a row's closure reaches is scanned whole.
 PROCEDURES = "denckring.procedures"
 
-#: Rules the bench itself emits, not any checker (the length floor, plan Task C).
-BENCH_RULES: frozenset[str] = frozenset({"too_short"})
+#: The class a failed scored report with no violations at all is counted under.
+UNCLASSIFIED = "unclassified"
+
+#: Rules the bench itself emits, not any checker: the word floor (plan Task C, ruling R46; not
+#: `too_short`, which eodermdrome already emits for a text under two letters).
+BENCH_RULES: frozenset[str] = frozenset({"below_word_floor"})
 
 
 class FailureClass(BaseModel):
@@ -73,8 +98,8 @@ def parse_classes(text: str, where: str) -> tuple[FailureClass, ...]:
             raise MalformedTemplateFile(f"{where}: [class.{name}] definition must be one line")
         if not isinstance(rules, list) or not all(isinstance(r, str) and r for r in rules):
             raise MalformedTemplateFile(f"{where}: [class.{name}] rules must be strings")
-        if name == UNMAPPED:
-            raise MalformedTemplateFile(f"{where}: {UNMAPPED!r} is reserved")
+        if name in (UNMAPPED, UNCLASSIFIED):
+            raise MalformedTemplateFile(f"{where}: {name!r} is reserved")
         for rule in rules:
             if rule in owner:
                 raise MalformedTemplateFile(
@@ -85,11 +110,25 @@ def parse_classes(text: str, where: str) -> tuple[FailureClass, ...]:
     return tuple(out)
 
 
+def _classes_file() -> str:
+    return data_dir().joinpath("failure_classes.toml").read_text(encoding="utf-8")
+
+
 @cache
 def failure_classes() -> tuple[FailureClass, ...]:
     """The packaged failure classes, in file order."""
-    path = data_dir().joinpath("failure_classes.toml")
-    return parse_classes(path.read_text(encoding="utf-8"), "failure_classes.toml")
+    return parse_classes(_classes_file(), "failure_classes.toml")
+
+
+def version_of(text: str) -> str:
+    """A mapping file's version: the first 16 hex digits of its UTF-8 SHA-256."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+@cache
+def taxonomy_version() -> str:
+    """The packaged mapping's version. Class counts compare only across equal versions."""
+    return version_of(_classes_file())
 
 
 @cache
@@ -288,6 +327,7 @@ class _Resolver:
     ) -> Iterator[tuple[ast.Name, ast.expr]]:
         """`name`'s target and each expression it takes in `for ... in <literal>`."""
         target = node.target
+        names: list[ast.Name] = []
         if isinstance(target, ast.Name):
             names, index = [target], -1 if target.id == name else None
         elif isinstance(target, ast.Tuple):
@@ -479,7 +519,10 @@ def emittable_rules(procedure_ids: Iterable[str]) -> dict[str, frozenset[str]]:
     """
     out: dict[str, frozenset[str]] = {}
     for pid in procedure_ids:
-        modules = _closure([type(get(pid)).__module__])
+        root = type(get(pid)).__module__
+        if _load(root) is None:
+            raise UnresolvedRule(f"{pid}: no readable source for {root}")
+        modules = _closure([root])
         out[pid] = frozenset(_violation_rules(modules))
     return out
 

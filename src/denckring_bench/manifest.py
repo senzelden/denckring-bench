@@ -33,7 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.mint import Instance
 from denckring_bench.models import Completion, SamplingParams
-from denckring_bench.taxonomy import failure_class
+from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.tiers import Exclusion
 from denckring_bench.upstream import BenchSource, UpstreamSource
 
@@ -114,6 +114,11 @@ class Manifest(BaseModel):
     #: This repository's own git `HEAD` and dirty flag; `None` when the bench was
     #: not run from a git checkout, and for results written before it existed.
     bench_source: BenchSource | None = None
+    #: `taxonomy.taxonomy_version()`, the hash of the rule-to-class mapping the run's
+    #: `failure_classes` were counted with; class counts compare only across equal versions.
+    #: `None` for results written before it existed, whose `failure_classes` (absent) are
+    #: recomputed on load with the loading bench's mapping.
+    taxonomy_version: str | None = None
 
 
 def _rate(numerator: float, denominator: int) -> float | None:
@@ -183,8 +188,10 @@ class Aggregates(BaseModel):
     violation_rules: dict[str, int]
     #: Failed scored reports per failure class (`taxonomy`, spec D5): a report counts once in
     #: each class any of its violations falls in, so the counts can sum past the failures. A
-    #: rule the mapping lacks counts under `unmapped`. Empty on an `Aggregates` loaded bare
-    #: from before the taxonomy; `RunResult` recomputes it from its records.
+    #: rule the mapping lacks counts under `unmapped`; a failed report with no violations under
+    #: `unclassified`. Comparable only across runs of one `Manifest.taxonomy_version`. Empty on
+    #: an `Aggregates` loaded bare from before the taxonomy; `RunResult` recomputes it from its
+    #: records.
     failure_classes: dict[str, int] = Field(default_factory=dict)
     #: Index k = 0..repair_rounds: the share of instances scored at round 0 that were satisfied
     #: within k repair rounds. Empty when nothing was scored at round 0. The counts, tokens and
@@ -268,7 +275,7 @@ def _failure_classes(records: list[InstanceRecord]) -> dict[str, int]:
         name
         for r in records
         if r.report is not None and not r.report.satisfied
-        for name in {failure_class(v.rule) for v in r.report.violations}
+        for name in ({failure_class(v.rule) for v in r.report.violations} or {UNCLASSIFIED})
     )
     return dict(sorted(classes.items(), key=lambda item: (-item[1], item[0])))
 

@@ -10,6 +10,7 @@ from denckring_bench import taxonomy
 from denckring_bench.mint import mintable_pool
 from denckring_bench.taxonomy import (
     BENCH_RULES,
+    UNCLASSIFIED,
     UNMAPPED,
     UnresolvedRule,
     emittable_rules,
@@ -19,6 +20,8 @@ from denckring_bench.taxonomy import (
     parse_classes,
     pool_rules,
     scan_sources,
+    taxonomy_version,
+    version_of,
 )
 from denckring_bench.templates import MalformedTemplateFile
 from denckring_bench.tiers import met_cases
@@ -59,8 +62,25 @@ def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
 
 
 def test_bench_rules_are_classified() -> None:
-    assert failure_class("too_short") == "length"
+    assert failure_class("below_word_floor") == "length"
     assert all(failure_class(r) != UNMAPPED for r in BENCH_RULES)
+
+
+def test_the_bench_floor_rule_is_no_checker_rule() -> None:
+    # Ruling R46: a checker's rule of the same name would be counted as the bench's floor.
+    assert not BENCH_RULES & pool_rules("en")
+
+
+def test_the_taxonomy_version_is_the_mapping_file_hash() -> None:
+    text = taxonomy._classes_file()
+    assert taxonomy_version() == version_of(text)
+    assert version_of(text + "\n") != version_of(text)
+
+
+def test_a_row_without_readable_source_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(taxonomy, "_load", lambda name: None)
+    with pytest.raises(UnresolvedRule, match="no readable source"):
+        emittable_rules(["lipogram"])
 
 
 def test_each_class_has_a_one_line_definition_and_rules() -> None:
@@ -99,9 +119,20 @@ def test_parse_classes_reads_a_class() -> None:
         "[class.a]\ndefinition = 'x'\nrules = [1]\n",
         GOOD + "[class.b]\ndefinition = 'z'\nrules = ['y']\n",
         f"[class.{UNMAPPED}]\ndefinition = 'x'\nrules = ['x']\n",
+        f"[class.{UNCLASSIFIED}]\ndefinition = 'x'\nrules = ['x']\n",
         "not toml [",
     ],
-    ids=["empty", "no-rules", "two-lines", "blank", "non-string", "twice", "reserved", "toml"],
+    ids=[
+        "empty",
+        "no-rules",
+        "two-lines",
+        "blank",
+        "non-string",
+        "twice",
+        "unmapped",
+        "unclassified",
+        "toml",
+    ],
 )
 def test_parse_classes_refuses_a_malformed_file(text: str) -> None:
     with pytest.raises(MalformedTemplateFile):

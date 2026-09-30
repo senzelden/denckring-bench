@@ -7,11 +7,13 @@
 # `tests/test_taxonomy.py` fails on any pool rule missing here and on any entry no pool row can
 # emit any more.
 #
-# `too_short` is both the bench's length-floor rule (plan Task C) and eodermdrome's "fewer than
-# two letters"; both say the text is too short, so one class holds them.
+# `below_word_floor` is the bench's own rule (plan Task C, ruling R46): the answer has fewer words
+# than the level's floor. eodermdrome's `too_short` (under two letters) is the checker's.
 #
-# Classes are listed from the letter up to the whole text. The name `unmapped` is reserved for
-# rules this file lacks (a result from another denckring release).
+# A run records this file's hash as `taxonomy_version`; class counts compare only across runs
+# with the same version. Classes are listed from the letter up to the whole text. Two names are
+# reserved: `unmapped` (a rule this file lacks, e.g. from another denckring release) and
+# `unclassified` (a failed report with no violations).
 
 [class.excluded_letter]
 definition = "The text uses a letter the constraint rules out: a forbidden letter, a vowel or consonant outside the allowed set, a letter outside the bank or name."
@@ -47,7 +49,7 @@ rules = [
 ]
 
 [class.position]
-definition = "A letter or word is not where the constraint puts it: the wrong initial, final, opening, closing or end word, or out of order."
+definition = "A letter or word is not where the constraint puts it: the wrong initial, final, opening, closing or end word, out of order, or too few words sharing an initial."
 rules = [
     "out_of_order",
     "too_few_alliterating",
@@ -100,5 +102,6 @@ rules = [
 [class.length]
 definition = "The text is too short: below the bench's word floor, or too short for the checker to judge."
 rules = [
+    "below_word_floor",
     "too_short",
 ]
