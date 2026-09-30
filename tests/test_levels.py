@@ -444,3 +444,21 @@ def test_the_witness_check_catches_a_broken_witness(monkeypatch: pytest.MonkeyPa
     assert _witnessed("lipogram", "hard", 0)
     monkeypatch.setitem(WITNESSES, "single_sentence", lambda instance: "Too short.")
     assert any("under" in p for p in _witnessed("single_sentence", "hard", 0))
+
+
+def test_rows_whose_floor_would_measure_padding_are_shaped() -> None:
+    """Review C1/C2: a floor is writing only if there are words to write with and repeats do
+    not count as progress. monoconsonantal and tautonym leave fewer than `MIN_USABLE_WORDS`
+    everyday words at any draw; the list rows' checkers accept one word repeated."""
+    vowels = set("aeiou")
+    for level in HARDER_LEVELS:
+        for consonant in _drawn("monoconsonantal", "consonant", level):
+            usable = [w for w in lexicon("en") if set(w) - vowels == {consonant}]
+            assert len(usable) < MIN_USABLE_WORDS
+    doubled = [w for w in lexicon("en") if len(w) % 2 == 0 and w[: len(w) // 2] == w[len(w) // 2 :]]
+    assert len(doubled) < MIN_USABLE_WORDS
+    assert check("semordnilap", "stops stops stops", lang="en").satisfied
+    assert check("word_ladder", "cat cot cat cot", lang="en").satisfied
+    assert check("tautonym", "abab cdcd", lang="en").satisfied
+    for pid in ("monoconsonantal", "tautonym", "semordnilap", "word_ladder"):
+        assert row_levels()[pid].shape == "shaped", pid
