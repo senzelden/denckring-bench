@@ -416,3 +416,12 @@ unmintable, the same 44 in the pool):
   0.857, `pass@1 strict` 0.818, `score@1` 0.993, extraction-failure rate 0.045 (two answers
   that corrected themselves in a second fenced block). One seed and one sample per row: this
   shows the loop runs live, not how the model ranks.
+- **First live repair run, 2026-09-30.** Same model, effort, seed and rows, `--repair-rounds 2`,
+  on PyPI `denckring` 0.3.1 with the bench-owned templates (`runs/full-seed1-n1-k2.json`,
+  git-ignored). Round 0 scored 40 of 44: `pass@1` 0.875, `pass@1 strict` 0.795, extraction-failure
+  rate 0.091 (four answers with a second, corrected fenced block, which R30 leaves unrepaired).
+  All 5 scored failures were repaired: `repair@k` 0.875 / 0.975 / 1.000 for k = 0, 1, 2 over the
+  40 scored instances, 6 repair calls, none unscored or rejected by the API, so replaying earlier
+  turns with their thinking works live. One repair is suspect as a measure of the model: on
+  `word_square` the checker's lexicon rejected the Latin Sator square (`sator`, `arepo`), and the
+  model swapped in another square.
