@@ -549,3 +549,15 @@ unmintable, the same 44 in the pool):
   turns with their thinking works live. One repair is suspect as a measure of the model: on
   `word_square` the checker's lexicon rejected the Latin Sator square (`sator`, `arepo`), and the
   model swapped in another square.
+
+- **Difficulty validation, 2026-09-30: hard does not separate.** `claude-sonnet-5-5`, effort
+  high, seed 1, `n=3`, no repair, `--max-tokens 32000`, bench `a673901`
+  (`runs/val-easy-seed1-n3.json`, `runs/val-hard-seed1-n3.json`, git-ignored). Easy: 127 of 132
+  scored, `pass@1` 0.811 (Wilson 95% 0.734–0.870), strict 0.780, `score@1` 0.978. Hard: 130 of
+  132 scored, `pass@1` 0.815 (0.740–0.873), strict 0.803, `score@1` 0.977; the 300-word floor
+  was met by every scored answer (length-met rate 1.000), and open rows moved only from 0.758
+  to 0.734. Failures at both levels are almost all `excluded_letter` (17 and 18): the
+  letter-avoidance rows (lipogram, univocalic, bivocalic, consonantal and serial lipograms)
+  fail at any length, and the rest pass at any length. Length and harder draws, as built, add no
+  measurable difficulty for this model; the levels stay, but the headroom has to come from
+  elsewhere.
