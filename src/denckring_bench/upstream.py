@@ -1,11 +1,12 @@
 """Where the installed `denckring` came from, when it is not a release (ruling R26).
 
 A released install from an index leaves no `direct_url.json` (PEP 610); a path, editable, VCS
-or archive install does. Phase 1 builds against a sibling checkout (see CLAUDE.md, TEMPORARY
-upstream source), and then `denckring.__version__` names a release the code is not. So the
-manifest records the direct URL, and for a local directory the checkout's `HEAD` and whether it
-had uncommitted changes: a number from unreleased code must say which code. A live run refuses
-such an install unless explicitly allowed.
+or archive install does. The bench depends on the released `denckring` from PyPI (spec D1), so
+this is `None` in a normal install. Anyone who points `denckring` at a checkout (as the first
+live runs did) gets a `denckring.__version__` naming a release the code is not. So the manifest
+records the direct URL, and for a local directory the checkout's `HEAD` and whether it had
+uncommitted changes: a number from unreleased code must say which code. A live run refuses such
+an install unless explicitly allowed.
 """
 
 import json

@@ -132,49 +132,21 @@ wheels = [
 [[package]]
 name = "denckring"
 version = "0.3.1"
-source = { editable = "../denckring" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ed/f9/93838b6845312358711316351f2f7b814d15ea488c59c6cb4bdb405ca9ac/denckring-0.3.1.tar.gz", hash = "sha256:c7301257110e4dac8675a091df059817a9347bee312c070a3c7a3536de8695f7", size = 954886, upload-time = "2026-09-22T10:09:18.417Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f6/3c/c8d28a9a18711018ac694d0975e5065c360bc6d477d4b3524f65347320a4/denckring-0.3.1-py3-none-any.whl", hash = "sha256:cd946993cc65e3798ad3dab3df40112f5d4ad1e1f2bf0b3914586c9ff30273e1", size = 514890, upload-time = "2026-09-22T10:09:16.8Z" },
 ]
 
 [package.optional-dependencies]
 en = [
     { name = "denckring-en-data" },
 ]
-
-[package.metadata]
-requires-dist = [
-    { name = "denckring-de-data", marker = "extra == 'de'", editable = "../denckring/packages/denckring-de-data" },
-    { name = "denckring-de-data", marker = "extra == 'de-frequency'", editable = "../denckring/packages/denckring-de-data" },
-    { name = "denckring-de-data", marker = "extra == 'de-wiktionary'", editable = "../denckring/packages/denckring-de-data" },
-    { name = "denckring-de-frequency", marker = "extra == 'de-frequency'", editable = "../denckring/packages/denckring-de-frequency" },
-    { name = "denckring-de-wiktionary", marker = "extra == 'de-wiktionary'", editable = "../denckring/packages/denckring-de-wiktionary" },
-    { name = "denckring-en-data", marker = "extra == 'en'", editable = "../denckring/packages/denckring-en-data" },
-    { name = "denckring-en-data", marker = "extra == 'pos'", editable = "../denckring/packages/denckring-en-data" },
-    { name = "denckring-en-pos", marker = "extra == 'pos'", editable = "../denckring/packages/denckring-en-pos" },
-    { name = "denckring-fr-data", marker = "extra == 'fr'", editable = "../denckring/packages/denckring-fr-data" },
-    { name = "mcp", extras = ["cli"], marker = "extra == 'mcp'", specifier = ">=2" },
-    { name = "pydantic", specifier = ">=2.7" },
-    { name = "pyyaml", specifier = ">=6.0" },
-    { name = "typer", specifier = ">=0.12" },
-]
-provides-extras = ["en", "de", "de-wiktionary", "fr", "de-frequency", "pos", "mcp"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "hypothesis", specifier = ">=6.100" },
-    { name = "mkdocs-material", specifier = ">=9.7.7" },
-    { name = "mkdocstrings", extras = ["python"], specifier = ">=0.26" },
-    { name = "mutmut", specifier = ">=3" },
-    { name = "mypy", specifier = ">=1.10" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "pytest-cov", specifier = ">=5" },
-    { name = "ruff", specifier = ">=0.5" },
-    { name = "types-pyyaml", specifier = ">=6" },
-]
-lexicon = [{ name = "wn", specifier = ">=1.1" }]
 
 [[package]]
 name = "denckring-bench"
@@ -198,7 +170,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=1.9,<2" },
-    { name = "denckring", extras = ["en"], editable = "../denckring" },
+    { name = "denckring", extras = ["en"], specifier = "==0.3.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "typer", specifier = ">=0.12" },
 ]
@@ -214,13 +186,14 @@ dev = [
 [[package]]
 name = "denckring-en-data"
 version = "0.3.1"
-source = { editable = "../denckring/packages/denckring-en-data" }
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "denckring" },
 ]
-
-[package.metadata]
-requires-dist = [{ name = "denckring", editable = "../denckring" }]
+sdist = { url = "https://files.pythonhosted.org/packages/03/5d/1abf6ff57e2b4218211c57e328647e0ef47bf5a692466492efd1ea5eb070/denckring_en_data-0.3.1.tar.gz", hash = "sha256:509ec04bff31a5272ba42c4e7840ac5d0ab6625f9002f7ad637f6b8043ffa739", size = 4285568, upload-time = "2026-09-22T10:09:12.734Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/f8/94/f02aca0d2357355e8ce19f8961ac038112ed6dfc81e40a3216caf358afd3/denckring_en_data-0.3.1-py3-none-any.whl", hash = "sha256:09e79727748cb0591e9fcb4c5bb94a1e23eabfb115c58404a1162eb3a98ca6ee", size = 4282989, upload-time = "2026-09-22T10:09:11.182Z" },
+]
 
 [[package]]
 name = "docstring-parser"

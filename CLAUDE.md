@@ -25,26 +25,23 @@ default. The API key comes from direnv + `pass` (`.envrc`); never write a key in
 End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Authored-By:` or
 `Claude-Session:`. Stage files by name, not `git add -A`. Commit `uv.lock`.
 
-## TEMPORARY upstream source
+## Upstream dependency
 
-`pyproject.toml` points `denckring` at `../denckring` and `denckring-en-data` at
-`../denckring/packages/denckring-en-data` via `[tool.uv.sources]`, because the templated prompt
-hints are on that repo's `feature/hint-audit` branch, not yet on PyPI. Both sources
-are `editable = true`: `denckring-en-data` declares its own workspace source for `denckring`
-(editable), and a non-editable path source for `denckring` made uv reject the lock as
-conflicting URLs. Spec D1 requires the published package: drop both sources and depend on the
-released `denckring[en]==<version>` from PyPI once available.
-
-While those sources are in place, a live run refuses to start unless given
-`--allow-unreleased-upstream` (ruling R26): `denckring.__version__` names a release the code is
-not. Every run, fake or live, records the direct URL, the checkout's `HEAD` and a dirty flag in
-the manifest's `upstream_source` (`src/denckring_bench/upstream.py`). Commit upstream before a
-live run, so `dirty` is false and `HEAD` names the code measured.
+`denckring[en]` is the released package from PyPI, pinned exactly in `pyproject.toml` (spec D1).
+The prompt templates are the bench's own, in `src/denckring_bench/data/prompts.en.toml` (spec
+D6), not denckring's catalogue hints: editing one bumps `PROMPT_TEMPLATE_VERSION` (a test pins it
+to the file's hash), and the guards in `tests/test_templates.py` hold each template to its
+checker. If `denckring` is ever pointed at a checkout again, a live run refuses to start without
+`--allow-unreleased-upstream` (ruling R26), and every run records the direct URL, `HEAD` and a
+dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py`).
 
 ## Upstream internals in use
 
-Beyond `denckring.__all__`, the bench imports `denckring.core.hints` (`placeholders`),
-`denckring.eval.harness` (`golden_cases`, `unmet_requirements`, `GoldenCase`),
-`denckring.core.registry`, `denckring.core.errors`, `denckring.core.protocol` (`Lang`, `Meta`)
-and `denckring.lang` (`get_pack`). None of these is a published API, so re-check every one of
-them against each upstream release before bumping the pin (`grep -rn "from denckring\." src tests`).
+Beyond `denckring.__all__`, the bench imports `denckring.core.protocol` (`Lang`, `Meta`),
+`denckring.core.registry` (`get`, `all_procedures`), `denckring.core.errors` (`InvalidParams`,
+`MissingCapability`, `UnknownLanguage`), `denckring.eval.harness` (`golden_cases`,
+`unmet_requirements`, `GoldenCase`), `denckring.lang` (`get_pack`) and, in tests only,
+`denckring.core.text` (`_CLAUSE_BREAK`, so the clause guard follows the checker's real marks).
+None of these is a published API, so re-check every one of them against each upstream release
+before bumping the pin (`grep -rn "from denckring\." src tests`). A new release may also change
+a checker the templates were written for: rerun the gate, which runs the template guards.

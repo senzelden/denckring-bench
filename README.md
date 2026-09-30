@@ -1,22 +1,24 @@
 # denckring-bench
 
-An LLM constraints benchmark built on the [denckring](../denckring) checkers. The design lives in
+An LLM constraints benchmark built on the [denckring](https://pypi.org/project/denckring/) checkers. The design lives in
 `docs/specs/2026-09-07-constraints-benchmark-design.md`; its "Phase 1" section says what is built
 and measured.
 
 ## Install
 
-TEMPORARY: until the templated prompt hints are released, `denckring` is installed from a
-sibling checkout. Clone it beside this repository on its `feature/hint-audit` branch (the
-templated hints plus the 2026-09-29 hint audit), so that `../denckring` exists, then:
+`denckring[en]` comes from PyPI at the version pinned in `pyproject.toml`; no sibling checkout is
+needed.
 
 ```bash
 uv sync
 uv run denckring-bench version
 ```
 
-To reproduce a recorded run, check `../denckring` out at the commit its manifest records as
-`upstream_source.git_head`.
+The prompt templates are the bench's own (`src/denckring_bench/data/prompts.en.toml`), so a
+recorded run's prompts are reproduced by this repository at the commit whose
+`PROMPT_TEMPLATE_VERSION` its manifest records. A manifest whose `upstream_source` is set was
+made against a `denckring` checkout; check that checkout out at `upstream_source.git_head` to
+reproduce it.
 
 ## Use
 
@@ -28,9 +30,9 @@ uv run denckring-bench run --seed 1                          # live: SPENDS MONE
 uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with repair@k
 ```
 
-A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv). While
-`denckring` comes from the sibling checkout it also needs `--allow-unreleased-upstream`; the
-manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
+A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv). If
+`denckring` is installed from a checkout rather than PyPI, it also needs
+`--allow-unreleased-upstream`; the manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
 given.
 
 `--repair-rounds K` feeds each scored, unsatisfied answer's violations back up to K times and

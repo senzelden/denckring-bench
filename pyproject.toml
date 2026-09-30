@@ -24,15 +24,6 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/denckring_bench"]
 
-[tool.uv.sources]
-# TEMPORARY: the templated prompt hints this project renders are on denckring's
-# `feature/hint-audit` branch (templated hints plus the hint audit), not yet on PyPI. Spec D1 requires the published
-# package; drop both sources and use `denckring[en]==<released version>` from PyPI once released.
-# Both are editable because denckring-en-data's own workspace source for denckring is editable;
-# a non-editable denckring here makes uv reject the lock as conflicting URLs.
-denckring = { path = "../denckring", editable = true }
-denckring-en-data = { path = "../denckring/packages/denckring-en-data", editable = true }
-
 [dependency-groups]
 dev = ["pytest", "mypy", "ruff", "httpx2>=2.13.1"]
 
