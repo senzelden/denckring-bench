@@ -1,0 +1,115 @@
+# Parameters the bench's prompt templates deliberately do not state, each with its reason
+# (spec D6). Every parameter of a templated row must be a placeholder of each of its templates,
+# or be listed here: house-wide in [house], or for one row under [rows.<procedure_id>]. A
+# test in tests/test_templates.py holds both halves, so a new checker parameter, or a
+# placeholder dropped from a template, fails the gate until it is stated or listed here.
+#
+# Seeded on 2026-09-30 from denckring's UNSTATED_PARAMS and catalogue hint_omits at commit
+# 10f4afbfbf2a34b1dfa510801594c0e063402b84, for rows registered in denckring 0.3.1; owned
+# here since. Omissions do not change any prompt, so this file is not under
+# PROMPT_TEMPLATE_VERSION.
+
+[house]
+fold_diacritics = "reading policy: decides how the checker reads an accented letter, not what the writer is asked to do"
+unknown_rhyme = "reading policy: decides what a word missing from the pronouncing dictionary means to the checker"
+unknown_word = "reading policy: decides what a word missing from the pronouncing dictionary means to the checker"
+ambiguous_nouns = "reading policy: decides what an unchanged word the dictionary lists means to the checker"
+source = "material, not instruction: the text being transformed is given beside the prompt, and a hint quoting it whole would stop being a hint"
+
+[rows.alexandrine]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.anagram]
+allow_subset = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.anaphora]
+minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
+
+[rows.antigram]
+allow_subset = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.arca_musarithmica]
+pinakes = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
+tonus = "names a mode the supplied table must list; the checker only checks membership, and the writer's task does not change"
+
+[rows.beau_present]
+require_all = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.blank_verse]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.calculator_word]
+require_words = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.chimera]
+nouns_from = "a source text supplied beside the prompt as material, as `source` is"
+verbs_from = "a source text supplied beside the prompt as material, as `source` is"
+adjectives_from = "a source text supplied beside the prompt as material, as `source` is"
+
+[rows.curtal_sonnet]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.denckring]
+require_all_rings = "a switch; the hint already names all five rings, the stricter state, which satisfies either setting"
+
+[rows.epistrophe]
+minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
+
+[rows.hemeling]
+allow_identical = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.heterogram]
+scope = "a leniency: word scope is the looser one, and a phrase with no letter repeated anywhere satisfies both"
+
+[rows.ideenwuerfeln]
+distinct_domains = "a switch; the hint already asks for unrelated fields, the stricter state, which satisfies either setting"
+
+[rows.multiple_constraint]
+constraint_params = "a composite: each constraint's own parameters would need that constraint's template, and the bench refuses to render a composite (templates.COMPOSITES)"
+
+[rows.n_plus_7]
+dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
+
+[rows.pangram]
+perfect = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.paronomasia]
+min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+
+[rows.pasigraphy]
+table = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
+require_complete = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.portmanteau]
+min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+max_host_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+splice_lang = "names the pronouncing dictionary the spliced word is read with; the word itself is stated"
+
+[rows.proteus_verse]
+max_words = "a search budget: a longer line is refused with input_too_long rather than judged"
+
+[rows.rhyme_royal]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.rhyme_scheme]
+allow_identical = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.s_plus_7]
+dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
+
+[rows.sentence_length_constraint]
+tolerance = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.shakespearean_sonnet]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.sonnet]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.spenserian_stanza]
+feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
+
+[rows.word_ladder]
+target = "read only by apply; check judges any ladder, whatever its last word"

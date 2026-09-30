@@ -13,7 +13,13 @@ copied, so the prompts of runs made before the move reproduce exactly:
   refused, as is a row with no template in the language.
 
 Composite rows are refused too: their prompt would have to state each sub-constraint with its
-own parameters, and no composite is in the pool (ruling R19 is not carried over).
+own parameters, and no composite is in the pool (ruling R19 is not carried over). An unknown
+procedure id raises denckring's `UnknownProcedure`, as `check` would, before any template is
+looked up.
+
+Parameters a template deliberately leaves unstated are listed, each with its reason, in
+`data/prompt_omissions.toml` (`omissions()`); a test holds every row's parameters to "stated or
+listed".
 """
 
 import tomllib
@@ -22,7 +28,7 @@ from functools import cache
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from string import Formatter
-from typing import Any
+from typing import Any, NamedTuple
 
 from denckring.core.protocol import Lang
 from denckring.core.registry import get
@@ -50,6 +56,10 @@ class UnsetTemplateParameter(ValueError):
         super().__init__(f"{procedure_id}: the prompt states {param!r}, which is unset")
 
 
+class MalformedTemplateFile(ValueError):
+    """A packaged template or omissions file is not the shape the bench reads."""
+
+
 class CompositeTemplate(ValueError):
     """A composite row, which one template cannot state."""
 
@@ -58,9 +68,34 @@ class CompositeTemplate(ValueError):
         super().__init__(f"{procedure_id}: a composite row's prompt is not rendered")
 
 
+def data_dir() -> Traversable:
+    """The packaged data directory holding the template and omissions files."""
+    return files("denckring_bench").joinpath("data")
+
+
 def template_path(lang: Lang) -> Traversable:
     """The packaged template file for `lang`."""
-    return files("denckring_bench").joinpath("data", f"prompts.{lang}.toml")
+    return data_dir().joinpath(f"prompts.{lang}.toml")
+
+
+def _strings(table: Any, where: str) -> dict[str, str]:
+    """`table` as a `str -> non-empty str` mapping, or `MalformedTemplateFile` naming `where`."""
+    if not isinstance(table, dict):
+        raise MalformedTemplateFile(f"{where}: expected a table, got {type(table).__name__}")
+    for key, value in table.items():
+        if not isinstance(value, str) or not value:
+            raise MalformedTemplateFile(
+                f"{where}.{key}: expected a non-empty string, got {value!r}"
+            )
+    return dict(table)
+
+
+def parse_templates(text: str, lang: str, where: str) -> dict[str, str]:
+    """A template file's text as `procedure_id -> template`; exactly one `[lang]` table."""
+    data = tomllib.loads(text)
+    if set(data) != {lang}:
+        raise MalformedTemplateFile(f"{where}: expected only a [{lang}] table, got {sorted(data)}")
+    return _strings(data[lang], f"{where}: {lang}")
 
 
 @cache
@@ -69,8 +104,37 @@ def templates(lang: Lang) -> Mapping[str, str]:
     path = template_path(lang)
     if not path.is_file():
         return {}
-    table: dict[str, str] = tomllib.loads(path.read_text(encoding="utf-8"))[lang]
-    return table
+    return parse_templates(path.read_text(encoding="utf-8"), lang, path.name)
+
+
+class Omissions(NamedTuple):
+    """Parameters no template states: house-wide, and per row; each maps to its reason."""
+
+    house: Mapping[str, str]
+    rows: Mapping[str, Mapping[str, str]]
+
+
+def parse_omissions(text: str, where: str) -> Omissions:
+    """An omissions file's text: a `[house]` table and `[rows.<procedure_id>]` tables."""
+    data = tomllib.loads(text)
+    if set(data) - {"house", "rows"}:
+        raise MalformedTemplateFile(
+            f"{where}: unexpected tables {sorted(set(data) - {'house', 'rows'})}"
+        )
+    rows = data.get("rows", {})
+    if not isinstance(rows, dict):
+        raise MalformedTemplateFile(f"{where}: rows: expected a table")
+    return Omissions(
+        house=_strings(data.get("house", {}), f"{where}: house"),
+        rows={pid: _strings(table, f"{where}: rows.{pid}") for pid, table in rows.items()},
+    )
+
+
+@cache
+def omissions() -> Omissions:
+    """The parameters the templates deliberately leave unstated, with reasons."""
+    path = data_dir().joinpath("prompt_omissions.toml")
+    return parse_omissions(path.read_text(encoding="utf-8"), path.name)
 
 
 def template(procedure_id: str, lang: Lang) -> str | None:
@@ -92,12 +156,13 @@ def show(value: Any) -> str:
 
 def render_hint(procedure_id: str, lang: Lang, params: Mapping[str, Any]) -> str:
     """The row's template in `lang` filled from `params` validated as `check` would."""
+    procedure = get(procedure_id)  # an unknown id raises `UnknownProcedure`, as `check` does
     if procedure_id in COMPOSITES:
         raise CompositeTemplate(procedure_id)
     text = template(procedure_id, lang)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
-    values = dict(get(procedure_id).parse_params(dict(params)))
+    values = dict(procedure.parse_params(dict(params)))
     filled: dict[str, str] = {}
     for name in placeholders(text):
         if values.get(name) is None:

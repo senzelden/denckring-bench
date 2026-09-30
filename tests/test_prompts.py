@@ -20,7 +20,7 @@ from denckring_bench.prompts import (
     render_feedback,
     render_prompt,
 )
-from denckring_bench.templates import render_hint, template_path
+from denckring_bench.templates import data_dir, render_hint
 
 #: The prompts of the first full live run (`runs/full-seed1-n1.json`), instance and first prompt.
 LIVE_RUN = Path(__file__).parent / "data" / "full-seed1-n1-prompts.json"
@@ -44,13 +44,25 @@ def test_wrapper_text_is_pinned_to_the_template_version() -> None:
     ), "wrapper text changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
-def test_template_file_is_pinned_to_the_template_version() -> None:
+def _template_files_digest() -> str:
+    """SHA-256 over every packaged `prompts.*.toml`, name and bytes, in name order.
+
+    `.gitattributes` keeps these files LF in every checkout, so the bytes are the same on any
+    platform; a new language's file changes the digest too.
+    """
+    digest = hashlib.sha256()
+    for path in sorted(data_dir().iterdir(), key=lambda f: f.name):
+        if path.name.startswith("prompts.") and path.name.endswith(".toml"):
+            digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    return digest.hexdigest()
+
+
+def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
-    digest = hashlib.sha256(template_path("en").read_bytes()).hexdigest()
-    assert (PROMPT_TEMPLATE_VERSION, digest) == (
+    assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
         "1",
-        "eb27f3c47bb207ead3ac310d52fa059e59db2620ab03530bedee650691a64bc2",
-    ), "template file changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
+        "ac61aab8453750f6235555690cfcd935b0208ca58fd62e063cb4ff653aa2a741",
+    ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
 def _live_run_pairs() -> list[dict[str, Any]]:

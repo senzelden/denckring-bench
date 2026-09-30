@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 from denckring import check
-from denckring.core.errors import InvalidParams
+from denckring.core.errors import InvalidParams, UnknownProcedure
 from denckring.core.protocol import Lang
 from denckring.core.registry import all_procedures
 from denckring.core.text import _CLAUSE_BREAK
@@ -24,8 +24,12 @@ from denckring_bench.mint import from_fixture, mint, mintable_pool
 from denckring_bench.templates import (
     COMPOSITES,
     CompositeTemplate,
+    MalformedTemplateFile,
     NoPromptTemplate,
     UnsetTemplateParameter,
+    omissions,
+    parse_omissions,
+    parse_templates,
     placeholders,
     render_hint,
     show,
@@ -122,6 +126,46 @@ def test_a_composite_row_is_refused_and_never_in_the_pool() -> None:
             render_hint(pid, "en", {})
 
 
+def test_an_unknown_procedure_raises_what_check_raises() -> None:
+    with pytest.raises(UnknownProcedure):
+        check("no_such_row", "text", lang="en")
+    with pytest.raises(UnknownProcedure):
+        render_hint("no_such_row", "en", {})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[en]\nlipogram = 3\n",
+        '[en]\nlipogram = ""\n',
+        '[en.lipogram]\nx = "y"\n',
+        '[de]\nlipogram = "Write."\n',
+        '[en]\nlipogram = "Write."\n[de]\nlipogram = "Schreib."\n',
+    ],
+)
+def test_a_malformed_template_file_is_refused_on_load(text: str) -> None:
+    with pytest.raises(MalformedTemplateFile):
+        parse_templates(text, "en", "prompts.en.toml")
+
+
+def test_a_well_formed_template_file_loads() -> None:
+    assert parse_templates('[en]\nlipogram = "Write."\n', "en", "f") == {"lipogram": "Write."}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[house]\nsource = 1\n",
+        '[rows.lipogram]\nforbidden = ""\n',
+        'rows = "x"\n',
+        '[other]\nx = "y"\n',
+    ],
+)
+def test_a_malformed_omissions_file_is_refused_on_load(text: str) -> None:
+    with pytest.raises(MalformedTemplateFile):
+        parse_omissions(text, "prompt_omissions.toml")
+
+
 def test_an_empty_template_counts_as_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(templates_module, "templates", lambda lang: {"lipogram": ""})
     assert template("lipogram", "en") is None
@@ -141,6 +185,58 @@ def test_every_placeholder_names_a_parameter_of_its_row(pid: str) -> None:
     named = placeholders(TEMPLATES[pid])
     unknown = sorted(set(named) - set(_properties(pid)))
     assert not unknown, f"{pid}: placeholders {unknown} name no parameter"
+
+
+def _template_langs() -> list[Lang]:
+    names = [f.name for f in templates_module.data_dir().iterdir()]
+    langs: list[Lang] = [
+        name.removeprefix("prompts.").removesuffix(".toml")  # type: ignore[misc]
+        for name in sorted(names)
+        if name.startswith("prompts.") and name.endswith(".toml")
+    ]
+    return langs
+
+
+TEMPLATED = [(pid, lang) for lang in _template_langs() for pid in sorted(templates(lang))]
+
+
+def test_every_packaged_template_file_is_checked() -> None:
+    assert "en" in _template_langs()
+    assert len(TEMPLATED) == sum(len(templates(lang)) for lang in _template_langs())
+
+
+@pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=[f"{p}:{lang}" for p, lang in TEMPLATED])
+def test_every_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
+    """The prompt states what the checker judges: a parameter the template leaves at its
+    default is a deliberate omission with a reason, never an accident. A new checker
+    parameter, or a placeholder dropped from a template, fails here until it is stated or
+    listed in `data/prompt_omissions.toml`."""
+    listed = omissions()
+    stated = set(placeholders(templates(lang)[pid]))
+    unexplained = sorted(
+        set(_properties(pid)) - stated - set(listed.house) - set(listed.rows.get(pid, {}))
+    )
+    assert not unexplained, f"{pid}:{lang}: {unexplained} neither stated nor listed as omitted"
+
+
+def test_every_row_omission_is_a_real_parameter_left_unstated() -> None:
+    listed = omissions()
+    for pid, params in listed.rows.items():
+        assert pid in PROCEDURES, f"omissions for {pid}, which is no installed row"
+        texts = [templates(lang)[pid] for lang in _template_langs() if pid in templates(lang)]
+        assert texts, f"omissions for {pid}, which has no template"
+        for name in params:
+            assert name in _properties(pid), f"{pid}.{name} is not a parameter"
+            assert not any(name in placeholders(text) for text in texts), (
+                f"{pid}.{name} is stated by a template, so it is not omitted"
+            )
+
+
+def test_every_house_omission_is_a_parameter_of_some_templated_row() -> None:
+    listed = omissions()
+    assert listed.house
+    for name in listed.house:
+        assert any(name in _properties(pid) for pid, _ in TEMPLATED), name
 
 
 #: How an English template names each mark `clause_spans` splits on; it also cuts at every

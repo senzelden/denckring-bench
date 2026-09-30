@@ -241,8 +241,9 @@ hint's placeholders (D2).
 
 Hints are not in all three languages. On that branch, English has one for all 158 catalogue
 rows, German for 5 and French for 1, and 76 of the 133 implemented rows have a hint in every
-language they declare. The wrapper exists in English only, so Phase 1 runs in English only,
-and Tier C waits on hints that have to be written upstream, not translated here by a model.
+language they declare. The wrapper exists in English only, so Phase 1 runs in English only.
+Since the 2026-09-30 amendment below, Tier C waits on templates written by hand in the bench
+(`prompts.<lang>.toml`), not machine-translated and not upstream.
 
 **Amended 2026-09-30: the bench owns its prompt templates.** The English templates now live in
 `src/denckring_bench/data/prompts.en.toml`, copied byte for byte from the audited catalogue at
@@ -260,8 +261,11 @@ hints upstream now run here, against the bench's text and the installed checkers
 placeholder names a parameter of its row; no example a template offers (a quoted literal that
 is not a placeholder, a phrase after "such as", "as in", "e.g.", "for example", "for instance"
 or "like", or "as X spells/becomes/reads/turns into Y") passes its checker alone, judged on
-defaults, golden-case params and the bench's own instances; and every template of a row with a
-`clause` unit names every mark at which the checker ends a clause. denckring's own hints remain
+defaults, golden-case params and the bench's own instances; every template of a row with a
+`clause` unit names every mark at which the checker ends a clause; and every parameter of a
+templated row is a placeholder or is listed, with its reason, in the bench's
+`data/prompt_omissions.toml` (seeded from upstream's `UNSTATED_PARAMS` and `hint_omits` at
+`10f4afb`), so a new checker parameter fails the gate until the bench decides about it. denckring's own hints remain
 its business; improving them (PR senzelden/denckring#34) no longer changes this benchmark.
 
 **`deterministic: false` is about generation.** 14 rows carry it. Measured on 2026-09-29 on
