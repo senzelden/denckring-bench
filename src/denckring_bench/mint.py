@@ -242,6 +242,11 @@ MIN_USABLE_WORDS = 20
 #: or end with it.
 MIN_POSITIONAL_WORDS = MIN_USABLE_WORDS
 
+#: The words a letter bank's or beau présent's letters must form at each level (ruling R49): a
+#: 300-word text from 20 words uses each about 15 times, so hard asks for twice as many. No
+#: 4-5 letter word reaches 40, so hard draws 4-6 letters (29 words at denckring-en-data 0.3.1).
+MIN_BANK_WORDS: dict[Level, int] = {"medium": MIN_USABLE_WORDS, "hard": 2 * MIN_USABLE_WORDS}
+
 #: A consonant is usable for a monoconsonantal text only if at least this many lexicon words
 #: have it as their only consonant (d, n, r, s, t at denckring-en-data 0.3.1).
 MIN_MONOCONSONANTAL_WORDS = 7
@@ -421,12 +426,12 @@ def formable_counts(lang: Lang, low: int, high: int) -> dict[str, int]:
     return {w: sum(s <= frozenset(w) for s in sets) for w in _words(lang, low, high)}
 
 
-def _formable_word(low: int, high: int) -> Sampler:
-    """A word of `low` to `high` letters whose letters form at least `MIN_USABLE_WORDS` words."""
+def _formable_word(low: int, high: int, least: int) -> Sampler:
+    """A word of `low` to `high` letters whose letters form at least `least` everyday words."""
 
     def draw(rng: random.Random, lang: Lang) -> str:
         counts = formable_counts(lang, low, high)
-        return rng.choice(sorted(w for w, n in counts.items() if n >= MIN_USABLE_WORDS))
+        return rng.choice(sorted(w for w, n in counts.items() if n >= least))
 
     return draw
 
@@ -487,8 +492,10 @@ LEVEL_SAMPLERS: dict[Level, dict[tuple[str, str], Sampler]] = {
         ("double_acrostic", "first"): _word_of(6, 6),
         ("double_acrostic", "last"): _word_without_q(6, 6),
         ("belle_absente", "name"): _word_of(6, 9),
-        ("beau_present", "name"): _formable_word(4, 6),
-        ("letter_bank", "bank"): _formable_word(4, 6),
+        ("beau_present", "name"): _formable_word(4, 6, MIN_BANK_WORDS["medium"]),
+        ("letter_bank", "bank"): _formable_word(4, 6, MIN_BANK_WORDS["medium"]),
+        # Ruling R48: one line per letter; a word per letter needs an x word every 26.
+        ("abecedarian", "unit"): _one_of("line"),
         **{key: _between(low, high) for key, (low, high) in LEVEL_INT_RANGES["medium"].items()},
     },
     "hard": {
@@ -506,11 +513,11 @@ LEVEL_SAMPLERS: dict[Level, dict[tuple[str, str], Sampler]] = {
         ("double_acrostic", "first"): _word_of(7, 7),
         ("double_acrostic", "last"): _word_without_q(7, 7),
         ("belle_absente", "name"): _word_of(9, 12),
-        ("beau_present", "name"): _formable_word(4, 5),
-        ("letter_bank", "bank"): _formable_word(4, 5),
+        ("beau_present", "name"): _formable_word(4, 6, MIN_BANK_WORDS["hard"]),
+        ("letter_bank", "bank"): _formable_word(4, 6, MIN_BANK_WORDS["hard"]),
         ("anaphora", "unit"): _one_of("clause"),
         ("epistrophe", "unit"): _one_of("clause"),
-        ("abecedarian", "unit"): _one_of("word"),
+        ("abecedarian", "unit"): _one_of("line"),
         ("palindrome", "unit"): _one_of("letter"),
         **{key: _between(low, high) for key, (low, high) in LEVEL_INT_RANGES["hard"].items()},
     },

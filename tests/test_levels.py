@@ -30,6 +30,7 @@ from denckring_bench.mint import (
     LEVEL_INT_RANGES,
     LEVEL_SAMPLERS,
     LEVEL_WORD_LENGTHS,
+    MIN_BANK_WORDS,
     MIN_MONOCONSONANTAL_WORDS,
     MIN_POSITIONAL_WORDS,
     MIN_USABLE_WORDS,
@@ -337,9 +338,22 @@ def test_open_per_word_rows_leave_enough_everyday_words(level: Level) -> None:
             "liponym")  # fmt: skip
     for pid in rows:
         assert row_levels()[pid].shape == "open", pid
+        least = MIN_BANK_WORDS[level] if pid in ("letter_bank", "beau_present") else None
         for seed in range(300):
             params = mint(pid, "en", seed, level).params
-            assert _usable_words(pid, params) >= MIN_USABLE_WORDS, (pid, params)
+            assert _usable_words(pid, params) >= (least or MIN_USABLE_WORDS), (pid, params)
+
+
+def test_hard_banks_and_names_leave_twice_the_words() -> None:
+    """Ruling R49: hard letter banks and names form at least 40 everyday words, medium 20."""
+    assert MIN_BANK_WORDS == {"medium": MIN_USABLE_WORDS, "hard": 2 * MIN_USABLE_WORDS}
+
+
+def test_abecedarians_above_easy_are_one_line_per_letter() -> None:
+    """Ruling R48: a word per letter needs an x word every 26 words, and none is everyday."""
+    assert not any(w.startswith("x") for w in lexicon("en"))
+    for level in HARDER_LEVELS:
+        assert _drawn("abecedarian", "unit", level) == {"line"}, level
 
 
 @pytest.mark.parametrize(("pid", "param"), [("telestich", "target"), ("double_acrostic", "last")])

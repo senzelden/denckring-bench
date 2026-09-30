@@ -123,7 +123,9 @@ lipograms forbid letters weighted by how many everyday lexicon words contain the
 the eight most frequent), tautograms and homoteleuta draw the rarer initials and finals that
 still start or end 20 or more lexicon words, univocalics and bivocalics the vowel sets fewest
 words use, liponyms a curated common word (medium) or the Brown Corpus top ten (hard), letter
-banks and beaux présents only words whose letters form 20 or more everyday words, targets of
+banks and beaux présents only words whose letters form 20 (medium) or 40 (hard) or more
+everyday words, abecedarians one line per letter (a word per letter would need an x word every
+26, and no everyday word starts with x), targets of
 final letters no word with q (no everyday word ends in q), and targets grow, minimums rise and
 windows tighten within schema bounds (a hard window stays at 29 letters or more, where ordinary
 prose still fits). Letter difficulty is measured on the drawn lexicon itself (`graded_words()`),
@@ -215,8 +217,8 @@ and ignore grammar, so such a text proves a setting reachable, not graceful. So 
 not only the checker's, every open row that limits the letters of each word (lipograms, the
 vocalics, tautograms, homoteleuta, letter banks, beaux présents) draws only settings that leave
 at least 20 everyday words to write with (a hard tautogram's initial starts 20 or more, a
-letter bank's letters form 20 or more); an abecedarian's x is the exception, since the alphabet
-is fixed;
+letter bank's letters form 20 or more, 40 at hard); an abecedarian is drawn one line per letter
+so that only a line's first word needs the letter, x included;
 rows where no draw can (`monoconsonantal`, about ten words per consonant) or where the checker
 rewards repeats and non-words (`semordnilap`, `tautonym`, `word_ladder`) are shaped and get no
 floor. Records carry the flag and aggregates split by it (`by_level_proof`), as `by_proof` does

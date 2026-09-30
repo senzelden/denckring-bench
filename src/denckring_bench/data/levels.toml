@@ -24,8 +24,8 @@
 [rows.abecedarian]
 shape = "open"
 reason = "Any number of lines or words; the checker wraps from z back to a, so no count is fixed."
-medium = { proof = "construction", note = "Units opening with successive lexicon words' initials, cycling the alphabet to the floor." }
-hard = { proof = "construction", note = "Unit word at hard: lexicon words of successive initials (xenon for x, from the full lexicon), cycling to 300." }
+medium = { proof = "construction", note = "Unit line (R48: a word per letter needs an x word every 26; none is everyday): lines opening with successive initials, cycling to the floor." }
+hard = { proof = "construction", note = "As medium, to 300 words; x lines open with xenon from the full lexicon." }
 
 [rows.acrostic]
 shape = "shaped"
@@ -55,7 +55,7 @@ hard = { proof = "construction", note = "Unit clause at hard: the same lines, ea
 shape = "open"
 reason = "A dedication of any length."
 medium = { proof = "construction", note = "The name (drawn only if its letters form 20+ everyday words), then those words, to the floor." }
-hard = { proof = "construction", note = "As medium for 4-5 letter names." }
+hard = { proof = "construction", note = "As medium for 4-6 letter names whose letters form 40+ everyday words (R49)." }
 
 [rows.belle_absente]
 shape = "shaped"
@@ -121,7 +121,7 @@ hard = { proof = "construction", note = "As medium for the eight rarest such fin
 shape = "open"
 reason = "A text of any length."
 medium = { proof = "construction", note = "The bank (drawn only if its letters form 20+ everyday words), then those words, to the floor." }
-hard = { proof = "construction", note = "As medium for 4-5 letter banks." }
+hard = { proof = "construction", note = "As medium for 4-6 letter banks whose letters form 40+ everyday words (R49)." }
 
 [rows.lipogram]
 shape = "open"
