@@ -16,6 +16,7 @@ import json
 from denckring import Report, Violation
 from denckring.core.protocol import Lang
 
+from denckring_bench.extract import ExtractionStatus
 from denckring_bench.mint import Instance
 from denckring_bench.templates import render_hint
 
@@ -69,7 +70,7 @@ _FORMAT_FEEDBACK: dict[Lang, dict[str, str]] = {
 }
 
 #: The extraction statuses that get a format message; `refused` and errors end the chain.
-FORMAT_REPAIR_STATUSES: tuple[str, ...] = ("empty", "ambiguous")
+FORMAT_REPAIR_STATUSES: tuple[ExtractionStatus, ...] = ("empty", "ambiguous")
 
 #: The languages `render_prompt` can wrap, derived from the wrapper text so the two cannot drift.
 PROMPT_LANGS: tuple[Lang, ...] = tuple(_FENCE_INSTRUCTION)
@@ -135,7 +136,7 @@ def render_feedback(report: Report, lang: Lang) -> str:
     return "\n".join(lines) + f"\n\n{instruction}"
 
 
-def render_format_feedback(status: str, lang: Lang) -> str:
+def render_format_feedback(status: ExtractionStatus, lang: Lang) -> str:
     """The repair prompt for an answer whose extraction `status` was `empty` or `ambiguous`."""
     text = _FORMAT_FEEDBACK.get(lang)
     if text is None:

@@ -8,11 +8,12 @@ Because those exceptions (and a Ctrl-C) still end the run, each record is append
 as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
 then one `InstanceRecord` per line. A crash then costs the run, not the completions paid for.
 
-With `repair_rounds` K > 0 (spec D5, rulings R30, R41), a scored but unsatisfied answer is followed
-by up to K rounds of feedback in the same conversation, each rendered from the previous `Report`;
-an `empty` or `ambiguous` answer gets a fixed format message instead. A chain ends at the first
-satisfied attempt, a `refused` one or a model error, or after K rounds; the instance's record,
-repairs included, is journalled once its chain is complete.
+With `repair_rounds` K > 0 (spec D5, rulings R30, R41, R44), a scored but unsatisfied answer is
+followed by up to K rounds of feedback in the same conversation, each rendered from the previous
+`Report`; an `empty` or `ambiguous` answer gets a fixed format message instead. A chain ends at
+the first satisfied attempt, a `refused` one, a model error or an answer cut off at `max_tokens`
+(R44), or after K rounds; the instance's record, repairs included, is journalled once its chain is
+complete.
 """
 
 import platform
@@ -111,18 +112,23 @@ def run_instance(
     turn, error, extraction, report = _attempt(instance, model, [], prompt, params)
     history = [] if turn is None else [turn]
     repairs: list[RepairAttempt] = []
-    last, last_extraction = report, extraction
+    last, last_extraction, last_turn = report, extraction, turn
     while len(repairs) < repair_rounds:
         if last is not None:
             if last.satisfied:
                 break
             feedback = render_feedback(last, instance.lang)
-        elif last_extraction is not None and last_extraction.status in FORMAT_REPAIR_STATUSES:
+        elif (
+            last_extraction is not None
+            and last_extraction.status in FORMAT_REPAIR_STATUSES
+            and last_turn is not None
+            and last_turn.completion.stop_reason != "max_tokens"  # R44: not a format fault
+        ):
             feedback = render_format_feedback(last_extraction.status, instance.lang)
         else:  # refused, or the model call raised
             break
         r_turn, r_error, r_extraction, last = _attempt(instance, model, history, feedback, params)
-        last_extraction = r_extraction
+        last_extraction, last_turn = r_extraction, r_turn
         repairs.append(
             RepairAttempt(
                 prompt=feedback,

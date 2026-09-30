@@ -212,7 +212,9 @@ more", and the first prompt's fence instruction. An answer whose extraction is `
 `ambiguous`, at round 0 or in a repair round, gets a fixed format message instead (R41): what was
 wrong (no text to check; more than one fenced block, or one never closed), then the same fence
 instruction. Both are versioned (`FEEDBACK_TEMPLATE_VERSION`) and English only. A chain ends at
-the first satisfied attempt, a `refused` one or a model error, or after K rounds. Earlier answers
+the first satisfied attempt, a `refused` one, a model error or an answer that stopped at
+`max_tokens`, or after K rounds (R44: a cut-off answer is not a format fault, "never closed" would
+be false, and every retry would burn a round). Earlier answers
 go back to the API exactly as it returned them, thinking blocks included, and the history is only
 appended to; those blocks stay out of the result JSON.
 `repair_at_k[k]`, k = 0..K, is over the instances scored at round 0, so `repair_at_k[0]` is
@@ -323,7 +325,7 @@ So that such a failure, a checker bug or a Ctrl-C does not discard completions a
 lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written. A record is
 journalled when its repair chain ends, so a crash mid-chain loses that one instance's attempts.
 
-`bench_source` (R41) is this repository's own `git rev-parse HEAD` and whether
+`bench_source` is this repository's own `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty, `null` when the bench is not run from its own git
 checkout (an installed copy inside another repository's tree records nothing rather than that
 repository's commit). Together with `upstream_source` it says which code measured a number;

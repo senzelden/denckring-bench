@@ -99,6 +99,13 @@ def test_bench_source_is_none_for_a_directory_inside_another_checkout(tmp_path: 
 
 
 def test_the_default_root_is_this_checkout() -> None:
-    assert (upstream_module._CHECKOUT_ROOT / "pyproject.toml").is_file()
-    source = bench_source()
-    assert source is None or len(source.git_head) == 40
+    """A git checkout records its own HEAD; a copy that is not one (an sdist) records nothing."""
+    root = upstream_module._CHECKOUT_ROOT
+    top = upstream_module._git(root, "rev-parse", "--show-toplevel")
+    if top is not None and Path(top.strip()).resolve() == root.resolve():
+        head = upstream_module._git(root, "rev-parse", "HEAD")
+        assert head is not None
+        source = bench_source()
+        assert source is not None and source.git_head == head.strip()
+    else:
+        assert bench_source() is None

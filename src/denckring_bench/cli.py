@@ -201,9 +201,9 @@ def _summary(result: RunResult, path: Path) -> None:
     )
     if result.manifest.repair_rounds:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
-        strict = " ".join(f"{_pct(v)}" for v in agg.repair_at_k_strict)
+        strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))
         typer.echo(
-            f"{rates or 'repair@k=n/a'} repair@k strict=[{strict}] repairs={agg.repairs} "
+            f"{rates or 'repair@k=n/a'} {strict} repairs={agg.repairs} "
             f"repair unscored={agg.repair_unscored} repair truncated={agg.repair_truncated}"
         )
     typer.echo(f"wrote {path}")

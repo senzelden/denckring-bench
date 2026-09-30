@@ -1,5 +1,6 @@
 """repair@k (spec D5; rulings R30, R33, R34): violations fed back, FakeModel only, no network."""
 
+import json
 import random
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 from denckring import Report, Violation, check
 
 from denckring_bench import run as run_module
-from denckring_bench.extract import Extraction
+from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.manifest import (
     Aggregates,
     InstanceRecord,
@@ -189,7 +190,7 @@ def test_a_refused_repair_ends_the_chain(cases: list[tuple[Row, Instance, str]])
 )
 @pytest.mark.parametrize("stage", ["first", "repair"])
 def test_an_empty_or_ambiguous_answer_gets_a_format_repair(
-    cases: list[tuple[Row, Instance, str]], bad: str, status: str, stage: str
+    cases: list[tuple[Row, Instance, str]], bad: str, status: ExtractionStatus, stage: str
 ) -> None:
     """R41: at round 0 or in a repair round, the format message is sent and the chain goes on."""
     row, instance, golden = cases[0]
@@ -221,6 +222,59 @@ def test_a_format_repair_that_stays_malformed_spends_every_round(
     record = run_instance(instance, row, FakeModel(lambda p: LOST_FENCE), PARAMS, repair_rounds=2)
     assert [a.prompt for a in record.repairs] == [render_format_feedback("ambiguous", "en")] * 2
     assert all(a.report is None for a in record.repairs)
+
+
+def test_a_format_repair_that_then_scores_continues_as_a_score_repair_chain(
+    cases: list[tuple[Row, Instance, str]],
+) -> None:
+    """Malformed, format message, scored but wrong, score feedback, golden: within K = 3."""
+    row, instance, golden = cases[0]
+    answers = iter([LOST_FENCE, WRONG, _fenced(golden)])
+    model = Recording(lambda p: next(answers))
+    record = run_instance(instance, row, model, PARAMS, repair_rounds=3)
+    format_prompt, score_prompt = record.repairs[0].prompt, record.repairs[1].prompt
+    assert format_prompt == render_format_feedback("ambiguous", "en")
+    assert record.repairs[0].report is not None and not record.repairs[0].report.satisfied
+    assert score_prompt == render_feedback(record.repairs[0].report, "en")
+    assert len(record.repairs) == 2 <= 3
+    assert record.repairs[1].report is not None and record.repairs[1].report.satisfied
+    assert model.histories[-1] == [record.prompt, format_prompt]
+
+
+class Truncating:
+    """Answers every prompt with an unclosed fence that stopped at `max_tokens`."""
+
+    id = "truncating"
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+        raise NotImplementedError
+
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        self.calls += 1
+        completion = Completion(
+            text="```\nunfinished",
+            stop_reason="max_tokens",
+            refusal_category=None,
+            input_tokens=0,
+            output_tokens=0,
+            latency_s=0.0,
+            model="m",
+        )
+        return Turn(prompt=prompt, completion=completion)
+
+
+def test_an_answer_cut_off_at_max_tokens_is_not_format_repaired(
+    cases: list[tuple[Row, Instance, str]],
+) -> None:
+    """R44: an unclosed fence from a truncation is not a format fault; the chain ends."""
+    row, instance, _ = cases[0]
+    model = Truncating()
+    record = run_instance(instance, row, model, PARAMS, repair_rounds=3)
+    assert record.extraction is not None and record.extraction.status == "ambiguous"
+    assert record.repairs == [] and model.calls == 1
 
 
 def test_a_satisfied_first_answer_is_not_repaired(cases: list[tuple[Row, Instance, str]]) -> None:
@@ -453,6 +507,23 @@ def test_repair_arithmetic() -> None:
     assert (agg.repairs, agg.repair_unscored) == (6, 1)
     assert (agg.repair_tokens_in, agg.repair_tokens_out) == (6, 6)
     assert (agg.tokens_in, agg.tokens_out) == (60, 60), "round-0 tokens exclude repairs"
+
+
+def test_a_k2_result_without_the_strict_curve_recomputes_it_from_its_records(
+    cases: list[tuple[Row, Instance, str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Written between R33 and R42: a K = 2 run must not load with a K = 0 strict list."""
+    result, _ = _scripted_run(cases, tmp_path, monkeypatch, rounds=2)
+    raw = json.loads(result.model_dump_json())
+    del raw["aggregates"]["repair_at_k_strict"]
+    del raw["aggregates"]["repair_truncated"]
+    del raw["manifest"]["bench_source"]
+    legacy = tmp_path / "legacy.json"
+    legacy.write_text(json.dumps(raw), encoding="utf-8")
+    loaded = RunResult.load(legacy)
+    assert loaded.aggregates.repair_at_k_strict == result.aggregates.repair_at_k_strict
+    assert len(loaded.aggregates.repair_at_k_strict) == 3
+    assert loaded.aggregates.repair_at_k_strict != [loaded.aggregates.pass_at_1_strict]
 
 
 def test_strict_repair_counts_an_unscored_first_answer_repaired_by_a_format_message() -> None:

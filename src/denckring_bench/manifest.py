@@ -110,7 +110,7 @@ class Manifest(BaseModel):
     #: local checkout, the git `HEAD` and dirty flag, since `denckring_provenance` then names a
     #: release the code is not. `None` for a released install.
     upstream_source: UpstreamSource | None
-    #: This repository's own git `HEAD` and dirty flag (ruling R41); `None` when the bench was
+    #: This repository's own git `HEAD` and dirty flag; `None` when the bench was
     #: not run from a git checkout, and for results written before it existed.
     bench_source: BenchSource | None = None
 
@@ -318,6 +318,20 @@ def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
 
 class RunResult(BaseModel):
     model_config = ConfigDict(frozen=True)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _recompute_missing_strict_repair_curve(cls, data: Any) -> Any:
+        """A result written before `repair_at_k_strict` (ruling R42) may be a K > 0 run, so its
+        strict curve is recomputed from its own records rather than defaulted to a K = 0 list."""
+        if not isinstance(data, dict) or not isinstance(data.get("aggregates"), dict):
+            return data
+        if "repair_at_k_strict" in data["aggregates"]:
+            return data
+        rounds = (data.get("manifest") or {}).get("repair_rounds", 0)
+        records = [InstanceRecord.model_validate(r) for r in data.get("records", [])]
+        strict = _repair_at_k(records, rounds, strict=True)
+        return {**data, "aggregates": {**data["aggregates"], "repair_at_k_strict": strict}}
 
     manifest: Manifest
     aggregates: Aggregates

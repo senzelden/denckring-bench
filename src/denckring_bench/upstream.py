@@ -62,7 +62,7 @@ def upstream_source(dist: str = DISTRIBUTION) -> UpstreamSource | None:
 
 
 class BenchSource(BaseModel):
-    """The bench's own checkout, so a number says which bench code measured it (ruling R41)."""
+    """The bench's own checkout, so a number says which bench code measured it."""
 
     model_config = ConfigDict(frozen=True)
 
