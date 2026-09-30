@@ -122,11 +122,16 @@ may replace a `(procedure, parameter)` sampler with a harder one (`mint.LEVEL_SA
 lipograms forbid letters weighted by how many everyday lexicon words contain them (hard: only
 the eight most frequent), tautograms and homoteleuta draw the rarer initials and finals that
 still start or end 20 or more lexicon words, univocalics and bivocalics the vowel sets fewest
-words use, liponyms at hard the Brown Corpus top ten, and targets grow, minimums rise and
-windows tighten within schema bounds. Letter difficulty is measured on the drawn lexicon itself
-(`graded_words()`), so it needs no outside table. `data/levels.toml` classifies every pool row
-`open` (28: the model chooses the length) or `shaped` (16: a form or its parameters fix or bound
-it), and an open row at medium or hard carries a word floor of 100 or 300 words (D5, D6). A
+words use, liponyms a curated common word (medium) or the Brown Corpus top ten (hard), letter
+banks and beaux présents only words whose letters form 20 or more everyday words, targets of
+final letters no word with q (no everyday word ends in q), and targets grow, minimums rise and
+windows tighten within schema bounds (a hard window stays at 29 letters or more, where ordinary
+prose still fits). Letter difficulty is measured on the drawn lexicon itself (`graded_words()`),
+so it needs no outside table. `data/levels.toml` classifies every pool row `open` (24: the model
+chooses the length) or `shaped` (20: a form or its parameters fix or bound it, or the vocabulary
+is so small or the checker so tolerant of repeats that a floor would measure padding:
+`monoconsonantal`, `semordnilap`, `tautonym`, `word_ladder`), and an open row at medium or hard
+carries a word floor of 100 or 300 words (D5, D6). A
 fixture run is easy only. **Cost:** a level is part of what makes runs comparable, like the seed;
 the manifest records it.
 
@@ -199,17 +204,23 @@ The run records each row's proof kind, and the aggregates split by it.
 
 **Amended 2026-09-30: satisfiability above easy.** A harder draw or a floor inherits no golden
 proof, so `data/levels.toml` flags each row's medium and hard setting: `proven` when a golden
-case's own text passes at every setting the level draws (7 rows: those with no parameters and no
-floor, and `pangrammatic_window`, whose 26-letter external perfect pangram fits every window),
+case's own text passes (7 rows: those with no parameters and no floor, and
+`pangrammatic_window`, whose 26-letter external perfect pangram fits every window),
 `construction` when a mechanical construction does (37 rows), `unproven` otherwise (none). The
-constructions live in `witnesses.py` and a test checks each against the checker and the floor at
-24 seeds per level, so a flag is evidence, not a claim. They count as a constructed fixture
-counts: reachable under the checker's reading. Most repeat lexicon words chosen letter by letter
-up to the floor; the checkers accept repetition and ignore grammar, so such a text proves a
-setting reachable, not graceful. The draws above were chosen so that everyday vocabulary exists
-for each (a hard tautogram's initial starts at least 20 lexicon words, a monoconsonantal text's
-consonant is the only one of at least 7), so the claim is not only the checker's. Records carry
-the flag and aggregates split by it (`by_level_proof`), as `by_proof` does at easy.
+constructions live in `witnesses.py`, and a test checks every flag against the checker and the
+floor at every draw of 60 seeds per level: a sample, since word draws have too many values to
+enumerate. They count as a constructed fixture counts: reachable under the checker's reading.
+Most repeat lexicon words chosen letter by letter up to the floor; the checkers accept repetition
+and ignore grammar, so such a text proves a setting reachable, not graceful. So that the claim is
+not only the checker's, every open row that limits the letters of each word (lipograms, the
+vocalics, tautograms, homoteleuta, letter banks, beaux présents) draws only settings that leave
+at least 20 everyday words to write with (a hard tautogram's initial starts 20 or more, a
+letter bank's letters form 20 or more); an abecedarian's x is the exception, since the alphabet
+is fixed;
+rows where no draw can (`monoconsonantal`, about ten words per consonant) or where the checker
+rewards repeats and non-words (`semordnilap`, `tautonym`, `word_ladder`) are shaped and get no
+floor. Records carry the flag and aggregates split by it (`by_level_proof`), as `by_proof` does
+at easy.
 
 ### D5. Partial credit and repair are first-class, because they are what is new
 

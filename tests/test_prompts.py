@@ -40,14 +40,15 @@ def _pool_instances() -> list[Instance]:
 
 
 def test_wrapper_text_is_pinned_to_the_template_version() -> None:
-    # "2": the word-floor line (levels) joined the wrapper; the fence instruction is unchanged.
+    # "2": the word-floor line (levels) joined the wrapper; "3": it names numerals. The fence
+    # instruction is unchanged.
     assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION, _WORD_FLOOR) == (
-        "2",
+        "3",
         {
             "en": "Write only the text itself. Put it inside a single fenced code block (```), "
             "with nothing else inside the block."
         },
-        {"en": "Write at least {floor} words."},
+        {"en": "Write at least {floor} words (numerals do not count)."},
     ), "wrapper text changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
@@ -67,7 +68,7 @@ def _template_files_digest() -> str:
 def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
     assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
-        "2",
+        "3",
         "ac61aab8453750f6235555690cfcd935b0208ca58fd62e063cb4ff653aa2a741",
     ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
@@ -120,7 +121,8 @@ def test_a_floored_prompt_states_the_floor_between_the_hint_and_the_fence() -> N
         word_floor=300,
     )
     hint = render_hint("lipogram", "en", {"forbidden": "q"})
-    assert render_prompt(instance) == f"{hint}\n\nWrite at least 300 words.\n\n{FENCE}"
+    floor = "Write at least 300 words (numerals do not count)."
+    assert render_prompt(instance) == f"{hint}\n\n{floor}\n\n{FENCE}"
     easy = instance.model_copy(update={"level": "easy", "word_floor": None})
     assert render_prompt(easy) == f"{hint}\n\n{FENCE}"
 
@@ -189,7 +191,7 @@ def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
         ]
     )
     assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en")) == (
-        "4",
+        "5",
         "A checker found that your text does not meet the constraint. Revise it.\n"
         "Score: 0.250 (1.000 means the constraint is met).\n"
         '- rule letter, found "e", expected "no \'e\'", '
@@ -203,7 +205,7 @@ def test_floor_feedback_text_is_pinned_to_the_feedback_version() -> None:
     report = _report([Violation(rule="letter", found="e", expected="no 'e'")], score=0.5)
     length = LengthVerdict(words=75, floor=300, met=False)
     assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en", length)) == (
-        "4",
+        "5",
         "A checker found that your text does not meet the constraint. Revise it.\n"
         "Score: 0.125 (1.000 means the constraint is met).\n"
         '- rule below_word_floor, found "75 words", expected "at least 300 words"\n'
@@ -215,7 +217,10 @@ def test_floor_feedback_text_is_pinned_to_the_feedback_version() -> None:
 def test_a_missed_floor_alone_is_fed_back_with_the_floor_and_the_count() -> None:
     satisfied = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
     lines = render_feedback(satisfied, "en", LengthVerdict(words=40, floor=100, met=False))
-    assert lines.splitlines()[1:3] == [
+    assert is_feedback(lines)
+    assert "checker" not in lines.splitlines()[0]
+    assert lines.splitlines()[0:3] == [
+        "Your text meets the constraint but is too short. Revise it.",
         "Score: 0.400 (1.000 means the constraint is met).",
         '- rule below_word_floor, found "40 words", expected "at least 100 words"',
     ]
@@ -244,7 +249,7 @@ def test_format_feedback_text_is_pinned_to_the_feedback_version() -> None:
         render_format_feedback("empty", "en"),
         render_format_feedback("ambiguous", "en"),
     ) == (
-        "4",
+        "5",
         "Your answer contained no text to check: it was empty, or its fenced block was. "
         "Write the text again.\n\n" + FENCE,
         "Your answer could not be checked because it did not contain exactly one fenced "

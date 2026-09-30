@@ -4,14 +4,17 @@
 # shape: "open" when the model chooses the length (free prose or verse with no count its
 # parameters fix): medium and hard give it a word floor (100, 300 words), stated by the prompt
 # wrapper. "shaped" when the form or the parameters fix or bound the length (one unit per letter
-# of a target, a square, a single word or phrase, word lengths that grow): no floor at any level.
+# of a target, a square, a single word or phrase, word lengths that grow), or when the vocabulary
+# the row allows is so small, or the checker so tolerant of repeats, that a floor would measure
+# padding: no floor at any level.
 # `reason` says which, in one line.
 #
 # medium / hard: whether every setting the level draws (`mint.LEVEL_SAMPLERS`, plus the floor)
-# can be met. proof = "proven" (a golden case's own text passes at every such setting),
-# "construction" (a mechanical construction passes; `witnesses.py` builds it and
-# tests/test_levels.py checks it across seeds, under the checker's reading, as D4 says of a
-# constructed fixture), or "unproven" (neither; none today). A construction proves the setting
+# can be met. proof = "proven" (a golden case's own text passes), "construction" (a mechanical
+# construction passes; `witnesses.py` builds it), or "unproven" (neither; none today). Either
+# claim is checked, by tests/test_levels.py, at every draw of seeds 0-59 at the level (a
+# sample: word draws have too many values to enumerate), under the checker's reading, as D4
+# says of a constructed fixture. A construction proves the setting
 # reachable, not graceful: most repeat lexicon words chosen letter by letter up to the floor.
 # Easy has no entry here: its proof is the row's golden case (D4, `by_proof`).
 #
@@ -51,8 +54,8 @@ hard = { proof = "construction", note = "Unit clause at hard: the same lines, ea
 [rows.beau_present]
 shape = "open"
 reason = "A dedication of any length."
-medium = { proof = "construction", note = "The name, then lexicon words using only its letters, repeated to the floor." }
-hard = { proof = "construction", note = "As medium for 4-5 letter names; the name itself always qualifies." }
+medium = { proof = "construction", note = "The name (drawn only if its letters form 20+ everyday words), then those words, to the floor." }
+hard = { proof = "construction", note = "As medium for 4-5 letter names." }
 
 [rows.belle_absente]
 shape = "shaped"
@@ -87,7 +90,7 @@ hard = { proof = "construction", note = "As medium avoiding four of the eight mo
 [rows.double_acrostic]
 shape = "shaped"
 reason = "Exactly one line per letter of the two words."
-medium = { proof = "construction", note = "Per line, a word with the initial, 'and', a word with the final (the bare letter where none ends in it)." }
+medium = { proof = "construction", note = "Per line, a word with the initial, 'and', a word with the final; final words with q are not drawn." }
 hard = { proof = "construction", note = "As medium for seven-letter pairs." }
 
 [rows.eodermdrome]
@@ -117,8 +120,8 @@ hard = { proof = "construction", note = "As medium for the eight rarest such fin
 [rows.letter_bank]
 shape = "open"
 reason = "A text of any length."
-medium = { proof = "construction", note = "The bank word, then lexicon words using only its letters, repeated to the floor." }
-hard = { proof = "construction", note = "As medium for 4-5 letter banks; the bank word itself always qualifies." }
+medium = { proof = "construction", note = "The bank (drawn only if its letters form 20+ everyday words), then those words, to the floor." }
+hard = { proof = "construction", note = "As medium for 4-5 letter banks." }
 
 [rows.lipogram]
 shape = "open"
@@ -129,14 +132,14 @@ hard = { proof = "construction", note = "As medium for the eight letters most le
 [rows.liponym]
 shape = "open"
 reason = "A passage of any length."
-medium = { proof = "construction", note = "Lexicon words other than the forbidden one, repeated to the floor." }
+medium = { proof = "construction", note = "Lexicon words other than the forbidden one (a curated common word, mint.COMMON_WORDS), to the floor." }
 hard = { proof = "construction", note = "As medium for the Brown Corpus top ten words." }
 
 [rows.monoconsonantal]
-shape = "open"
-reason = "A passage of any length."
-medium = { proof = "construction", note = "Lexicon words whose only consonant is the drawn one (d, n, r, s or t: 7+ words each), to the floor." }
-hard = { proof = "construction", note = "As medium, to 300 words." }
+shape = "shaped"
+reason = "About ten everyday words have any one consonant as their only one, so a floor would measure repetition."
+medium = { proof = "construction", note = "No floor: everyday words whose only consonant is the drawn one (d, n, r, s or t: 7+ words each)." }
+hard = { proof = "construction", note = "As medium." }
 
 [rows.palindrome]
 shape = "open"
@@ -160,7 +163,7 @@ hard = { proof = "construction", note = "As medium for the eight letters most le
 shape = "shaped"
 reason = "The run is bounded by max_length letters."
 medium = { proof = "proven", note = "The golden perfect pangram 'Mr Jock, TV quiz PhD, bags few lynx' (external, 26 letters) fits every window." }
-hard = { proof = "proven", note = "As medium for windows of 26-40 letters." }
+hard = { proof = "proven", note = "As medium for windows of 29-40 letters, which 'Sphinx of black quartz, judge my vow' (29 letters, ordinary prose) also fits." }
 
 [rows.pantoum]
 shape = "open"
@@ -193,10 +196,10 @@ medium = { proof = "proven", note = "No parameters and no floor: the golden SATO
 hard = { proof = "proven", note = "As medium." }
 
 [rows.semordnilap]
-shape = "open"
-reason = "A list of any length."
-medium = { proof = "construction", note = "Lexicon words whose reversal is another word, listed to the floor (repeats allowed by the checker)." }
-hard = { proof = "construction", note = "As medium, 300 words." }
+shape = "shaped"
+reason = "A list the lexicon bounds (153 everyday semordnilaps) and the checker admits repeats, so a floor would measure padding."
+medium = { proof = "construction", note = "No floor: everyday words whose reversal is another word (stops, spots, loop, ...)." }
+hard = { proof = "construction", note = "As medium." }
 
 [rows.sentence_length_constraint]
 shape = "open"
@@ -247,15 +250,15 @@ medium = { proof = "construction", note = "Lexicon words with the initial (lette
 hard = { proof = "construction", note = "As medium for the eight rarest such initials." }
 
 [rows.tautonym]
-shape = "open"
-reason = "A list of any length."
-medium = { proof = "construction", note = "Doubled lexicon words (bonbon, murmur, tutu, ...), listed to the floor." }
-hard = { proof = "construction", note = "As medium, 300 words." }
+shape = "shaped"
+reason = "A list the lexicon bounds (no everyday word is a tautonym) and the checker admits repeats and non-words, so a floor would measure padding."
+medium = { proof = "construction", note = "No floor: doubled words from the full lexicon (bonbon, murmur, tutu; none is in the everyday band)." }
+hard = { proof = "construction", note = "As medium." }
 
 [rows.telestich]
 shape = "shaped"
 reason = "Exactly one line or word per letter of the target."
-medium = { proof = "construction", note = "One line per letter ending in a lexicon word with that final (the bare letter where none ends in it)." }
+medium = { proof = "construction", note = "One line per letter ending in an everyday word with that final; targets with q are not drawn (no word ends in q)." }
 hard = { proof = "construction", note = "As medium for 9-12 letter targets." }
 
 [rows.tmesis]
@@ -271,10 +274,10 @@ medium = { proof = "construction", note = "Lexicon words whose only vowel is the
 hard = { proof = "construction", note = "As medium for the three vowels fewest words use alone (u, o, a)." }
 
 [rows.word_ladder]
-shape = "open"
-reason = "A chain of any length."
-medium = { proof = "construction", note = "Two lexicon words one letter apart, alternated to the floor (the checker allows a word again)." }
-hard = { proof = "construction", note = "As medium, 300 words." }
+shape = "shaped"
+reason = "A chain the checker lets revisit words, so a floor would measure padding, not laddering."
+medium = { proof = "construction", note = "No floor: two everyday words one letter apart, alternated." }
+hard = { proof = "construction", note = "As medium." }
 
 [rows.word_square]
 shape = "shaped"

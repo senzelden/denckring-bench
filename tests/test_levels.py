@@ -25,12 +25,14 @@ from denckring_bench.levels import (
     word_floor,
 )
 from denckring_bench.mint import (
+    COMMON_WORDS,
     FREQUENT_WORDS,
     LEVEL_INT_RANGES,
     LEVEL_SAMPLERS,
     LEVEL_WORD_LENGTHS,
     MIN_MONOCONSONANTAL_WORDS,
     MIN_POSITIONAL_WORDS,
+    MIN_USABLE_WORDS,
     TOP_LETTERS,
     Instance,
     frequent_letters,
@@ -47,7 +49,7 @@ from denckring_bench.tiers import Row, met_cases
 from denckring_bench.witnesses import GOLDEN_ROWS, WITNESSES, witness
 
 #: Seeds each medium and hard setting is witnessed at.
-WITNESS_SEEDS = range(24)
+WITNESS_SEEDS = range(60)
 
 
 @pytest.fixture(scope="module")
@@ -298,6 +300,61 @@ def test_hard_liponyms_forbid_the_most_frequent_words() -> None:
     assert _drawn("liponym", "forbidden", "hard") == set(FREQUENT_WORDS)
 
 
+def test_medium_liponyms_forbid_only_curated_everyday_words() -> None:
+    common = set(lexicon("en"))
+    assert len(set(COMMON_WORDS)) == len(COMMON_WORDS)
+    for word in COMMON_WORDS:
+        assert word in common, word  # the everyday band
+        assert len(word) >= 3 and word.isalpha() and set(word) & set("aeiouy"), word
+        assert word not in FREQUENT_WORDS, word
+    assert _drawn("liponym", "forbidden", "medium", 600) <= set(COMMON_WORDS)
+
+
+def _usable_words(pid: str, params: dict[str, Any]) -> int:
+    """How many everyday words a row's per-word constraint leaves at these params."""
+    vowels = set("aeiou")
+    rules: dict[str, Any] = {
+        "letter_bank": lambda w: set(w) <= set(params.get("bank", "")),
+        "beau_present": lambda w: set(w) <= set(params.get("name", "")),
+        "lipogram": lambda w: params.get("forbidden") not in w,
+        "pangrammatic_lipogram": lambda w: params.get("forbidden") not in w,
+        "consonantal_lipogram": lambda w: not set(w) & set(params.get("forbidden", "")),
+        "univocalic": lambda w: set(w) & vowels == {params.get("vowel")},
+        "bivocalic": lambda w: set(w) & vowels and set(w) & vowels <= set(params.get("vowels", "")),
+        "tautogram": lambda w: w.startswith(str(params.get("initial"))),
+        "homoteleuton": lambda w: w.endswith(str(params.get("final"))),
+        "liponym": lambda w: w != params.get("forbidden"),
+    }
+    return sum(1 for w in lexicon("en") if rules[pid](w))
+
+
+@pytest.mark.parametrize("level", HARDER_LEVELS)
+def test_open_per_word_rows_leave_enough_everyday_words(level: Level) -> None:
+    """Spec D4: every open row that limits each word's letters draws only settings leaving at
+    least `MIN_USABLE_WORDS` everyday words, so its floor is writing, not repetition."""
+    rows = ("letter_bank", "beau_present", "lipogram", "pangrammatic_lipogram",
+            "consonantal_lipogram", "univocalic", "bivocalic", "tautogram", "homoteleuton",
+            "liponym")  # fmt: skip
+    for pid in rows:
+        assert row_levels()[pid].shape == "open", pid
+        for seed in range(300):
+            params = mint(pid, "en", seed, level).params
+            assert _usable_words(pid, params) >= MIN_USABLE_WORDS, (pid, params)
+
+
+@pytest.mark.parametrize(("pid", "param"), [("telestich", "target"), ("double_acrostic", "last")])
+def test_no_final_letter_target_needs_a_q(pid: str, param: str) -> None:
+    for level in HARDER_LEVELS:
+        assert not any("q" in w for w in _drawn(pid, param, level, 600)), level
+
+
+def test_the_hard_window_admits_ordinary_prose() -> None:
+    """At the hard minimum, a known pangram of ordinary words fits, not only a perfect one."""
+    low, _ = LEVEL_INT_RANGES["hard"][("pangrammatic_window", "max_length")]
+    sphinx = "Sphinx of black quartz, judge my vow"
+    assert check("pangrammatic_window", sphinx, lang="en", max_length=low).satisfied
+
+
 @pytest.mark.parametrize(
     ("pid", "param"), [("acrostic", "target"), ("telestich", "target"), ("belle_absente", "name")]
 )
@@ -323,8 +380,10 @@ def test_word_source_states_the_word_lengths_every_level_draws(level: Level) -> 
     assert f":len{low}-{high}:" in word_source("en", level)
     common = set(lexicon("en"))
     for pid, param in WORD_PARAMS:
-        if level == "hard" and pid == "liponym":
-            assert "brown-top10" in word_source("en", level)
+        if level != "easy" and pid == "liponym":
+            assert ("brown-top10" if level == "hard" else "bench-common-words") in word_source(
+                "en", level
+            )
             continue
         for word in _drawn(pid, param, level, 200):
             assert word in common and low <= len(word) <= high, (level, pid, word)

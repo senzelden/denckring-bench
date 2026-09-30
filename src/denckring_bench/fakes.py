@@ -12,6 +12,8 @@ It never improves on feedback: a repair prompt gets `PLACEHOLDER`, so a minted f
 repair rounds exercises the whole repair chain and its repair@k stays flat.
 """
 
+from collections import deque
+
 from denckring_bench.mint import Instance
 from denckring_bench.models import FakeModel
 from denckring_bench.prompts import is_feedback, render_prompt
@@ -76,8 +78,12 @@ def witness_fake(instances: list[Instance]) -> FakeModel:
     The 1st, 5th, 9th, ... instance with a word floor gets its witness cut to half the floor
     (whitespace-separated pieces), so it misses the floor. An instance without a witness, and
     every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
+
+    Instances that render the same prompt (a parameterless row at n > 1) get their answers in
+    plan order, one per call, so a run in plan order gives each its own; a call past the last
+    repeats the last.
     """
-    responses: dict[str, str] = {}
+    responses: dict[str, deque[str]] = {}
     floored = 0
     for index, instance in enumerate(instances, start=1):
         text = witness(instance)
@@ -85,11 +91,13 @@ def witness_fake(instances: list[Instance]) -> FakeModel:
             if floored % MISS_EVERY == 0:
                 text = " ".join(text.split()[: instance.word_floor // 2])
             floored += 1
-        responses[render_prompt(instance)] = PLACEHOLDER if text is None else _fenced(text, index)
+        answer = PLACEHOLDER if text is None else _fenced(text, index)
+        responses.setdefault(render_prompt(instance), deque()).append(answer)
 
     def respond(prompt: str) -> str:
         if prompt not in responses and is_feedback(prompt):
             return PLACEHOLDER
-        return responses[prompt]
+        queue = responses[prompt]
+        return queue.popleft() if len(queue) > 1 else queue[0]
 
     return FakeModel(respond, id="witness-fake")

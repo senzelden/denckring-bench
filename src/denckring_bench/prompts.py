@@ -4,12 +4,13 @@ A prompt is the row's bench-owned template rendered with the instance's paramete
 (`templates.render_hint`) plus a fixed wrapper. Nothing in the prompt path is model-generated.
 The wrapper asks for exactly one fenced block because extraction takes the text from exactly
 one (ruling R13). An instance with a word floor (`levels`: an open row at medium or hard) gets
-one more wrapper line between the two, "Write at least N words."; the templates never state a
-length, so they stay the catalogue text. An instance without a floor (every easy one) renders
-exactly as before levels existed.
+one more wrapper line between the two, "Write at least N words (numerals do not count).";
+the templates never state a length, so they stay the catalogue text. An instance without a
+floor (every easy one) renders exactly as before levels existed.
 
 A repair prompt (spec D5, ruling R31) is rendered from a `Report` and the bench's length verdict
-alone: a lead line, the score (the bench's: the checker's times `min(1, words/floor)`), a
+alone: a lead line (a floor missed by a text the checker passed says so, not that the checker
+failed it), the score (the bench's: the checker's times `min(1, words/floor)`), a
 `below_word_floor` line if the floor was missed, one line per checker violation, then the same
 fence instruction the first prompt ended with. An answer
 with no text to check (`empty`, `ambiguous`; ruling R41) gets a fixed format message instead: what
@@ -28,10 +29,10 @@ from denckring_bench.templates import render_hint
 
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
-PROMPT_TEMPLATE_VERSION: str = "2"
+PROMPT_TEMPLATE_VERSION: str = "3"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
-FEEDBACK_TEMPLATE_VERSION: str = "4"
+FEEDBACK_TEMPLATE_VERSION: str = "5"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -48,11 +49,13 @@ _FENCE_INSTRUCTION: dict[Lang, str] = {
 }
 
 #: The wrapper line stating an instance's word floor (`levels`).
-_WORD_FLOOR: dict[Lang, str] = {"en": "Write at least {floor} words."}
+#: Numerals are named because they are the one plausible thing `levels.count_words` skips.
+_WORD_FLOOR: dict[Lang, str] = {"en": "Write at least {floor} words (numerals do not count)."}
 
 _FEEDBACK: dict[Lang, dict[str, str]] = {
     "en": {
         "lead": "A checker found that your text does not meet the constraint. Revise it.",
+        "floor_lead": "Your text meets the constraint but is too short. Revise it.",
         "score": "Score: {score:.3f} (1.000 means the constraint is met).",
         "rule": "rule {rule}",
         "found": "found {found}",
@@ -151,7 +154,8 @@ def render_feedback(report: Report, lang: Lang, length: LengthVerdict | None = N
     if text is None:
         raise ValueError(f"no feedback template for language {lang!r}")
     instruction = _fence_instruction(lang)
-    lines = [text["lead"], text["score"].format(score=_score(report, length))]
+    lead = text["lead"] if not report.satisfied else text["floor_lead"]
+    lines = [lead, text["score"].format(score=_score(report, length))]
     if length is not None and not length.met:
         floor = Violation(
             rule=BELOW_WORD_FLOOR,
@@ -178,6 +182,6 @@ def render_format_feedback(status: ExtractionStatus, lang: Lang) -> str:
 
 def is_feedback(prompt: str) -> bool:
     """Whether `prompt` is a repair prompt `render_feedback` or `render_format_feedback` made."""
-    leads = [text["lead"] for text in _FEEDBACK.values()]
+    leads = [text[key] for text in _FEEDBACK.values() for key in ("lead", "floor_lead")]
     leads += [line for text in _FORMAT_FEEDBACK.values() for line in text.values()]
     return any(prompt.startswith(lead + "\n") for lead in leads)

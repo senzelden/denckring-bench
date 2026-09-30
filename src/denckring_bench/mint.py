@@ -155,7 +155,7 @@ def _between(low: int, high: int) -> Sampler:
 #: holds every draw inside); easy's is `WORD_LENGTHS`, as before levels.
 LEVEL_WORD_LENGTHS: dict[Level, tuple[int, int]] = {
     "easy": WORD_LENGTHS,
-    "medium": (2, 10),
+    "medium": (4, 10),
     "hard": (4, 12),
 }
 
@@ -169,8 +169,9 @@ def word_source(lang: Lang, level: Level = "easy") -> str:
     dists = ",".join(f"{d}=={version(d)}" for d in names)
     low, high = LEVEL_WORD_LENGTHS[level]
     source = f"{dists}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
-    # A hard liponym's word is not drawn from the lexicon.
-    return f"{source}+liponym:brown-top10" if level == "hard" else source
+    # A medium or hard liponym's word is not drawn from the lexicon.
+    liponym = {"medium": "+liponym:bench-common-words", "hard": "+liponym:brown-top10"}
+    return source + liponym.get(level, "")
 
 
 #: Integer ranges, inclusive: benchmark choices (rulings in the T2 report). The test holds each
@@ -233,9 +234,13 @@ SAMPLERS: dict[tuple[str, str], Sampler] = {
 #: tautograms and homoteleuta).
 TOP_LETTERS = 8
 
-#: A letter is a usable initial or final only if at least this many lexicon words start or end
-#: with it: fewer, and a text of hundreds of words is repetition, not writing.
-MIN_POSITIONAL_WORDS = 20
+#: A harder setting must leave at least this many lexicon words to write with: fewer, and a text
+#: of hundreds of words is repetition, not writing.
+MIN_USABLE_WORDS = 20
+
+#: A letter is a usable initial or final only if at least `MIN_USABLE_WORDS` lexicon words start
+#: or end with it.
+MIN_POSITIONAL_WORDS = MIN_USABLE_WORDS
 
 #: A consonant is usable for a monoconsonantal text only if at least this many lexicon words
 #: have it as their only consonant (d, n, r, s, t at denckring-en-data 0.3.1).
@@ -245,6 +250,25 @@ MIN_MONOCONSONANTAL_WORDS = 7
 #: Analysis of Present-Day American English*, 1967), most frequent first: the words a hard
 #: liponym forbids, since a lexicon band says nothing about frequency.
 FREQUENT_WORDS: tuple[str, ...] = ("the", "of", "and", "to", "a", "in", "that", "is", "was", "he")
+
+#: The words a medium liponym forbids: the bench's own curated list of common English function
+#: and content words beyond `FREQUENT_WORDS`, each of at least three letters and in the everyday
+#: band (a test holds both). Curated rather than drawn, because the band's short words include
+#: abbreviations and contraction remnants (`cs`, `re`, `hes`) that make the task free.
+COMMON_WORDS: tuple[str, ...] = (
+    "for", "with", "his", "but", "not", "you", "are", "they", "have", "this", "from", "had",
+    "one", "all", "she", "there", "would", "their", "will", "when", "who", "him", "been", "has",
+    "more", "were", "what", "can", "said", "out", "some", "into", "only", "other", "also",
+    "then", "them", "her", "its", "about", "which", "could", "time", "these", "two", "may",
+    "first", "any", "new", "like", "our", "over", "such", "man", "even", "most", "made",
+    "after", "back", "many", "must", "way", "well", "before", "down", "good", "just", "those",
+    "people", "how", "too", "little", "very", "still", "own", "see", "men", "work", "long",
+    "here", "get", "both", "between", "life", "being", "under", "never", "day", "same",
+    "another", "know", "while", "last", "might", "great", "old", "year", "off", "come", "since",
+    "against", "came", "right", "three", "use", "states", "few", "house", "world", "without",
+    "again", "place", "around", "however", "home", "small", "found", "thought", "went", "say",
+    "part", "once", "high", "every", "school", "upon",
+)  # fmt: skip
 
 
 def lexicon(lang: Lang) -> tuple[str, ...]:
@@ -385,6 +409,38 @@ def _frequent_word(rng: random.Random, lang: Lang) -> str:
     return rng.choice(FREQUENT_WORDS)
 
 
+def _common_word(rng: random.Random, lang: Lang) -> str:
+    return rng.choice(COMMON_WORDS)
+
+
+@cache
+def formable_counts(lang: Lang, low: int, high: int) -> dict[str, int]:
+    """For each lexicon word of `low` to `high` letters, how many lexicon words use only its
+    letters (itself included): what a letter bank or a beau présent leaves to write with."""
+    sets = [frozenset(w) for w in lexicon(lang)]
+    return {w: sum(s <= frozenset(w) for s in sets) for w in _words(lang, low, high)}
+
+
+def _formable_word(low: int, high: int) -> Sampler:
+    """A word of `low` to `high` letters whose letters form at least `MIN_USABLE_WORDS` words."""
+
+    def draw(rng: random.Random, lang: Lang) -> str:
+        counts = formable_counts(lang, low, high)
+        return rng.choice(sorted(w for w, n in counts.items() if n >= MIN_USABLE_WORDS))
+
+    return draw
+
+
+def _word_without_q(low: int, high: int) -> Sampler:
+    """A word of `low` to `high` letters with no q: no everyday word ends in q, so a q in a
+    target of final letters is met only by the bare letter or a proper name."""
+
+    def draw(rng: random.Random, lang: Lang) -> str:
+        return rng.choice([w for w in _words(lang, low, high) if "q" not in w])
+
+    return draw
+
+
 #: Integer ranges at medium and hard, inclusive, within schema bounds (a test holds them there).
 LEVEL_INT_RANGES: dict[Level, dict[tuple[str, str], tuple[int, int]]] = {
     "medium": {
@@ -408,7 +464,9 @@ LEVEL_INT_RANGES: dict[Level, dict[tuple[str, str], tuple[int, int]]] = {
         ("snowball_sentence", "start"): (3, 6),
         ("snowball_sentence", "step"): (2, 3),
         ("chronogram", "year"): (4000, 7999),
-        ("pangrammatic_window", "max_length"): (26, 40),
+        # 29: "Sphinx of black quartz, judge my vow" fits; below it only perfect pangrams, which
+        # are abbreviation salad, not the "ordinary prose" the prompt asks for.
+        ("pangrammatic_window", "max_length"): (29, 40),
     },
 }
 
@@ -423,14 +481,14 @@ LEVEL_SAMPLERS: dict[Level, dict[tuple[str, str], Sampler]] = {
         ("homoteleuton", "final"): _positional_letter(final=True, rarest=False),
         ("monoconsonantal", "consonant"): _monoconsonant,
         ("bivocalic", "vowels"): _vowel_set(2, keep=6),
-        ("liponym", "forbidden"): _word_of(2, 3),
+        ("liponym", "forbidden"): _common_word,
         ("acrostic", "target"): _word_of(7, 10),
-        ("telestich", "target"): _word_of(7, 10),
+        ("telestich", "target"): _word_without_q(7, 10),
         ("double_acrostic", "first"): _word_of(6, 6),
-        ("double_acrostic", "last"): _word_of(6, 6),
+        ("double_acrostic", "last"): _word_without_q(6, 6),
         ("belle_absente", "name"): _word_of(6, 9),
-        ("beau_present", "name"): _word_of(4, 6),
-        ("letter_bank", "bank"): _word_of(4, 6),
+        ("beau_present", "name"): _formable_word(4, 6),
+        ("letter_bank", "bank"): _formable_word(4, 6),
         **{key: _between(low, high) for key, (low, high) in LEVEL_INT_RANGES["medium"].items()},
     },
     "hard": {
@@ -444,12 +502,12 @@ LEVEL_SAMPLERS: dict[Level, dict[tuple[str, str], Sampler]] = {
         ("bivocalic", "vowels"): _vowel_set(2, keep=3),
         ("liponym", "forbidden"): _frequent_word,
         ("acrostic", "target"): _word_of(9, 12),
-        ("telestich", "target"): _word_of(9, 12),
+        ("telestich", "target"): _word_without_q(9, 12),
         ("double_acrostic", "first"): _word_of(7, 7),
-        ("double_acrostic", "last"): _word_of(7, 7),
+        ("double_acrostic", "last"): _word_without_q(7, 7),
         ("belle_absente", "name"): _word_of(9, 12),
-        ("beau_present", "name"): _word_of(4, 5),
-        ("letter_bank", "bank"): _word_of(4, 5),
+        ("beau_present", "name"): _formable_word(4, 5),
+        ("letter_bank", "bank"): _formable_word(4, 5),
         ("anaphora", "unit"): _one_of("clause"),
         ("epistrophe", "unit"): _one_of("clause"),
         ("abecedarian", "unit"): _one_of("word"),

@@ -21,9 +21,10 @@ A missed floor fails the instance whatever the checker said: the record keeps th
 `below_word_floor` (ruling R46), and the instance scores `checker score * min(1, words/floor)`.
 
 Each row's medium and hard settings carry a satisfiability flag (D4): `proven` (a known text,
-a golden case, passes at every setting the level draws), `construction` (a mechanical
-construction passes at every setting; `witnesses` builds it and a test checks it, under the
-checker's reading, as D4 says of a constructed fixture), or `unproven`.
+a golden case, passes), `construction` (a mechanical construction passes; `witnesses` builds
+it), or `unproven`. A test checks either claim at every draw of a fixed sample of seeds per
+level (`tests/test_levels.py`, `WITNESS_SEEDS`), under the checker's reading, as D4 says of a
+constructed fixture: the word draws have too many values to enumerate.
 """
 
 import hashlib

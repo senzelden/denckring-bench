@@ -209,3 +209,16 @@ def test_every_minted_prompt_at_every_level_is_answerable_by_its_witness_fake() 
             text = answer.split("```")[1]
             report = check(planned.procedure_id, text, lang="en", **planned.params)
             assert report.satisfied or planned.word_floor is not None, planned.procedure_id
+
+
+def test_the_witness_fake_cuts_its_chosen_answers_even_when_prompts_repeat() -> None:
+    """At n > 1 a parameterless row renders one prompt per index; each keeps its own answer."""
+    rows, excluded = mintable_pool("en")
+    plan = plan_instances(rows, lang="en", seed=1, n=3, origin="minted", level="hard")
+    result = run(
+        rows, witness_fake(plan), PARAMS, lang="en", seed=1, n=3, origin="minted",
+        limit=None, excluded=excluded, level="hard",
+    )  # fmt: skip
+    floored = [r for r in result.records if r.instance.word_floor is not None]
+    missed = [r for r in floored if r.length is not None and not r.length.met]
+    assert len(missed) == -(-len(floored) // MISS_EVERY)
