@@ -46,3 +46,9 @@ Beyond `denckring.__all__`, the bench imports `denckring.core.protocol` (`Lang`,
 None of these is a published API, so re-check every one of them against each upstream release
 before bumping the pin (`grep -rn "from denckring\." src tests`). A new release may also change
 a checker the templates were written for: rerun the gate, which runs the template guards.
+
+The `violation.rule` strings are not a published API either. `src/denckring_bench/data/
+failure_classes.toml` maps every rule a pool row can emit to a failure class (spec D5); re-check
+it per release. `tests/test_taxonomy.py` scans the installed checkers' source and names any
+unmapped or stale rule, and stops on a rule built in a way the scan cannot follow
+(`src/denckring_bench/taxonomy.py`).

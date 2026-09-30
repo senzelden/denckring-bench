@@ -16,6 +16,7 @@ from denckring_bench.mint import Instance, from_fixture, mintable_pool, word_sou
 from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
 from denckring_bench.run import run
+from denckring_bench.taxonomy import UNMAPPED, failure_class
 from denckring_bench.tiers import Row
 from denckring_bench.upstream import BenchSource, UpstreamSource
 
@@ -247,6 +248,30 @@ def test_aggregate_arithmetic() -> None:
     assert agg.by_proof["constructed"] == acr
 
 
+def test_failure_classes_count_each_failed_scored_report_once_per_class() -> None:
+    records = [
+        # Two classes in one report: counted once in each, however many violations.
+        _record("a", "x", True, "fenced", 0.5, ("forbidden_letter",) * 3 + ("missing_letter",)),
+        _record("a", "x", True, "fenced", 0.0, ("wrong_initial",)),
+        _record("a", "x", True, "fenced", 0.0, ("not_a_rule_upstream",)),
+        # Neither a satisfied report nor an unscored instance is a classified failure.
+        _record("a", "x", True, "fenced", 1.0, ("forbidden_letter",)),
+        _record("a", "x", True, "ambiguous"),
+        _record("a", "x", True, None),
+    ]
+    three = ("forbidden_letter", "missing_letter", "wrong_initial")
+    assert len({failure_class(r) for r in three}) == 3, "precondition: three distinct classes"
+    agg = Aggregates.from_records(records)
+    assert agg.failure_classes == {
+        failure_class("forbidden_letter"): 1,
+        failure_class("missing_letter"): 1,
+        failure_class("wrong_initial"): 1,
+        UNMAPPED: 1,
+    }
+    assert agg.violation_rules["forbidden_letter"] == 3  # the raw counts stay per violation
+    assert Aggregates.from_records([]).failure_classes == {}
+
+
 def test_truncated_counts_completions_stopped_by_max_tokens() -> None:
     records = [
         _record("a", "x", True, "fenced", 0.0, stop_reason="max_tokens"),
@@ -305,6 +330,18 @@ def test_a_result_written_before_the_strict_list_and_bench_source_still_loads() 
     assert (agg.repair_truncated, result.manifest.bench_source) == (0, None)
     raw["aggregates"]["pass_at_1_strict"] = None
     assert Aggregates.model_validate(raw["aggregates"]).repair_at_k_strict == []
+
+
+def test_a_result_written_before_the_taxonomy_gets_its_classes_from_its_records() -> None:
+    raw = json.loads(PRE_REPAIR.read_text(encoding="utf-8"))
+    assert "failure_classes" not in raw["aggregates"]
+    assert raw["aggregates"]["violation_rules"], "the fixture must have failures to classify"
+    result = RunResult.load(PRE_REPAIR)
+    assert result.aggregates.failure_classes
+    assert result.aggregates.failure_classes == (
+        Aggregates.from_records(result.records).failure_classes
+    )
+    assert Aggregates.model_validate(raw["aggregates"]).failure_classes == {}
 
 
 def test_an_old_result_with_nothing_scored_has_an_empty_repair_at_k() -> None:

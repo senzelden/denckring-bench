@@ -201,8 +201,15 @@ whose text was extracted. Beside them go `pass@1 strict`, which counts every uns
 as a failure, and the extraction-failure rate: empty, ambiguous and refused answers plus
 failed model calls, over all instances. Publishing both pass figures stops them being
 confused, at the cost of two pass numbers per run. Aggregates split by family and by proof
-kind (D4). The failure taxonomy is, for now, raw `violation.rule` counts. The mapping this
-section calls for does not exist yet.
+kind (D4). The failure taxonomy maps each `violation.rule` to one of seven classes
+(`data/failure_classes.toml`, one-line definitions: excluded letter, letter inventory, word
+choice, position, structure, form and count, length); `failure_classes` counts failed scored
+reports once per class they show, beside the raw `violation_rules`, and a rule the file lacks
+counts as `unmapped`. Rule strings are not a published upstream API, so a test scans the installed
+checkers' source for every rule a pool row can emit (literals, f-strings, locals and helper
+parameters followed; anything else stops the scan), cross-checks it against the golden cases'
+reports, and fails on an unmapped rule or a stale entry. The bench's own `too_short` (length
+floor) is in the file; so is eodermdrome's, which says the same thing.
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored,
 unsatisfied answer is repaired with feedback rendered from its `Report` alone: a lead line, the

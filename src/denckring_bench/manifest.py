@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.mint import Instance
 from denckring_bench.models import Completion, SamplingParams
+from denckring_bench.taxonomy import failure_class
 from denckring_bench.tiers import Exclusion
 from denckring_bench.upstream import BenchSource, UpstreamSource
 
@@ -180,6 +181,11 @@ class Aggregates(BaseModel):
     latency_mean_s: float | None
     #: Raw `violation.rule` strings across failed reports; not stable upstream (spec D5).
     violation_rules: dict[str, int]
+    #: Failed scored reports per failure class (`taxonomy`, spec D5): a report counts once in
+    #: each class any of its violations falls in, so the counts can sum past the failures. A
+    #: rule the mapping lacks counts under `unmapped`. Empty on an `Aggregates` loaded bare
+    #: from before the taxonomy; `RunResult` recomputes it from its records.
+    failure_classes: dict[str, int] = Field(default_factory=dict)
     #: Index k = 0..repair_rounds: the share of instances scored at round 0 that were satisfied
     #: within k repair rounds. Empty when nothing was scored at round 0. The counts, tokens and
     #: latency above are round 0's; repairs are counted below.
@@ -245,6 +251,7 @@ class Aggregates(BaseModel):
             tokens_out=sum(c.output_tokens for c in completions),
             latency_mean_s=_rate(sum(c.latency_s for c in completions), len(completions)),
             violation_rules=dict(rules.most_common()),
+            failure_classes=_failure_classes(records),
             repair_at_k=_repair_at_k(records, repair_rounds),
             repair_at_k_strict=_repair_at_k(records, repair_rounds, strict=True),
             repairs=len(attempts),
@@ -253,6 +260,17 @@ class Aggregates(BaseModel):
             repair_tokens_in=sum(c.input_tokens for c in repaired),
             repair_tokens_out=sum(c.output_tokens for c in repaired),
         )
+
+
+def _failure_classes(records: list[InstanceRecord]) -> dict[str, int]:
+    """Round-0 failed scored reports per failure class, most common first."""
+    classes = Counter(
+        name
+        for r in records
+        if r.report is not None and not r.report.satisfied
+        for name in {failure_class(v.rule) for v in r.report.violations}
+    )
+    return dict(sorted(classes.items(), key=lambda item: (-item[1], item[0])))
 
 
 def _rounds_to_satisfy(record: InstanceRecord) -> int | None:
@@ -321,17 +339,24 @@ class RunResult(BaseModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _recompute_missing_strict_repair_curve(cls, data: Any) -> Any:
-        """A result written before `repair_at_k_strict` (ruling R42) may be a K > 0 run, so its
-        strict curve is recomputed from its own records rather than defaulted to a K = 0 list."""
+    def _recompute_missing_aggregates(cls, data: Any) -> Any:
+        """Aggregates a result predates are recomputed from its own records, not defaulted: a
+        run before `repair_at_k_strict` (ruling R42) may be K > 0, so a K = 0 list would be
+        wrong, and an empty `failure_classes` beside non-empty `violation_rules` would say no
+        failure was classified."""
         if not isinstance(data, dict) or not isinstance(data.get("aggregates"), dict):
             return data
-        if "repair_at_k_strict" in data["aggregates"]:
+        missing = {"repair_at_k_strict", "failure_classes"} - set(data["aggregates"])
+        if not missing:
             return data
-        rounds = (data.get("manifest") or {}).get("repair_rounds", 0)
         records = [InstanceRecord.model_validate(r) for r in data.get("records", [])]
-        strict = _repair_at_k(records, rounds, strict=True)
-        return {**data, "aggregates": {**data["aggregates"], "repair_at_k_strict": strict}}
+        filled: dict[str, Any] = {}
+        if "repair_at_k_strict" in missing:
+            rounds = (data.get("manifest") or {}).get("repair_rounds", 0)
+            filled["repair_at_k_strict"] = _repair_at_k(records, rounds, strict=True)
+        if "failure_classes" in missing:
+            filled["failure_classes"] = _failure_classes(records)
+        return {**data, "aggregates": {**data["aggregates"], **filled}}
 
     manifest: Manifest
     aggregates: Aggregates

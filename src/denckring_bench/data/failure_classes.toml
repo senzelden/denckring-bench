@@ -1,0 +1,104 @@
+# The failure taxonomy (spec D5): every `violation.rule` string a pool row's checker can emit,
+# plus the bench's own rules, each in exactly one class. Owned by the bench.
+#
+# The rule strings are NOT a stable upstream API: they are whatever each denckring checker passes
+# as `rule=` to `Violation`, and a release may add, rename or drop one. Re-check this file against
+# every denckring release before bumping the pin (CLAUDE.md, "Upstream internals in use");
+# `tests/test_taxonomy.py` fails on any pool rule missing here and on any entry no pool row can
+# emit any more.
+#
+# `too_short` is both the bench's length-floor rule (plan Task C) and eodermdrome's "fewer than
+# two letters"; both say the text is too short, so one class holds them.
+#
+# Classes are listed from the letter up to the whole text. The name `unmapped` is reserved for
+# rules this file lacks (a result from another denckring release).
+
+[class.excluded_letter]
+definition = "The text uses a letter the constraint rules out: a forbidden letter, a vowel or consonant outside the allowed set, a letter outside the bank or name."
+rules = [
+    "forbidden_letter",
+    "foreign_consonant",
+    "foreign_vowel",
+    "letter_outside_bank",
+    "letter_outside_name",
+    "tall_or_deep_letter",
+]
+
+[class.letter_inventory]
+definition = "The letters used are not the required inventory: a required letter missing, one repeated that may appear once, or a letter tally or window wrong."
+rules = [
+    "missing_letter",
+    "missing_vowel",
+    "repeated_letter",
+    "repeated_vowel",
+    "unused_bank_letter",
+    "unused_name_letter",
+    "window_too_long",
+    "wrong_total",
+]
+
+[class.word_choice]
+definition = "A word is ruled out, or a word that must be in the lexicon (itself or reversed) is not."
+rules = [
+    "forbidden_word",
+    "not_a_word",
+    "palindrome_not_semordnilap",
+    "reversal_is_not_a_word",
+]
+
+[class.position]
+definition = "A letter or word is not where the constraint puts it: the wrong initial, final, opening, closing or end word, or out of order."
+rules = [
+    "out_of_order",
+    "too_few_alliterating",
+    "wrong_closing",
+    "wrong_end_word",
+    "wrong_final",
+    "wrong_initial",
+    "wrong_letter",
+    "wrong_opening",
+]
+
+[class.structure]
+definition = "A relation the text must hold between its parts fails: mirror symmetry, a square's rows and columns, a word's split, doubling or one-letter step, repeated lines, a letter chain."
+rules = [
+    "broken_interlock",
+    "different_length",
+    "does_not_divide",
+    "halves_do_not_rejoin",
+    "mirror_mismatch",
+    "no_material_inserted",
+    "no_paragram",
+    "not_closed",
+    "not_doubled",
+    "not_horizontally_palindromic",
+    "not_vertically_palindromic",
+    "repeated_edge",
+    "row_column_mismatch",
+    "step_too_large",
+    "too_few_splits",
+]
+
+[class.form_and_count]
+definition = "Units have the wrong number or size: lines, stanzas, grid rows, parts, sentences or words of the wrong count or length."
+rules = [
+    "empty_grid",
+    "extra_line",
+    "extra_unit",
+    "incomplete_quatrain",
+    "interior_terminator",
+    "invalid_size",
+    "missing_line",
+    "missing_unit",
+    "wrong_line_count",
+    "wrong_part_count",
+    "wrong_row_length",
+    "wrong_sentence_length",
+    "wrong_word_length",
+]
+
+[class.length]
+definition = "The text is too short: below the bench's word floor, or too short for the checker to judge."
+rules = [
+    "too_short",
+]
