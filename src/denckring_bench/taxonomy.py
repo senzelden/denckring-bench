@@ -53,6 +53,7 @@ from denckring.core.protocol import Lang
 from denckring.core.registry import get
 from pydantic import BaseModel, ConfigDict
 
+from denckring_bench.levels import BELOW_WORD_FLOOR
 from denckring_bench.mint import mintable_pool
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
@@ -67,7 +68,7 @@ UNCLASSIFIED = "unclassified"
 
 #: Rules the bench itself emits, not any checker: the word floor (plan Task C, ruling R46; not
 #: `too_short`, which eodermdrome already emits for a text under two letters).
-BENCH_RULES: frozenset[str] = frozenset({"below_word_floor"})
+BENCH_RULES: frozenset[str] = frozenset({BELOW_WORD_FLOOR})
 
 
 class FailureClass(BaseModel):

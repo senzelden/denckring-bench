@@ -463,7 +463,8 @@ def test_the_witness_check_catches_a_broken_witness(monkeypatch: pytest.MonkeyPa
 def test_rows_whose_floor_would_measure_padding_are_shaped() -> None:
     """Review C1/C2: a floor is writing only if there are words to write with and repeats do
     not count as progress. monoconsonantal and tautonym leave fewer than `MIN_USABLE_WORDS`
-    everyday words at any draw; the list rows' checkers accept one word repeated."""
+    everyday words at any draw; the list rows' checkers accept one word repeated, and so do
+    the palindrome and alphabetical-sentence checkers (R51)."""
     vowels = set("aeiou")
     for level in HARDER_LEVELS:
         for consonant in _drawn("monoconsonantal", "consonant", level):
@@ -474,5 +475,18 @@ def test_rows_whose_floor_would_measure_padding_are_shaped() -> None:
     assert check("semordnilap", "stops stops stops", lang="en").satisfied
     assert check("word_ladder", "cat cot cat cot", lang="en").satisfied
     assert check("tautonym", "abab cdcd", lang="en").satisfied
-    for pid in ("monoconsonantal", "tautonym", "semordnilap", "word_ladder"):
+    assert check(
+        "palindrome", "Did did did eye eye did did did.", lang="en", unit="letter"
+    ).satisfied
+    assert check("palindrome", "Cat cat cat cat.", lang="en", unit="word").satisfied
+    assert check("alphabetical_sentence", "Apple apple apple apple.", lang="en").satisfied
+    padded = (
+        "monoconsonantal",
+        "tautonym",
+        "semordnilap",
+        "word_ladder",
+        "palindrome",
+        "alphabetical_sentence",
+    )
+    for pid in padded:
         assert row_levels()[pid].shape == "shaped", pid

@@ -235,9 +235,12 @@ def _summary(result: RunResult, path: Path) -> None:
             f"length met rate={_pct(agg.length_met_rate)} "
             f"checker pass by length (scored/pass@1): {by_length}"
         )
-        shapes = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
         proofs = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_level_proof.items())
-        typer.echo(f"pass@1 by shape: {shapes}; by level proof: {proofs}")
+        typer.echo(f"pass@1 by level proof: {proofs}")
+    shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
+    typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
+    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+    typer.echo(f"failure classes: {classes or 'none'}")
     if result.manifest.repair_rounds:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
         strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))

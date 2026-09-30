@@ -129,11 +129,16 @@ everyday words, abecedarians one line per letter (a word per letter would need a
 final letters no word with q (no everyday word ends in q), and targets grow, minimums rise and
 windows tighten within schema bounds (a hard window stays at 29 letters or more, where ordinary
 prose still fits). Letter difficulty is measured on the drawn lexicon itself (`graded_words()`),
-so it needs no outside table. `data/levels.toml` classifies every pool row `open` (24: the model
-chooses the length) or `shaped` (20: a form or its parameters fix or bound it, or the vocabulary
+so it needs no outside table. `data/levels.toml` classifies every pool row `open` (22: the model
+chooses the length) or `shaped` (22: a form or its parameters fix or bound it, or the vocabulary
 is so small or the checker so tolerant of repeats that a floor would measure padding:
-`monoconsonantal`, `semordnilap`, `tautonym`, `word_ladder`), and an open row at medium or hard
-carries a word floor of 100 or 300 words (D5, D6). A
+`alphabetical_sentence`, `monoconsonantal`, `palindrome`, `semordnilap`, `tautonym`,
+`word_ladder`; R47, R51), and an open row at medium or hard carries a word floor of 100 or 300
+words (D5, D6). Two templates are known to read slightly stricter or vaguer than their checkers
+under a floor, and stay as they are because the template text is catalogue text and changing it
+would change easy prompts: `abecedarian` does not say that z wraps to a (the checker wraps;
+restarting at the start letter fails), and `paragram`'s "build the sentence" reads as one
+sentence though the checker accepts several. A
 fixture run is easy only. **Cost:** a level is part of what makes runs comparable, like the seed;
 the manifest records it.
 
@@ -206,8 +211,9 @@ The run records each row's proof kind, and the aggregates split by it.
 
 **Amended 2026-09-30: satisfiability above easy.** A harder draw or a floor inherits no golden
 proof, so `data/levels.toml` flags each row's medium and hard setting: `proven` when a golden
-case's own text passes (7 rows: those with no parameters and no floor, and
-`pangrammatic_window`, whose 26-letter external perfect pangram fits every window),
+case's own text passes unchanged (7 rows: eodermdrome, heterogram, sator_square, sestina,
+supervocalic and word_square, and `pangrammatic_window`, whose 26-letter external perfect
+pangram fits every window),
 `construction` when a mechanical construction does (37 rows), `unproven` otherwise (none). The
 constructions live in `witnesses.py`, and a test checks every flag against the checker and the
 floor at every draw of 60 seeds per level: a sample, since word draws have too many values to
@@ -220,8 +226,8 @@ at least 20 everyday words to write with (a hard tautogram's initial starts 20 o
 letter bank's letters form 20 or more, 40 at hard); an abecedarian is drawn one line per letter
 so that only a line's first word needs the letter, x included;
 rows where no draw can (`monoconsonantal`, about ten words per consonant) or where the checker
-rewards repeats and non-words (`semordnilap`, `tautonym`, `word_ladder`) are shaped and get no
-floor. Records carry the flag and aggregates split by it (`by_level_proof`), as `by_proof` does
+rewards repeats and non-words (`alphabetical_sentence`, `palindrome`, `semordnilap`, `tautonym`,
+`word_ladder`) are shaped and get no floor. Records carry the flag and aggregates split by it (`by_level_proof`), as `by_proof` does
 at easy.
 
 ### D5. Partial credit and repair are first-class, because they are what is new
@@ -274,8 +280,10 @@ floor), `by_length` (the checker's verdict split `met` / `missed` / `no_floor` /
 length miss and a constraint miss stay apart, and `by_shape`. Results written before levels load
 as easy with these recomputed from their records.
 
-`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored,
-unsatisfied answer is repaired with feedback rendered from its `Report` alone: a lead line, the
+`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
+answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
+alone: a lead line (its own, "meets the constraint but is too short", when only the floor was
+missed), the
 score (an unsatisfied one never printed as 1.000), one line per violation with whichever of rule,
 found, expected and offset are set (values cut at 200 characters), at most 20 then "... and N
 more", and the first prompt's fence instruction. An answer whose extraction is `empty` or
@@ -348,7 +356,7 @@ its business; improving them (PR senzelden/denckring#34) no longer changes this 
 
 **Amended 2026-09-30: the floor is the wrapper's.** An instance with a word floor (D2) gets one
 more wrapper line between the rendered template and the fence instruction, "Write at least N
-words."; the templates never state a length, so they stay the catalogue text. An easy prompt has
+words (numerals do not count)."; the templates never state a length, so they stay the catalogue text. An easy prompt has
 no such line and is byte for byte what it was.
 
 **`deterministic: false` is about generation.** 14 rows carry it. Measured on 2026-09-29 on
@@ -389,12 +397,13 @@ are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601)
 `python_version`. `prompt_template_version` covers the wrapper and, since 2026-09-30, the
 template file (D6): a test pins it to the file's SHA-256, so editing a template fails the gate
 until the version is bumped. The text moved unchanged, so it stayed `"1"`; the word-floor line
-made it `"2"` (2026-09-30), and since no easy prompt carries that line, a test holds easy prompts
-equal to the ones recorded at `"1"`. The manifest also records `level`, the open rows'
+made it `"2"`, naming numerals `"3"`, and R51's two rows losing their floor `"4"` (all 2026-09-30);
+since no easy prompt carries that line, a test holds easy prompts equal to the ones recorded at
+`"1"`. The manifest also records `level`, the open rows'
 `word_floor` (`null` at easy) and `levels_version`, the hash of `data/levels.toml`; each record
 carries its instance's `level` and `word_floor`, its `length` verdict, its row's shape and its
 level proof flag (all absent, and read as easy, in results written before levels).
-`FEEDBACK_TEMPLATE_VERSION` is `"4"` since the floor line. Each instance's own seed comes from the run seed, and each per-instance record
+`FEEDBACK_TEMPLATE_VERSION` is `"5"` since the floor-only lead (`"4"` added the floor line). Each instance's own seed comes from the run seed, and each per-instance record
 keeps its parameters, prompt, completion, extraction and full `Report`, and under `repairs` the
 same for each repair attempt, feedback prompt included; it is journalled once its chain ends.
 `denckring_provenance` is `Report.provenance` without `fold_diacritics`. That field is the

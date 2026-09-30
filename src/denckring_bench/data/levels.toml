@@ -40,10 +40,10 @@ medium = { proof = "construction", note = "Lines of minimum + 1 lexicon words al
 hard = { proof = "construction", note = "As medium with minimum 5-7 and 300 words." }
 
 [rows.alphabetical_sentence]
-shape = "open"
-reason = "One sentence of any length."
-medium = { proof = "construction", note = "Distinct lexicon words in alphabetical order, one sentence of 100 words." }
-hard = { proof = "construction", note = "As medium with 300 distinct words (the lexicon has 3973)." }
+shape = "shaped"
+reason = "The checker admits repeats and a long text of this form is a sorted word list, so a floor would measure padding (R51)."
+medium = { proof = "construction", note = "No floor: distinct lexicon words in alphabetical order, one sentence." }
+hard = { proof = "construction", note = "As medium." }
 
 [rows.anaphora]
 shape = "open"
@@ -142,10 +142,10 @@ medium = { proof = "construction", note = "No floor: everyday words whose only c
 hard = { proof = "construction", note = "As medium." }
 
 [rows.palindrome]
-shape = "open"
-reason = "One sentence of any length."
-medium = { proof = "construction", note = "Letter: palindromic words mirrored (did eye ... eye did); word: any words mirrored." }
-hard = { proof = "construction", note = "Unit letter at hard: palindromic lexicon words in mirrored order, 300 words." }
+shape = "shaped"
+reason = "The checker admits repeats and a long letter palindrome is its first half mirrored, so a floor would measure padding (R51)."
+medium = { proof = "construction", note = "No floor. Letter: palindromic words mirrored (did eye ... eye did); word: any words mirrored." }
+hard = { proof = "construction", note = "No floor; unit letter at hard: palindromic lexicon words in mirrored order." }
 
 [rows.pangram]
 shape = "open"

@@ -92,9 +92,10 @@ class InstanceRecord(BaseModel):
     extraction: Extraction | None
     #: denckring's `Report` in full; `None` unless the extraction was `fenced` or `bare`.
     report: Report | None
-    #: Repair rounds, in order. A scored, unsatisfied answer gets score feedback; an `empty` or
-    #: `ambiguous` one a format message (ruling R41). The chain ends at the first satisfied
-    #: attempt, a `refused` one or a model error, or after the run's `repair_rounds`.
+    #: Repair rounds, in order. A scored answer the bench failed gets score feedback (its floor
+    #: line first, if missed); an `empty` or `ambiguous` one a format message (ruling R41). The
+    #: chain ends at the first attempt the bench passes, a `refused` one, a model error or an
+    #: answer cut off at `max_tokens` (R44), or after the run's `repair_rounds`.
     repairs: list[RepairAttempt] = Field(default_factory=list)
     #: The bench's length verdict on the first answer (`levels`); `None` when the instance has no
     #: floor or the answer no text, and for results written before levels.

@@ -36,8 +36,8 @@ A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via d
 `--allow-unreleased-upstream`; the manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
 given.
 
-`--repair-rounds K` feeds each scored, unsatisfied answer's violations back up to K times and
-reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
+`--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a
+format message for an answer with no text to check, up to K times, and reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
 run can make up to `(1 + K)` times as many calls; the live run prints that range before it starts.
 
 `--level easy|medium|hard` (default `easy`, the benchmark as it was) draws harder parameters and

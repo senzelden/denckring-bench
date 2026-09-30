@@ -6,7 +6,8 @@ from functools import cache
 import pytest
 from denckring import check
 
-from denckring_bench import taxonomy
+from denckring_bench import manifest, taxonomy
+from denckring_bench.levels import BELOW_WORD_FLOOR
 from denckring_bench.mint import mintable_pool
 from denckring_bench.taxonomy import (
     BENCH_RULES,
@@ -59,6 +60,14 @@ def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
             seen.add(violation.rule)
             assert violation.rule in scanned[case.procedure], (case.procedure, violation.rule)
     assert seen, "no golden case of a pool row failed; the cross-check checks nothing"
+
+
+def test_the_floor_rule_is_defined_once() -> None:
+    # The rule the aggregates emit for a missed floor is the one the taxonomy classifies as the
+    # bench's own, and it is classified as a length failure (R46).
+    assert frozenset({BELOW_WORD_FLOOR}) == taxonomy.BENCH_RULES
+    assert vars(manifest)["BELOW_WORD_FLOOR"] is BELOW_WORD_FLOOR
+    assert failure_class(BELOW_WORD_FLOOR) == "length"
 
 
 def test_bench_rules_are_classified() -> None:

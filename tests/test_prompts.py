@@ -40,10 +40,11 @@ def _pool_instances() -> list[Instance]:
 
 
 def test_wrapper_text_is_pinned_to_the_template_version() -> None:
-    # "2": the word-floor line (levels) joined the wrapper; "3": it names numerals. The fence
+    # "2": the word-floor line (levels) joined the wrapper; "3": it names numerals; "4": R51's
+    # palindrome and alphabetical_sentence lost the line at medium and hard. The fence
     # instruction is unchanged.
     assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION, _WORD_FLOOR) == (
-        "3",
+        "4",
         {
             "en": "Write only the text itself. Put it inside a single fenced code block (```), "
             "with nothing else inside the block."
@@ -68,7 +69,7 @@ def _template_files_digest() -> str:
 def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
     assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
-        "3",
+        "4",
         "ac61aab8453750f6235555690cfcd935b0208ca58fd62e063cb4ff653aa2a741",
     ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 

@@ -29,7 +29,7 @@ from denckring_bench.templates import render_hint
 
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
-PROMPT_TEMPLATE_VERSION: str = "3"
+PROMPT_TEMPLATE_VERSION: str = "4"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
 FEEDBACK_TEMPLATE_VERSION: str = "5"

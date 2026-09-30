@@ -386,6 +386,24 @@ def test_a_fake_run_above_easy_uses_witnesses_and_misses_some_floors(
     lengths = run.aggregates.by_length
     assert lengths["met"].scored > 0 and lengths["missed"].scored > 0
     assert f"level={level}" in result.output and "length met rate=" in result.output
+    classes = run.aggregates.failure_classes
+    assert classes["length"] > 0
+    assert f"failure classes: {' '.join(f'{k}={n}' for k, n in classes.items())}" in result.output
+
+
+def test_the_summary_splits_shapes_and_names_failure_classes_at_every_level(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    agg = RunResult.load(out).aggregates
+    assert set(agg.by_shape) == {"open", "shaped"} and agg.failure_classes
+    assert "pass@1 by shape (scored/pass@1): " in result.output
+    for key, b in agg.by_shape.items():
+        assert f"{key}={b.scored}/" in result.output
+    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+    assert f"failure classes: {classes}" in result.output
 
 
 def test_an_easy_fake_run_is_still_the_golden_fake(tmp_path: Path) -> None:
