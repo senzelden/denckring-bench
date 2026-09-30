@@ -12,12 +12,14 @@ from denckring_bench.prompts import (
     _FENCE_INSTRUCTION,
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
+    FORMAT_REPAIR_STATUSES,
     MAX_FEEDBACK_VALUE_CHARS,
     MAX_FEEDBACK_VIOLATIONS,
     PROMPT_LANGS,
     PROMPT_TEMPLATE_VERSION,
     is_feedback,
     render_feedback,
+    render_format_feedback,
     render_prompt,
 )
 from denckring_bench.templates import data_dir, render_hint
@@ -137,7 +139,7 @@ def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
         ]
     )
     assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en")) == (
-        "2",
+        "3",
         "A checker found that your text does not meet the constraint. Revise it.\n"
         "Score: 0.250 (1.000 means the constraint is met).\n"
         '- rule letter, found "e", expected "no \'e\'", '
@@ -145,6 +147,31 @@ def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
         '- rule count, expected "14 lines"\n'
         "\n" + FENCE,
     ), "feedback text changed: bump FEEDBACK_TEMPLATE_VERSION and update this pin"
+
+
+def test_format_feedback_text_is_pinned_to_the_feedback_version() -> None:
+    assert (
+        FEEDBACK_TEMPLATE_VERSION,
+        render_format_feedback("empty", "en"),
+        render_format_feedback("ambiguous", "en"),
+    ) == (
+        "3",
+        "Your answer contained no text to check: it was empty, or its fenced block was. "
+        "Write the text again.\n\n" + FENCE,
+        "Your answer could not be checked because it did not contain exactly one fenced "
+        "code block: it had more than one, or one that was never closed. Write the text "
+        "again.\n\n" + FENCE,
+    ), "format feedback changed: bump FEEDBACK_TEMPLATE_VERSION and update this pin"
+
+
+def test_format_feedback_covers_exactly_the_repaired_statuses_and_is_feedback() -> None:
+    for status in FORMAT_REPAIR_STATUSES:
+        assert is_feedback(render_format_feedback(status, "en"))
+    for status in ("fenced", "bare", "refused"):
+        with pytest.raises(ValueError, match=status):
+            render_format_feedback(status, "en")
+    with pytest.raises(ValueError, match="'de'"):
+        render_format_feedback("empty", "de")
 
 
 def test_feedback_ends_with_the_first_prompts_fence_instruction() -> None:

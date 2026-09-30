@@ -8,10 +8,11 @@ Because those exceptions (and a Ctrl-C) still end the run, each record is append
 as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
 then one `InstanceRecord` per line. A crash then costs the run, not the completions paid for.
 
-With `repair_rounds` K > 0 (spec D5, ruling R30), a scored but unsatisfied answer is followed by
-up to K rounds of feedback in the same conversation, each rendered from the previous `Report`.
-A chain ends at the first satisfied or unscored attempt, or after K rounds; the instance's
-record, repairs included, is journalled once its chain is complete.
+With `repair_rounds` K > 0 (spec D5, rulings R30, R41), a scored but unsatisfied answer is followed
+by up to K rounds of feedback in the same conversation, each rendered from the previous `Report`;
+an `empty` or `ambiguous` answer gets a fixed format message instead. A chain ends at the first
+satisfied attempt, a `refused` one or a model error, or after K rounds; the instance's record,
+repairs included, is journalled once its chain is complete.
 """
 
 import platform
@@ -41,12 +42,14 @@ from denckring_bench.models import Completion, Model, SamplingParams, Turn
 from denckring_bench.prompts import (
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
+    FORMAT_REPAIR_STATUSES,
     PROMPT_TEMPLATE_VERSION,
     render_feedback,
+    render_format_feedback,
     render_prompt,
 )
 from denckring_bench.tiers import Exclusion, Row
-from denckring_bench.upstream import upstream_source
+from denckring_bench.upstream import bench_source, upstream_source
 
 __all__ = ["InstanceRecord", "instance_seed", "plan_instances", "run", "run_instance"]
 
@@ -108,10 +111,18 @@ def run_instance(
     turn, error, extraction, report = _attempt(instance, model, [], prompt, params)
     history = [] if turn is None else [turn]
     repairs: list[RepairAttempt] = []
-    last = report
-    while last is not None and not last.satisfied and len(repairs) < repair_rounds:
-        feedback = render_feedback(last, instance.lang)
+    last, last_extraction = report, extraction
+    while len(repairs) < repair_rounds:
+        if last is not None:
+            if last.satisfied:
+                break
+            feedback = render_feedback(last, instance.lang)
+        elif last_extraction is not None and last_extraction.status in FORMAT_REPAIR_STATUSES:
+            feedback = render_format_feedback(last_extraction.status, instance.lang)
+        else:  # refused, or the model call raised
+            break
         r_turn, r_error, r_extraction, last = _attempt(instance, model, history, feedback, params)
+        last_extraction = r_extraction
         repairs.append(
             RepairAttempt(
                 prompt=feedback,
@@ -194,6 +205,7 @@ def run(
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
     upstream = upstream_source()
+    bench = bench_source()
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -213,6 +225,7 @@ def run(
             started_at=started.astimezone(UTC).isoformat(),
             python_version=platform.python_version(),
             upstream_source=upstream,
+            bench_source=bench,
         )
 
     records: list[InstanceRecord] = []

@@ -6,7 +6,9 @@ The wrapper asks for exactly one fenced block because extraction takes the text 
 one (ruling R13).
 
 A repair prompt (spec D5, ruling R31) is rendered from a `Report` alone: a lead line, the score,
-one line per violation, then the same fence instruction the first prompt ended with.
+one line per violation, then the same fence instruction the first prompt ended with. An answer
+with no text to check (`empty`, `ambiguous`; ruling R41) gets a fixed format message instead: what
+was wrong, then the same fence instruction.
 """
 
 import json
@@ -22,7 +24,7 @@ from denckring_bench.templates import render_hint
 PROMPT_TEMPLATE_VERSION: str = "1"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
-FEEDBACK_TEMPLATE_VERSION: str = "2"
+FEEDBACK_TEMPLATE_VERSION: str = "3"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -50,11 +52,32 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
     },
 }
 
+#: The format messages (ruling R41), by the extraction status they answer. Each starts with a line
+#: no score feedback starts with, so `is_feedback` tells them apart from a first prompt.
+_FORMAT_FEEDBACK: dict[Lang, dict[str, str]] = {
+    "en": {
+        "empty": (
+            "Your answer contained no text to check: it was empty, or its fenced block was. "
+            "Write the text again."
+        ),
+        "ambiguous": (
+            "Your answer could not be checked because it did not contain exactly one fenced "
+            "code block: it had more than one, or one that was never closed. Write the text "
+            "again."
+        ),
+    },
+}
+
+#: The extraction statuses that get a format message; `refused` and errors end the chain.
+FORMAT_REPAIR_STATUSES: tuple[str, ...] = ("empty", "ambiguous")
+
 #: The languages `render_prompt` can wrap, derived from the wrapper text so the two cannot drift.
 PROMPT_LANGS: tuple[Lang, ...] = tuple(_FENCE_INSTRUCTION)
 
 #: The languages `render_feedback` can render.
-FEEDBACK_LANGS: tuple[Lang, ...] = tuple(lang for lang in _FEEDBACK if lang in _FENCE_INSTRUCTION)
+FEEDBACK_LANGS: tuple[Lang, ...] = tuple(
+    lang for lang in _FEEDBACK if lang in _FORMAT_FEEDBACK and lang in _FENCE_INSTRUCTION
+)
 
 
 def _fence_instruction(lang: Lang) -> str:
@@ -112,6 +135,18 @@ def render_feedback(report: Report, lang: Lang) -> str:
     return "\n".join(lines) + f"\n\n{instruction}"
 
 
+def render_format_feedback(status: str, lang: Lang) -> str:
+    """The repair prompt for an answer whose extraction `status` was `empty` or `ambiguous`."""
+    text = _FORMAT_FEEDBACK.get(lang)
+    if text is None:
+        raise ValueError(f"no feedback template for language {lang!r}")
+    if status not in text:
+        raise ValueError(f"no format feedback for extraction status {status!r}")
+    return f"{text[status]}\n\n{_fence_instruction(lang)}"
+
+
 def is_feedback(prompt: str) -> bool:
-    """Whether `prompt` is a repair prompt `render_feedback` produced."""
-    return any(prompt.startswith(text["lead"] + "\n") for text in _FEEDBACK.values())
+    """Whether `prompt` is a repair prompt `render_feedback` or `render_format_feedback` made."""
+    leads = [text["lead"] for text in _FEEDBACK.values()]
+    leads += [line for text in _FORMAT_FEEDBACK.values() for line in text.values()]
+    return any(prompt.startswith(lead + "\n") for lead in leads)

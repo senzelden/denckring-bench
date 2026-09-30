@@ -17,7 +17,7 @@ from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
 from denckring_bench.run import run
 from denckring_bench.tiers import Row
-from denckring_bench.upstream import UpstreamSource
+from denckring_bench.upstream import BenchSource, UpstreamSource
 
 FIXED = datetime(2026, 9, 29, 12, 34, 56, tzinfo=UTC)
 TIME_LIKE = ("time", "date", "clock", "started", "_at", "when")
@@ -83,6 +83,14 @@ def test_manifest_records_the_upstream_source(monkeypatch: pytest.MonkeyPatch) -
     assert _fake_run().manifest.upstream_source == source
     monkeypatch.setattr(run_module, "upstream_source", lambda: None)
     assert _fake_run().manifest.upstream_source is None
+
+
+def test_manifest_records_the_bench_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = BenchSource(git_head="abc", dirty=True)
+    monkeypatch.setattr(run_module, "bench_source", lambda: source)
+    assert _fake_run().manifest.bench_source == source
+    monkeypatch.setattr(run_module, "bench_source", lambda: None)
+    assert _fake_run().manifest.bench_source is None
 
 
 def test_fixed_clock_gives_the_fixed_utc_timestamp() -> None:
@@ -284,6 +292,19 @@ def test_a_result_written_before_repair_at_k_loads_as_a_single_turn_run() -> Non
         0,
         0,
     )
+
+
+def test_a_result_written_before_the_strict_list_and_bench_source_still_loads() -> None:
+    raw = json.loads(PRE_REPAIR.read_text(encoding="utf-8"))
+    assert "repair_at_k_strict" not in raw["aggregates"]
+    assert "bench_source" not in raw["manifest"]
+    result = RunResult.load(PRE_REPAIR)
+    agg = result.aggregates
+    assert agg.repair_at_k_strict == [agg.pass_at_1_strict]
+    assert agg.repair_at_k_strict[0] == agg.pass_at_1_strict  # the K = 0 invariant
+    assert (agg.repair_truncated, result.manifest.bench_source) == (0, None)
+    raw["aggregates"]["pass_at_1_strict"] = None
+    assert Aggregates.model_validate(raw["aggregates"]).repair_at_k_strict == []
 
 
 def test_an_old_result_with_nothing_scored_has_an_empty_repair_at_k() -> None:

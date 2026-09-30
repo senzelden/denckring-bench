@@ -59,3 +59,32 @@ def upstream_source(dist: str = DISTRIBUTION) -> UpstreamSource | None:
         if rev is not None and status is not None:
             head, dirty = rev.strip(), bool(status.strip())
     return UpstreamSource(direct_url=direct_url, git_head=head, dirty=dirty)
+
+
+class BenchSource(BaseModel):
+    """The bench's own checkout, so a number says which bench code measured it (ruling R41)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: `git rev-parse HEAD` of this repository.
+    git_head: str
+    #: Whether `git status --porcelain` listed anything (untracked files included).
+    dirty: bool
+
+
+#: The checkout this file is in: `src/denckring_bench/upstream.py` -> the repository root.
+_CHECKOUT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def bench_source(root: Path = _CHECKOUT_ROOT) -> BenchSource | None:
+    """`root`'s git `HEAD` and dirty flag; `None` unless `root` is itself a git checkout's top
+    level. An installed copy (in `site-packages`, even one inside some other repository's
+    virtualenv) is not, so it records nothing rather than another repository's commit."""
+    top = _git(root, "rev-parse", "--show-toplevel")
+    if top is None or Path(top.strip()).resolve() != root.resolve():
+        return None
+    rev = _git(root, "rev-parse", "HEAD")
+    status = _git(root, "status", "--porcelain")
+    if rev is None or status is None:
+        return None
+    return BenchSource(git_head=rev.strip(), dirty=bool(status.strip()))

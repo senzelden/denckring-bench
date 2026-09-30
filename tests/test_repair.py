@@ -22,6 +22,7 @@ from denckring_bench.prompts import (
     FEEDBACK_TEMPLATE_VERSION,
     is_feedback,
     render_feedback,
+    render_format_feedback,
     render_prompt,
 )
 from denckring_bench.run import run, run_instance
@@ -131,54 +132,119 @@ def test_each_repair_continues_the_same_conversation(
     assert model.histories == [prompts[:k] for k in range(3)]
 
 
-@pytest.mark.parametrize(
-    ("repair", "status", "error"),
-    [
-        ("raise", None, "ConnectionError: down"),
-        (LOST_FENCE, "ambiguous", None),
-        ("   ", "empty", None),
-    ],
-)
-def test_an_unscored_repair_is_recorded_and_ends_the_chain(
-    cases: list[tuple[Row, Instance, str]], repair: str, status: str | None, error: str | None
+def test_a_model_error_in_a_repair_is_recorded_and_ends_the_chain(
+    cases: list[tuple[Row, Instance, str]],
 ) -> None:
     row, instance, _ = cases[0]
 
     def respond(prompt: str) -> str:
         if not is_feedback(prompt):
             return WRONG
-        if repair == "raise":
-            raise ConnectionError("down")
-        return repair
+        raise ConnectionError("down")
 
     record = run_instance(instance, row, FakeModel(respond), PARAMS, repair_rounds=3)
     (attempt,) = record.repairs
-    assert attempt.report is None
-    assert attempt.error == error
-    assert (attempt.extraction.status if attempt.extraction else None) == status
-    assert (attempt.completion is None) == (repair == "raise")
+    assert attempt.report is None and attempt.error == "ConnectionError: down"
+    assert attempt.extraction is None and attempt.completion is None
+
+
+class Refusing:
+    """Answers the first prompt with `first`, every repair with a refusal."""
+
+    id = "refusing"
+
+    def __init__(self, first: str) -> None:
+        self.first, self.calls = first, 0
+
+    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+        raise NotImplementedError
+
+    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+        self.calls += 1
+        refused = self.calls > 1
+        completion = Completion(
+            text="" if refused else self.first,
+            stop_reason="refusal" if refused else "end_turn",
+            refusal_category=None,
+            input_tokens=0,
+            output_tokens=0,
+            latency_s=0.0,
+            model="m",
+        )
+        return Turn(prompt=prompt, completion=completion)
+
+
+def test_a_refused_repair_ends_the_chain(cases: list[tuple[Row, Instance, str]]) -> None:
+    row, instance, _ = cases[0]
+    model = Refusing(WRONG)
+    record = run_instance(instance, row, model, PARAMS, repair_rounds=3)
+    (attempt,) = record.repairs
+    assert attempt.report is None and attempt.extraction is not None
+    assert attempt.extraction.status == "refused"
+    assert model.calls == 2
 
 
 @pytest.mark.parametrize(
-    "first",
-    [lambda g: _fenced(g), lambda g: LOST_FENCE, lambda g: "raise"],
-    ids=["satisfied", "lost-fence", "model-error"],
+    ("bad", "status"), [(LOST_FENCE, "ambiguous"), ("   ", "empty")], ids=["ambiguous", "empty"]
 )
-def test_only_a_scored_unsatisfied_first_answer_is_repaired(
-    cases: list[tuple[Row, Instance, str]], first: Callable[[str], str]
+@pytest.mark.parametrize("stage", ["first", "repair"])
+def test_an_empty_or_ambiguous_answer_gets_a_format_repair(
+    cases: list[tuple[Row, Instance, str]], bad: str, status: str, stage: str
 ) -> None:
+    """R41: at round 0 or in a repair round, the format message is sent and the chain goes on."""
     row, instance, golden = cases[0]
-    answer = first(golden)
+    model = Recording(
+        lambda p: (
+            _fenced(golden)
+            if is_feedback(p) and p == render_format_feedback(status, "en")
+            else (bad if stage == "first" or is_feedback(p) else WRONG)
+        )
+    )
+    record = run_instance(instance, row, model, PARAMS, repair_rounds=3)
+    if stage == "first":
+        assert record.report is None and record.extraction is not None
+        assert record.extraction.status == status
+        (attempt,) = record.repairs
+        assert attempt.prompt == render_format_feedback(status, "en")
+    else:
+        first, second = record.repairs  # score feedback, then the format message
+        assert first.extraction is not None and first.extraction.status == status
+        assert second.prompt == render_format_feedback(status, "en")
+        attempt = second
+    assert attempt.report is not None and attempt.report.satisfied
+
+
+def test_a_format_repair_that_stays_malformed_spends_every_round(
+    cases: list[tuple[Row, Instance, str]],
+) -> None:
+    row, instance, _ = cases[0]
+    record = run_instance(instance, row, FakeModel(lambda p: LOST_FENCE), PARAMS, repair_rounds=2)
+    assert [a.prompt for a in record.repairs] == [render_format_feedback("ambiguous", "en")] * 2
+    assert all(a.report is None for a in record.repairs)
+
+
+def test_a_satisfied_first_answer_is_not_repaired(cases: list[tuple[Row, Instance, str]]) -> None:
+    row, instance, golden = cases[0]
 
     def respond(prompt: str) -> str:
         if is_feedback(prompt):
             pytest.fail("a repair was requested")
-        if answer == "raise":
-            raise ConnectionError("down")
-        return answer
+        return _fenced(golden)
 
     record = run_instance(instance, row, FakeModel(respond), PARAMS, repair_rounds=3)
     assert record.repairs == []
+
+
+def test_a_first_answer_that_raised_is_not_repaired(
+    cases: list[tuple[Row, Instance, str]],
+) -> None:
+    row, instance, _ = cases[0]
+
+    def respond(prompt: str) -> str:
+        raise ConnectionError("down")
+
+    record = run_instance(instance, row, FakeModel(respond), PARAMS, repair_rounds=3)
+    assert record.repairs == [] and record.error is not None
 
 
 def test_zero_rounds_is_single_turn(cases: list[tuple[Row, Instance, str]]) -> None:
@@ -232,11 +298,12 @@ def test_a_k2_run_measures_repair_at_k(
 ) -> None:
     result, journal = _scripted_run(cases, tmp_path, monkeypatch, rounds=2)
     agg = result.aggregates
-    assert [len(r.repairs) for r in result.records] == [0, 1, 2, 2, 2, 1]
+    assert [len(r.repairs) for r in result.records] == [0, 1, 2, 2, 2, 2]
     assert agg.scored == 6
     assert agg.repair_at_k == [1 / 6, 2 / 6, 3 / 6]
     assert agg.repair_at_k[0] == agg.pass_at_1
-    assert agg.repairs == 8 and agg.repair_unscored == 1
+    assert agg.repair_at_k_strict == [1 / 6, 2 / 6, 3 / 6]
+    assert agg.repairs == 9 and agg.repair_unscored == 2
     m = result.manifest
     assert (m.repair_rounds, m.feedback_template_version) == (2, FEEDBACK_TEMPLATE_VERSION)
     # The journal holds each record once, with its whole chain.
@@ -334,7 +401,7 @@ def _record(first: bool | None, repairs: list[bool | None]) -> InstanceRecord:
 def _chain(rng: random.Random, rounds: int) -> InstanceRecord:
     first = rng.choice([True, False, None])
     repairs: list[bool | None] = []
-    if first is False:
+    if first is not True:
         while len(repairs) < rounds:
             outcome = rng.choice([True, False, None])
             repairs.append(outcome)
@@ -358,6 +425,20 @@ def test_repair_at_k_starts_at_pass_at_1_and_never_decreases(seed: int) -> None:
     assert all(0.0 <= v <= 1.0 for v in agg.repair_at_k)
 
 
+@pytest.mark.parametrize("seed", range(40))
+def test_repair_at_k_strict_starts_at_pass_at_1_strict_and_never_decreases(seed: int) -> None:
+    rng = random.Random(seed)
+    rounds = rng.randint(0, 4)
+    records = [_chain(rng, rounds) for _ in range(rng.randint(1, 12))]
+    agg = Aggregates.from_records(records, repair_rounds=rounds)
+    assert len(agg.repair_at_k_strict) == rounds + 1
+    assert agg.repair_at_k_strict[0] == agg.pass_at_1_strict
+    assert all(
+        a <= b for a, b in zip(agg.repair_at_k_strict, agg.repair_at_k_strict[1:], strict=False)
+    )
+    assert all(0.0 <= v <= 1.0 for v in agg.repair_at_k_strict)
+
+
 def test_repair_arithmetic() -> None:
     records = [
         _record(True, []),
@@ -372,6 +453,42 @@ def test_repair_arithmetic() -> None:
     assert (agg.repairs, agg.repair_unscored) == (6, 1)
     assert (agg.repair_tokens_in, agg.repair_tokens_out) == (6, 6)
     assert (agg.tokens_in, agg.tokens_out) == (60, 60), "round-0 tokens exclude repairs"
+
+
+def test_strict_repair_counts_an_unscored_first_answer_repaired_by_a_format_message() -> None:
+    records = [
+        _record(True, []),
+        _record(None, [True]),  # unscored at round 0, satisfied after the format repair
+        _record(None, [None, False]),
+        _record(False, [True]),
+    ]
+    agg = Aggregates.from_records(records, repair_rounds=2)
+    assert agg.repair_at_k == [1 / 2, 1.0, 1.0]  # scored at round 0: records 0 and 3 only
+    assert agg.repair_at_k_strict == [1 / 4, 3 / 4, 3 / 4]
+    assert agg.pass_at_1_strict == 1 / 4
+
+
+def test_nothing_scored_leaves_strict_defined_over_all_instances() -> None:
+    agg = Aggregates.from_records([_record(None, [True])], repair_rounds=1)
+    assert agg.repair_at_k == [] and agg.repair_at_k_strict == [0.0, 1.0]
+    assert Aggregates.from_records([], repair_rounds=1).repair_at_k_strict == []
+
+
+def test_truncated_repairs_are_counted() -> None:
+    def truncated(attempt: RepairAttempt) -> RepairAttempt:
+        assert attempt.completion is not None
+        return attempt.model_copy(
+            update={
+                "completion": attempt.completion.model_copy(update={"stop_reason": "max_tokens"})
+            }
+        )
+
+    record = _record(False, [False, True])
+    record = record.model_copy(
+        update={"repairs": [truncated(record.repairs[0]), record.repairs[1]]}
+    )
+    agg = Aggregates.from_records([record], repair_rounds=2)
+    assert (agg.repairs, agg.repair_truncated, agg.truncated) == (2, 1, 0)
 
 
 def test_records_with_more_repairs_than_the_run_allowed_are_rejected() -> None:

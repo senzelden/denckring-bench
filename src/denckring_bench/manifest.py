@@ -13,7 +13,9 @@ confused.
 
 `repair_at_k[k]` is the pass rate after k rounds of violations fed back (spec D5, ruling R33),
 over the instances scored at round 0, so `repair_at_k[0] == pass_at_1` and the list never
-decreases.
+decreases. `repair_at_k_strict` is the same over every instance (ruling R42), so
+`repair_at_k_strict[0] == pass_at_1_strict`: an instance unscored at round 0 whose format repair
+is satisfied counts there, and nowhere in `repair_at_k`.
 
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
@@ -32,7 +34,7 @@ from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.mint import Instance
 from denckring_bench.models import Completion, SamplingParams
 from denckring_bench.tiers import Exclusion
-from denckring_bench.upstream import UpstreamSource
+from denckring_bench.upstream import BenchSource, UpstreamSource
 
 #: Statuses that failed extraction. A model error (no completion at all) counts too.
 _FAILED: tuple[ExtractionStatus, ...] = ("empty", "ambiguous", "refused")
@@ -68,8 +70,9 @@ class InstanceRecord(BaseModel):
     extraction: Extraction | None
     #: denckring's `Report` in full; `None` unless the extraction was `fenced` or `bare`.
     report: Report | None
-    #: Repair rounds, in order. Only a scored, unsatisfied round-0 answer is repaired; the chain
-    #: ends at the first satisfied or unscored attempt, or after the run's `repair_rounds`.
+    #: Repair rounds, in order. A scored, unsatisfied answer gets score feedback; an `empty` or
+    #: `ambiguous` one a format message (ruling R41). The chain ends at the first satisfied
+    #: attempt, a `refused` one or a model error, or after the run's `repair_rounds`.
     repairs: list[RepairAttempt] = Field(default_factory=list)
 
 
@@ -107,6 +110,9 @@ class Manifest(BaseModel):
     #: local checkout, the git `HEAD` and dirty flag, since `denckring_provenance` then names a
     #: release the code is not. `None` for a released install.
     upstream_source: UpstreamSource | None
+    #: This repository's own git `HEAD` and dirty flag (ruling R41); `None` when the bench was
+    #: not run from a git checkout, and for results written before it existed.
+    bench_source: BenchSource | None = None
 
 
 def _rate(numerator: float, denominator: int) -> float | None:
@@ -178,19 +184,30 @@ class Aggregates(BaseModel):
     #: within k repair rounds. Empty when nothing was scored at round 0. The counts, tokens and
     #: latency above are round 0's; repairs are counted below.
     repair_at_k: list[float]
-    #: Repair attempts made, and those that ended unscored (model error or failed extraction).
+    #: As `repair_at_k`, over every instance (ruling R42); `[0] == pass_at_1_strict`. Empty when
+    #: there are no records.
+    repair_at_k_strict: list[float]
+    #: Repair attempts made, those that ended unscored (model error or failed extraction), and
+    #: those that stopped at `max_tokens`.
     repairs: int = 0
     repair_unscored: int = 0
+    repair_truncated: int = 0
     repair_tokens_in: int = 0
     repair_tokens_out: int = 0
 
     @model_validator(mode="before")
     @classmethod
     def _single_turn_repair_at_k(cls, data: Any) -> Any:
-        """A result written before repair@k was a K = 0 run: its `repair_at_k` is `[pass@1]`."""
-        if isinstance(data, dict) and "repair_at_k" not in data:
-            pass_at_1 = data.get("pass_at_1")
-            data = {**data, "repair_at_k": [] if pass_at_1 is None else [pass_at_1]}
+        """A result written before repair@k was a K = 0 run: its `repair_at_k` is `[pass@1]`,
+        and before the strict list its `repair_at_k_strict` is `[pass@1 strict]`."""
+        if isinstance(data, dict):
+            for field, source in (
+                ("repair_at_k", "pass_at_1"),
+                ("repair_at_k_strict", "pass_at_1_strict"),
+            ):
+                if field not in data:
+                    value = data.get(source)
+                    data = {**data, field: [] if value is None else [value]}
         return data
 
     @classmethod
@@ -229,8 +246,10 @@ class Aggregates(BaseModel):
             latency_mean_s=_rate(sum(c.latency_s for c in completions), len(completions)),
             violation_rules=dict(rules.most_common()),
             repair_at_k=_repair_at_k(records, repair_rounds),
+            repair_at_k_strict=_repair_at_k(records, repair_rounds, strict=True),
             repairs=len(attempts),
             repair_unscored=sum(a.report is None for a in attempts),
+            repair_truncated=sum(c.stop_reason == "max_tokens" for c in repaired),
             repair_tokens_in=sum(c.input_tokens for c in repaired),
             repair_tokens_out=sum(c.output_tokens for c in repaired),
         )
@@ -242,18 +261,21 @@ def _rounds_to_satisfy(record: InstanceRecord) -> int | None:
     return next((k for k, r in enumerate(reports) if r is not None and r.satisfied), None)
 
 
-def _repair_at_k(records: list[InstanceRecord], repair_rounds: int) -> list[float]:
+def _repair_at_k(
+    records: list[InstanceRecord], repair_rounds: int, *, strict: bool = False
+) -> list[float]:
+    """Over the instances scored at round 0, or with `strict` over all of them."""
     if over := [r for r in records if len(r.repairs) > repair_rounds]:
         raise ValueError(
             f"{over[0].instance.procedure_id} has {len(over[0].repairs)} repairs, "
             f"more than the run's {repair_rounds} rounds"
         )
-    scored = [r for r in records if r.report is not None]
-    if not scored:
+    denominator = records if strict else [r for r in records if r.report is not None]
+    if not denominator:
         return []
-    rounds = [_rounds_to_satisfy(r) for r in scored]
+    rounds = [_rounds_to_satisfy(r) for r in denominator]
     return [
-        sum(n is not None and n <= k for n in rounds) / len(scored)
+        sum(n is not None and n <= k for n in rounds) / len(denominator)
         for k in range(repair_rounds + 1)
     ]
 

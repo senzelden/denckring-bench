@@ -204,17 +204,23 @@ confused, at the cost of two pass numbers per run. Aggregates split by family an
 kind (D4). The failure taxonomy is, for now, raw `violation.rule` counts. The mapping this
 section calls for does not exist yet.
 
-`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). Only an
-answer that was scored and unsatisfied is repaired. The feedback is rendered from its `Report`
-alone: a lead line, the score (an unsatisfied one never printed as 1.000), one line per
-violation with whichever of rule, found, expected and offset are set (values cut at 200
-characters), at most 20 then "... and N more", and the first prompt's fence instruction. It is
-versioned and English only. A chain ends at the first satisfied or unscored attempt, or
-after K rounds. Earlier answers go back to the API exactly as it returned them, thinking blocks
-included, and the history is only appended to; those blocks stay out of the result JSON.
+`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored,
+unsatisfied answer is repaired with feedback rendered from its `Report` alone: a lead line, the
+score (an unsatisfied one never printed as 1.000), one line per violation with whichever of rule,
+found, expected and offset are set (values cut at 200 characters), at most 20 then "... and N
+more", and the first prompt's fence instruction. An answer whose extraction is `empty` or
+`ambiguous`, at round 0 or in a repair round, gets a fixed format message instead (R41): what was
+wrong (no text to check; more than one fenced block, or one never closed), then the same fence
+instruction. Both are versioned (`FEEDBACK_TEMPLATE_VERSION`) and English only. A chain ends at
+the first satisfied attempt, a `refused` one or a model error, or after K rounds. Earlier answers
+go back to the API exactly as it returned them, thinking blocks included, and the history is only
+appended to; those blocks stay out of the result JSON.
 `repair_at_k[k]`, k = 0..K, is over the instances scored at round 0, so `repair_at_k[0]` is
-`pass@1` and the list never falls. A repair that ends unscored stays a failure and is counted
-(`repair_unscored`). Round 0's tokens stay in `tokens_in`/`tokens_out` and the repairs' are
+`pass@1` and the list never falls. `repair_at_k_strict` (R42) is over all instances, so its `[0]`
+is `pass@1 strict` and it never falls either; it is the one that credits a format repair, since
+an instance unscored at round 0 is outside `repair_at_k`. A repair that ends unscored stays a
+failure and is counted (`repair_unscored`), as are repairs that stopped at `max_tokens`
+(`repair_truncated`). Round 0's tokens stay in `tokens_in`/`tokens_out` and the repairs' are
 counted apart, so a run with repairs compares with one without. **Cost:** each round is one more
 call for every instance still unsatisfied, up to `(1 + K)` times the calls of a single-turn run.
 
@@ -316,6 +322,12 @@ So that such a failure, a checker bug or a Ctrl-C does not discard completions a
 `run` appends the manifest as known before the first model call and then each record, as it
 lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written. A record is
 journalled when its repair chain ends, so a crash mid-chain loses that one instance's attempts.
+
+`bench_source` (R41) is this repository's own `git rev-parse HEAD` and whether
+`git status --porcelain` was non-empty, `null` when the bench is not run from its own git
+checkout (an installed copy inside another repository's tree records nothing rather than that
+repository's commit). Together with `upstream_source` it says which code measured a number;
+commit before a live run so `dirty` is false.
 
 `upstream_source` is `null` for a released install. When `denckring` is installed from a path,
 an editable checkout, a VCS URL or an archive (it has a PEP 610 `direct_url.json`), it records

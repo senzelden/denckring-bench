@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from denckring_bench import upstream as upstream_module
-from denckring_bench.upstream import UpstreamSource, upstream_source
+from denckring_bench.upstream import BenchSource, UpstreamSource, bench_source, upstream_source
 
 
 class _Dist:
@@ -66,3 +66,39 @@ def test_a_vcs_install_is_unreleased_too(monkeypatch: pytest.MonkeyPatch) -> Non
     }
     _install(monkeypatch, direct_url)
     assert upstream_source() == UpstreamSource(direct_url=direct_url, git_head=None, dirty=None)
+
+
+def test_bench_source_records_head_and_dirty(tmp_path: Path) -> None:
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "f.txt").write_text("x", encoding="utf-8")
+    _git(tmp_path, "add", "f.txt")
+    _git(tmp_path, "commit", "-q", "-m", "c")
+    head = _git(tmp_path, "rev-parse", "HEAD").strip()
+    assert bench_source(tmp_path) == BenchSource(git_head=head, dirty=False)
+    (tmp_path / "g.txt").write_text("y", encoding="utf-8")
+    assert bench_source(tmp_path) == BenchSource(git_head=head, dirty=True)
+
+
+def test_bench_source_is_none_outside_a_git_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+    assert bench_source(tmp_path) is None
+
+
+def test_bench_source_is_none_for_a_directory_inside_another_checkout(tmp_path: Path) -> None:
+    """An installed copy under some other repository's tree must not record that repository."""
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "f.txt").write_text("x", encoding="utf-8")
+    _git(tmp_path, "add", "f.txt")
+    _git(tmp_path, "commit", "-q", "-m", "c")
+    inner = tmp_path / "lib" / "site-packages"
+    inner.mkdir(parents=True)
+    assert bench_source(tmp_path) is not None  # the outer repository does have a HEAD
+    assert bench_source(inner) is None
+
+
+def test_the_default_root_is_this_checkout() -> None:
+    assert (upstream_module._CHECKOUT_ROOT / "pyproject.toml").is_file()
+    source = bench_source()
+    assert source is None or len(source.git_head) == 40
