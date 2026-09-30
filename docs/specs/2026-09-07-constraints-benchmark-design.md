@@ -1,15 +1,17 @@
 # A constraints benchmark for language models: design
 
-**Status:** drafted 2026-09-07; amended 2026-09-29. Phase 1 is implemented on branch
-`feature/phase1` and not released.
-**Depends on:** `denckring` 0.3.1 plus the unreleased `feature/hint-audit` branch (the templated
-hints of upstream ADR 0050 and the 2026-09-29 hint audit), pending its release. Until then `pyproject.toml` takes `denckring` and
-`denckring-en-data` from `../denckring` through path sources marked TEMPORARY, as `CLAUDE.md`
-records; they go when the release lands.
+**Status:** drafted 2026-09-07; amended 2026-09-29 and 2026-09-30. Phase 1 is implemented on
+branch `feature/phase1` and not released.
+**Depends on:** the released `denckring[en]==0.3.1` from PyPI (D1). Since 2026-09-30 the prompt
+templates are the bench's own (D6), copied from the audited hints of upstream's
+`feature/hint-audit` branch at `10f4afb`, so the bench no longer waits on that branch's release.
 
-Figures below that carry no version were measured at 0.1.x. The amendments of 2026-09-29 are
+Figures below that carry no version were measured at 0.1.x. The amendments of 2026-09-29 were
 measured against 0.3.1 plus that branch, where the catalogue has 158 rows and 133 of them are
-implemented.
+implemented; 127 of those are implemented in 0.3.1 itself, and the six the branch adds
+(`antonymic_substitution`, `antonymic_translation`, `definitional_translation`,
+`homophonic_translation`, `perverb`, `synonymic_substitution`) were all unmintable, so the Phase
+1 pool is the same 44 rows on either.
 
 ## The problem
 
@@ -62,11 +64,14 @@ client in the dependency tree of a package that currently needs three things.
 records the version actually used, which turns staleness into something visible
 in the output rather than something silently assumed.
 
-**Broken on the branch, knowingly.** Phase 1 needs templated hints (D6) that are not yet on
-PyPI, so it builds against a path source. A fresh clone without `../denckring` beside it cannot
-install until the release, and `denckring_provenance` reports 0.3.1 for code that is not 0.3.1.
-The manifest's `upstream_source` (D7) says which code it was, and a live run refuses such an
-install without `--allow-unreleased-upstream`.
+**Restored 2026-09-30.** Phase 1 first built against a path source to `../denckring`, because
+it rendered upstream's templated hints (D6), which are not on PyPI. The bench now owns its
+templates, so it depends on the released `denckring[en]==0.3.1` again and a fresh clone
+installs with nothing beside it. The first live runs were made on the path source, and their
+manifests' `upstream_source` (D7) says which code; the pool rows' checkers are the same in 0.3.1
+(only docstrings and new rows differ between `v0.3.1` and `10f4afb` under
+`src/denckring/procedures`), so their numbers stay comparable. `upstream_source` and
+`--allow-unreleased-upstream` stay, guarding anyone who points `denckring` at a checkout again.
 
 ### D2. Instances are minted at evaluation time, not written down
 
@@ -87,7 +92,8 @@ published JSON Schema, with a hand-written sampler for the rows whose parameters
 are not uniformly drawable.
 
 **As built (0.3.1 plus the templated-hints branch).** 111 of the 133 implemented rows take a
-parameter. The parameters that define an instance are exactly its hint's placeholders (D6):
+parameter (105 of 127 in 0.3.1 alone). The parameters that define an instance are exactly its
+prompt template's placeholders (D6):
 those are the only ones a prompt can tell the model about, so every other parameter stays at
 its default. Each placeholder is drawn by a sampler registered for that `(procedure, parameter)`
 pair, never for a parameter name alone, since `forbidden` is a letter on one row and a word on
@@ -216,7 +222,7 @@ call for every instance still unsatisfied, up to `(1 + K)` times the calls of a 
 The taxonomy must therefore be built as a mapping this repository owns, and
 expected to need maintenance across `denckring` releases.
 
-### D6. Prompts come from the catalogue, not from a model
+### D6. Prompts come from templates, not from a model
 
 `prompt_hints` is populated for all 156 rows in all three languages, author-written.
 A prompt is that hint plus the instance's rendered parameters. Nothing in the
@@ -237,6 +243,26 @@ Hints are not in all three languages. On that branch, English has one for all 15
 rows, German for 5 and French for 1, and 76 of the 133 implemented rows have a hint in every
 language they declare. The wrapper exists in English only, so Phase 1 runs in English only,
 and Tier C waits on hints that have to be written upstream, not translated here by a model.
+
+**Amended 2026-09-30: the bench owns its prompt templates.** The English templates now live in
+`src/denckring_bench/data/prompts.en.toml`, copied byte for byte from the audited catalogue at
+upstream `10f4afb` (`feature/hint-audit`) for every row registered both there and in 0.3.1 (127
+rows), and rendered by the bench's own `templates.render_hint` with `prompt_hint`'s rules:
+values validated as `check` validates them, lists joined by ", ", a `None` placeholder refused,
+no fallback between languages. Before the dependency switched, that renderer equalled
+`denckring.prompt_hint` on every pool row at 50 seeds and every fixture instance (2232
+renderings), and a test reproduces all 44 prompts of the first full live run exactly. The
+composite `multiple_constraint` is refused rather than rendered (ruling R19 is not carried
+over): it is not in the pool. Why: a benchmark should not wait on a library release to change a
+task statement, and 0.3.1's own hints are the untemplated text D2 cannot use. Cost: a template
+can drift from its checker's semantics without upstream's review. The guards that protected the
+hints upstream now run here, against the bench's text and the installed checkers: every
+placeholder names a parameter of its row; no example a template offers (a quoted literal that
+is not a placeholder, a phrase after "such as", "as in", "e.g.", "for example", "for instance"
+or "like", or "as X spells/becomes/reads/turns into Y") passes its checker alone, judged on
+defaults, golden-case params and the bench's own instances; and every template of a row with a
+`clause` unit names every mark at which the checker ends a clause. denckring's own hints remain
+its business; improving them (PR senzelden/denckring#34) no longer changes this benchmark.
 
 **`deterministic: false` is about generation.** 14 rows carry it. Measured on 2026-09-29 on
 this branch, their checkers returned identical `Report`s, provenance aside, for every golden
@@ -273,7 +299,9 @@ a fixture run records `n` as `null`, and its instances do not depend on the seed
 `prompt_template_version`; `repair_rounds` and `feedback_template_version` (`null` when
 `repair_rounds` is 0); `word_source` (distribution, version and filter of the lexicon words
 are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601); and
-`python_version`. Each instance's own seed comes from the run seed, and each per-instance record
+`python_version`. `prompt_template_version` covers the wrapper and, since 2026-09-30, the
+template file (D6): a test pins it to the file's SHA-256, so editing a template fails the gate
+until the version is bumped. The text moved unchanged, so it stays `"1"`. Each instance's own seed comes from the run seed, and each per-instance record
 keeps its parameters, prompt, completion, extraction and full `Report`, and under `repairs` the
 same for each repair attempt, feedback prompt included; it is journalled once its chain ends.
 `denckring_provenance` is `Report.provenance` without `fold_diacritics`. That field is the
@@ -359,12 +387,13 @@ model, extract the text, check it, aggregate. Everything in D5 beyond `score@1`,
 and tiers B and C, come after that works.
 
 **Built, 2026-09-29, on `feature/phase1`.** Measured against 0.3.1 plus the templated-hints
-branch, English only:
+branch, English only (on the released 0.3.1 since 2026-09-30: 127 rows, 77 eligible, 33
+unmintable, the same 44 in the pool):
 
 - The pool is 133 rows less 43 Tier B, 4 not offered in English and 3 whose pack lacks
   `pos`. That leaves 83 eligible, and less the 39 unmintable (D2) it is **44 rows**. A row
-  also needs an English hint and a satisfied golden case the pack can check, and no row fails
-  on those today. `denckring-bench pool` prints the rows and every exclusion by reason.
+  also needs an English prompt template and a satisfied golden case the pack can check, and no
+  row fails on those today. `denckring-bench pool` prints the rows and every exclusion by reason.
 - `denckring-bench run --fake --fixture-params --seed 1` runs the whole loop offline, for
   free. It uses each row's renderable golden cases as instances (32 instances over 32 rows,
   since 12 rows have no fixture whose hint placeholders are all set and whose other
@@ -373,7 +402,7 @@ branch, English only:
   answers with their golden texts, so every stage is exercised against a known outcome of
   `pass@1` 1.0.
 - A live run is `denckring-bench run --seed N` without `--fake` (plus
-  `--allow-unreleased-upstream` until the hints are released, D1). It calls the Anthropic API
+  `--allow-unreleased-upstream` if `denckring` is installed from a checkout, D1). It calls the Anthropic API
   once per instance (44 at the default `n=1`), plus up to `K` more per failed instance with
   `--repair-rounds K` (D5), and **spends money**.
 - **First live runs, 2026-09-29.** A 5-instance smoke run and one full run, both
