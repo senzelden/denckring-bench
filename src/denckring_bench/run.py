@@ -259,7 +259,7 @@ def run(
             prompt_template_version=PROMPT_TEMPLATE_VERSION,
             repair_rounds=repair_rounds,
             feedback_template_version=FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
-            word_source=word_source(lang) if origin == "minted" else None,
+            word_source=word_source(lang, level) if origin == "minted" else None,
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
             python_version=platform.python_version(),

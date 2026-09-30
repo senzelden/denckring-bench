@@ -151,14 +151,26 @@ def _between(low: int, high: int) -> Sampler:
     return draw
 
 
-def word_source(lang: Lang) -> str:
-    """Where drawn words come from, for a run manifest: distribution, version and filter."""
+#: The word lengths drawn from the lexicon at each level, across every word sampler (a test
+#: holds every draw inside); easy's is `WORD_LENGTHS`, as before levels.
+LEVEL_WORD_LENGTHS: dict[Level, tuple[int, int]] = {
+    "easy": WORD_LENGTHS,
+    "medium": (2, 10),
+    "hard": (4, 12),
+}
+
+
+def word_source(lang: Lang, level: Level = "easy") -> str:
+    """Where drawn words come from, for a run manifest: distribution, version and filter (the
+    lengths drawn at `level`; easy's string is the pre-level one)."""
     # Not on the `LanguagePack` protocol; a pack without data distributions ships its lexicon
     # inside `denckring` itself.
     names: tuple[str, ...] = getattr(get_pack(lang), "data_distributions", ()) or ("denckring",)
     dists = ",".join(f"{d}=={version(d)}" for d in names)
-    low, high = WORD_LENGTHS
-    return f"{dists}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
+    low, high = LEVEL_WORD_LENGTHS[level]
+    source = f"{dists}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
+    # A hard liponym's word is not drawn from the lexicon.
+    return f"{source}+liponym:brown-top10" if level == "hard" else source
 
 
 #: Integer ranges, inclusive: benchmark choices (rulings in the T2 report). The test holds each

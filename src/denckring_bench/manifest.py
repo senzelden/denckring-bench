@@ -137,7 +137,7 @@ class Manifest(BaseModel):
     repair_rounds: int = 0
     #: `prompts.FEEDBACK_TEMPLATE_VERSION`; `None` when `repair_rounds` is 0 (no feedback sent).
     feedback_template_version: str | None = None
-    #: `mint.word_source(lang)`; `None` for a fixture run, which draws no words.
+    #: `mint.word_source(lang, level)`; `None` for a fixture run, which draws no words.
     word_source: str | None
     limit: int | None
     #: UTC, ISO-8601, taken when the run started.

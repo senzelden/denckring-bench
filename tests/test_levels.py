@@ -28,6 +28,7 @@ from denckring_bench.mint import (
     FREQUENT_WORDS,
     LEVEL_INT_RANGES,
     LEVEL_SAMPLERS,
+    LEVEL_WORD_LENGTHS,
     MIN_MONOCONSONANTAL_WORDS,
     MIN_POSITIONAL_WORDS,
     TOP_LETTERS,
@@ -39,6 +40,7 @@ from denckring_bench.mint import (
     positional_counts,
     rarest_vowel_sets,
     rng_key,
+    word_source,
 )
 from denckring_bench.templates import MalformedTemplateFile, placeholders, render_hint, template
 from denckring_bench.tiers import Row, met_cases
@@ -305,6 +307,32 @@ def test_targets_grow_with_the_level(pid: str, param: str) -> None:
     )
     shortest_hard = min(len(v) for v in _drawn(pid, param, "hard", 100))
     assert easy < medium <= hard and shortest_hard > easy
+
+
+WORD_PARAMS = {
+    ("acrostic", "target"), ("telestich", "target"), ("beau_present", "name"),
+    ("belle_absente", "name"), ("letter_bank", "bank"), ("anaphora", "opening"),
+    ("epistrophe", "closing"), ("liponym", "forbidden"), ("double_acrostic", "first"),
+    ("double_acrostic", "last"),
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("level", ["easy", *HARDER_LEVELS])
+def test_word_source_states_the_word_lengths_every_level_draws(level: Level) -> None:
+    low, high = LEVEL_WORD_LENGTHS[level]
+    assert f":len{low}-{high}:" in word_source("en", level)
+    common = set(lexicon("en"))
+    for pid, param in WORD_PARAMS:
+        if level == "hard" and pid == "liponym":
+            assert "brown-top10" in word_source("en", level)
+            continue
+        for word in _drawn(pid, param, level, 200):
+            assert word in common and low <= len(word) <= high, (level, pid, word)
+
+
+def test_easy_word_source_is_the_pre_level_string() -> None:
+    assert word_source("en") == word_source("en", "easy")
+    assert word_source("en").endswith(":graded_words:band<=10:len4-8:ascii-lower")
 
 
 # --- satisfiability (spec D4) ---------------------------------------------------------------
