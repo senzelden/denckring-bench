@@ -6,6 +6,7 @@ from denckring.core.registry import all_procedures, get
 from denckring.eval.harness import golden_cases, unmet_requirements
 from denckring.lang import get_pack
 
+from denckring_bench.templates import template
 from denckring_bench.tiers import phase1_pool, tier
 
 PROSODIC = ("stress", "phonemes", "syllables.anything")
@@ -64,7 +65,7 @@ def test_every_eligible_row_meets_every_predicate() -> None:
             r in ("stress", "phonemes") or r.startswith("syllables") for r in meta.requires
         )
         assert lang in meta.languages
-        assert meta.prompt_hints.get(lang)
+        assert template(row.procedure_id, lang)
         assert any(
             c.procedure == row.procedure_id and c.lang == lang and c.satisfied is True
             for c in cases

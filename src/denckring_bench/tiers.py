@@ -8,6 +8,8 @@ from denckring.eval.harness import GoldenCase, golden_cases, unmet_requirements
 from denckring.lang import get_pack
 from pydantic import BaseModel, ConfigDict
 
+from denckring_bench.templates import template
+
 Tier = Literal["A", "B"]
 
 
@@ -67,7 +69,7 @@ def phase1_pool(lang: Lang = "en") -> Pool:
             reason = "tier_b: prosodic requirement"
         elif lang not in meta.languages:
             reason = f"language: not offered in {lang}"
-        elif not meta.prompt_hints.get(lang):
+        elif template(pid, lang) is None:
             reason = f"no_prompt_hint: no {lang} prompt hint"
         elif not any(c.satisfied for c in own):
             reason = "no_satisfied_case: no satisfied golden case"

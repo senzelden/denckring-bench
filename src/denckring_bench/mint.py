@@ -1,9 +1,9 @@
 """Benchmark instances, minted from a seed rather than stored (spec D2).
 
 A task is `(procedure_id, params, lang, seed)`. The parameters that define it are the
-placeholders of the row's prompt hint in `lang` (upstream ADR 0050): those are the only ones
-the prompt can tell the model about, so every other parameter is left unset and the row's
-default applies. Each placeholder is drawn, in sorted name order, by
+placeholders of the row's prompt template in `lang` (the bench's own, `templates`): those are
+the only ones the prompt can tell the model about, so every other parameter is left unset and
+the row's default applies. Each placeholder is drawn, in sorted name order, by
 
 1. a hand-written sampler registered for `(procedure_id, param)` in `SAMPLERS` (never for a
    parameter name alone: ruling R23);
@@ -25,13 +25,13 @@ from functools import cache
 from importlib.metadata import version
 from typing import Any, Literal
 
-from denckring.core.errors import MissingCapability, NoPromptHint
-from denckring.core.hints import placeholders
+from denckring.core.errors import MissingCapability
 from denckring.core.protocol import Lang
 from denckring.core.registry import get
 from denckring.lang import get_pack
 from pydantic import BaseModel, ConfigDict
 
+from denckring_bench.templates import NoPromptTemplate, placeholders, template
 from denckring_bench.tiers import Exclusion, Row, met_cases, phase1_pool
 
 #: The most common SCOWL band: everyday words, so a drawn target is a fair thing to ask for.
@@ -222,10 +222,10 @@ def mint(procedure_id: str, lang: Lang, seed: int) -> Instance:
     removing or reordering rows in the pool leaves every other row's instance unchanged.
     """
     procedure = get(procedure_id)
-    template = procedure.meta.prompt_hints.get(lang)
-    if template is None:
-        raise NoPromptHint(procedure_id, lang)
-    names = sorted(set(placeholders(template)))
+    text = template(procedure_id, lang)
+    if text is None:
+        raise NoPromptTemplate(procedure_id, lang)
+    names = sorted(set(placeholders(text)))
     schema = procedure.params_schema()
     for name in sorted(set(schema.get("required", ())) - set(names)):
         # Ledger R18: a required value the hint cannot state (a `source` text, a data blob)
@@ -274,12 +274,12 @@ def _fixture_instances(lang: Lang) -> dict[str, tuple[Instance, ...]]:
     for case in met_cases(lang):
         if not case.satisfied:
             continue
-        template = get(case.procedure).meta.prompt_hints.get(lang)
-        if template is None:
+        text = template(case.procedure, lang)
+        if text is None:
             continue
         # A placeholder the case leaves unset (or `None`) is one its checker infers from the
         # text (`snowball`'s `start`): the prompt cannot state it, so it cannot be rendered.
-        stated = set(placeholders(template))
+        stated = set(placeholders(text))
         if any(case.params.get(name) is None for name in stated):
             continue
         # Ruling R28: the prompt states only the placeholders, so a case that sets any other

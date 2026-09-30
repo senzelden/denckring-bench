@@ -1,7 +1,11 @@
+import hashlib
+import json
 import re
+from pathlib import Path
+from typing import Any
 
 import pytest
-from denckring import Report, Violation, prompt_hint
+from denckring import Report, Violation
 
 from denckring_bench.mint import Instance, mint, mintable_pool
 from denckring_bench.prompts import (
@@ -16,6 +20,10 @@ from denckring_bench.prompts import (
     render_feedback,
     render_prompt,
 )
+from denckring_bench.templates import render_hint, template_path
+
+#: The prompts of the first full live run (`runs/full-seed1-n1.json`), instance and first prompt.
+LIVE_RUN = Path(__file__).parent / "data" / "full-seed1-n1-prompts.json"
 
 #: The module's own wrapper text, so the pin below fires when it changes.
 FENCE = _FENCE_INSTRUCTION["en"]
@@ -36,6 +44,35 @@ def test_wrapper_text_is_pinned_to_the_template_version() -> None:
     ), "wrapper text changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
+def test_template_file_is_pinned_to_the_template_version() -> None:
+    """Spec D7: the version covers the template text too, so any template edit forces a bump."""
+    digest = hashlib.sha256(template_path("en").read_bytes()).hexdigest()
+    assert (PROMPT_TEMPLATE_VERSION, digest) == (
+        "1",
+        "eb27f3c47bb207ead3ac310d52fa059e59db2620ab03530bedee650691a64bc2",
+    ), "template file changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
+
+
+def _live_run_pairs() -> list[dict[str, Any]]:
+    pairs: list[dict[str, Any]] = json.loads(LIVE_RUN.read_text(encoding="utf-8"))["pairs"]
+    return pairs
+
+
+def test_the_live_run_fixture_covers_the_run() -> None:
+    data = json.loads(LIVE_RUN.read_text(encoding="utf-8"))
+    assert data["prompt_template_version"] == PROMPT_TEMPLATE_VERSION
+    assert len(data["pairs"]) == 44
+
+
+@pytest.mark.parametrize(
+    "pair", _live_run_pairs(), ids=lambda p: str(p["instance"]["procedure_id"])
+)
+def test_the_first_live_runs_prompts_are_reproduced_exactly(pair: dict[str, Any]) -> None:
+    """The prompts that run measured stay reproducible from the bench's own templates."""
+    instance = Instance.model_validate(pair["instance"])
+    assert render_prompt(instance) == pair["prompt"]
+
+
 def test_wrapper_asks_for_exactly_one_fenced_block() -> None:
     assert "```" in FENCE
     assert "single" in FENCE
@@ -43,7 +80,7 @@ def test_wrapper_asks_for_exactly_one_fenced_block() -> None:
 
 @pytest.mark.parametrize("instance", _pool_instances(), ids=lambda i: f"{i.procedure_id}-{i.seed}")
 def test_prompt_carries_rendered_hint_and_fence_instruction(instance: Instance) -> None:
-    hint = prompt_hint(instance.procedure_id, lang=instance.lang, **instance.params)
+    hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     prompt = render_prompt(instance)
     assert prompt.startswith(hint)
     assert prompt.endswith(FENCE)
@@ -55,7 +92,7 @@ def test_non_default_parameter_is_visible() -> None:
         procedure_id="lipogram", lang="en", params={"forbidden": "q"}, seed=None, origin="minted"
     )
     prompt = render_prompt(instance)
-    assert prompt_hint("lipogram", lang="en", forbidden="q") in prompt
+    assert render_hint("lipogram", "en", {"forbidden": "q"}) in prompt
     other = Instance(
         procedure_id="lipogram", lang="en", params={"forbidden": "e"}, seed=None, origin="minted"
     )

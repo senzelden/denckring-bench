@@ -1,0 +1,516 @@
+{
+ "source": "runs/full-seed1-n1.json (first full live run, seed 1, n 1): each record's instance and first prompt, copied verbatim",
+ "prompt_template_version": "1",
+ "pairs": [
+  {
+   "instance": {
+    "procedure_id": "acrostic",
+    "lang": "en",
+    "params": {
+     "target": "prevent",
+     "unit": "line"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a poem of exactly one line per letter of \"prevent\", whose lines begin with those letters, in order.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "anaphora",
+    "lang": "en",
+    "params": {
+     "opening": "finite",
+     "unit": "line"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Begin every line with \"finite\". A line starts only after a line break; a clause starts after every comma, semicolon, colon or line break.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "charade",
+    "lang": "en",
+    "params": {
+     "parts": 2
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a line in which every word, however short, splits cleanly into exactly 2 smaller words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "eodermdrome",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a word or phrase, and nothing else, whose letters, read as one run, trace a closed walk: the run ends on the letter it begins with and never repeats a pair of adjacent letters, in either order.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "epistrophe",
+    "lang": "en",
+    "params": {
+     "closing": "moving",
+     "unit": "clause"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "End every clause with \"moving\". A line ends only at a line break; a clause ends at every comma, semicolon, colon or line break.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "heterogram",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a phrase in which no letter of the alphabet appears more than once.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "lipogram",
+    "lang": "en",
+    "params": {
+     "forbidden": "d"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage that never uses the letter \"d\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "palindrome",
+    "lang": "en",
+    "params": {
+     "unit": "word"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a sentence that reads the same backwards as forwards, word by word.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "pangram",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write one sentence that uses every letter of the alphabet at least once.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "pangrammatic_window",
+    "lang": "en",
+    "params": {
+     "max_length": 82
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Find a run of ordinary prose no longer than 82 letters that contains every letter of the alphabet.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "reverse_snowball",
+    "lang": "en",
+    "params": {
+     "start": 7,
+     "step": -2
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a sentence whose first word has 7 letters and whose words then change length by -2 each, stopping before a word would need fewer than one letter.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "sator_square",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Build a five-by-five square reading the same forwards, backwards, down and up.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "semordnilap",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a list of words and nothing else, every one of them spelling a different word backwards.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "snowball",
+    "lang": "en",
+    "params": {
+     "start": 2,
+     "step": 2
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a sentence whose first word has 2 letter(s) and each later word 2 letter(s) more than the one before.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "supervocalic",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a word or phrase in which each of a, e, i, o and u appears exactly once in the whole text.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "tautogram",
+    "lang": "en",
+    "params": {
+     "initial": "g"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage in which every single word begins with the letter \"g\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "tmesis",
+    "lang": "en",
+    "params": {
+     "minimum": 1
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Split words apart and wedge other words inside them, at least 1 time(s), writing each split as one hyphen-joined run: the word's first piece, the inserted word(s), then its last piece. Use no other hyphens.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "univocalic",
+    "lang": "en",
+    "params": {
+     "vowel": "o"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage in which \"o\" is the only vowel that appears.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "word_ladder",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a chain of real words and nothing else, each the same length as the one before it and differing from it in exactly one letter.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "word_square",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Build a square of words that reads the same across each row as down each column.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "abecedarian",
+    "lang": "en",
+    "params": {
+     "start": "m",
+     "unit": "word"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write words beginning with \"m\", then the next letter of the alphabet, then the next, and so on.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "alliterative_verse",
+    "lang": "en",
+    "params": {
+     "minimum": 3
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Break each line at a caesura and alliterate the stressed syllables across the break, so that at least 3 words in every line share an initial.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "alphabetical_sentence",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a sentence whose words run in alphabetical order.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "beau_present",
+    "lang": "en",
+    "params": {
+     "name": "settling"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a dedication to \"settling\" using only the letters that appear in that name.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "belle_absente",
+    "lang": "en",
+    "params": {
+     "name": "rough"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write one line per letter of \"rough\"; each line omits that letter and uses every other letter of the alphabet.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "bivocalic",
+    "lang": "en",
+    "params": {
+     "vowels": "eo"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage using no vowels but the two in \"eo\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "chronogram",
+    "lang": "en",
+    "params": {
+     "year": 1922
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a phrase whose Roman-numeral letters add up to 1922, counting every i, v, x, l, c, d and m in either case.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "consonantal_lipogram",
+    "lang": "en",
+    "params": {
+     "forbidden": "bfk"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage avoiding every one of the consonants in \"bfk\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "double_acrostic",
+    "lang": "en",
+    "params": {
+     "first": "start",
+     "last": "acted"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write lines whose initials spell \"start\" and whose final letters spell \"acted\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "homoteleuton",
+    "lang": "en",
+    "params": {
+     "final": "u"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage in which every word ends with the letter \"u\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "letter_bank",
+    "lang": "en",
+    "params": {
+     "bank": "groups"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write using only the letters of \"groups\", using every one of them at least once.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "liponym",
+    "lang": "en",
+    "params": {
+     "forbidden": "band"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage that never uses the word \"band\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "monoconsonantal",
+    "lang": "en",
+    "params": {
+     "consonant": "k"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a passage in which the only consonant that appears is \"k\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "pangrammatic_lipogram",
+    "lang": "en",
+    "params": {
+     "forbidden": "h"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a sentence using every letter of the alphabet except \"h\", which must not appear at all.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "pantoum",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Carry the second and fourth lines of each quatrain into the next as its first and third.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "paragram",
+    "lang": "en",
+    "params": {
+     "minimum": 2
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Change one letter of a word to make another, at least 2 time(s) with a different pair each time, and build the sentence on the swaps, keeping both words of each pair in it.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "prisoners_constraint",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write using only letters that stay within the x-height — avoid b, d, f, g, h, j, k, l, p, q, t and y.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "sentence_length_constraint",
+    "lang": "en",
+    "params": {
+     "words": 10
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write so that every sentence contains exactly 10 words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "serial_lipogram",
+    "lang": "en",
+    "params": {
+     "start": "h",
+     "unit": "paragraph"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write one paragraph per letter of the alphabet, 26 in all, starting from \"h\" and wrapping from z back to a, each omitting the letter it is assigned.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "sestina",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write six six-line stanzas on the same six end-words, each stanza taking the previous one's end-words in the order 6, 1, 5, 2, 4, 3; a closing tercet may follow.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "single_sentence",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write the whole piece as one unbroken sentence.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "snowball_sentence",
+    "lang": "en",
+    "params": {
+     "start": 1,
+     "step": 1
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write sentences of 1 word(s), then each one 1 word(s) longer than the one before.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "tautonym",
+    "lang": "en",
+    "params": {},
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write only words built from one letter-string written twice over, each spelled as one unhyphenated word.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "instance": {
+    "procedure_id": "telestich",
+    "lang": "en",
+    "params": {
+     "target": "settle",
+     "unit": "word"
+    },
+    "seed": 7465495678954453016,
+    "origin": "minted"
+   },
+   "prompt": "Write a poem of exactly one word per letter of \"settle\", whose words end with those letters, in order.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  }
+ ]
+}

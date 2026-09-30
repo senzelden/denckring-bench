@@ -1,4 +1,4 @@
-"""Minting rules (spec D2), asserted through upstream's own renderer and checker."""
+"""Minting rules (spec D2), asserted through the bench's renderer and upstream's checker."""
 
 import json
 import random
@@ -8,7 +8,6 @@ from typing import Any
 import denckring
 import pytest
 from denckring.core.errors import InvalidParams
-from denckring.core.hints import placeholders
 from denckring.core.registry import get
 
 from denckring_bench import mint as mint_module
@@ -21,6 +20,7 @@ from denckring_bench.mint import (
     word_source,
 )
 from denckring_bench.prompts import render_prompt
+from denckring_bench.templates import placeholders, render_hint, template
 from denckring_bench.tiers import Row, met_cases, phase1_pool
 
 SEEDS = (0, 1, 2, 7, 1234)
@@ -33,7 +33,9 @@ def mintable() -> list[Row]:
 
 
 def _placeholders(pid: str) -> set[str]:
-    return set(placeholders(get(pid).meta.prompt_hints["en"]))
+    text = template(pid, "en")
+    assert text is not None, pid
+    return set(placeholders(text))
 
 
 def test_same_seed_gives_the_same_instance(mintable: list[Row]) -> None:
@@ -78,7 +80,7 @@ def test_every_minted_instance_is_renderable_and_checkable(mintable: list[Row], 
         assert instance.seed == seed
         assert set(instance.params) == _placeholders(pid), pid
         json.dumps(instance.params)
-        hint = denckring.prompt_hint(pid, lang="en", **instance.params)
+        hint = render_hint(pid, "en", instance.params)
         assert "{" not in hint and "}" not in hint, (pid, hint)
         try:
             denckring.check(pid, "", lang="en", **instance.params)
@@ -104,7 +106,7 @@ def _misfits(pid: str, param: str, sampler: mint_module.Sampler) -> list[str]:
     for draw in range(50):
         value = sampler(random.Random(draw), "en")
         try:
-            denckring.prompt_hint(pid, lang="en", **{**base, param: value})
+            render_hint(pid, "en", {**base, param: value})
         except InvalidParams as error:
             problems.append(f"draw {value!r}: {error}")
     return problems
@@ -228,8 +230,7 @@ def test_word_source_names_the_pinned_lexicon_version() -> None:
 
 def from_fixture_renders(procedure_id: str, params: dict[str, Any]) -> bool:
     """A case is renderable when every placeholder of the row's hint is set (not None)."""
-    template = get(procedure_id).meta.prompt_hints["en"]
-    return all(params.get(name) is not None for name in placeholders(template))
+    return all(params.get(name) is not None for name in _placeholders(procedure_id))
 
 
 def _unstated_non_defaults(procedure_id: str, params: dict[str, Any]) -> dict[str, Any]:

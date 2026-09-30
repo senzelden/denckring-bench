@@ -1,8 +1,9 @@
 """Render the prompts for a benchmark instance (spec D5, D6).
 
-A prompt is upstream's parameter-rendered hint plus a fixed wrapper. Nothing in the prompt path
-is model-generated. The wrapper asks for exactly one fenced block because extraction takes the
-text from exactly one (ruling R13).
+A prompt is the row's bench-owned template rendered with the instance's parameters
+(`templates.render_hint`) plus a fixed wrapper. Nothing in the prompt path is model-generated.
+The wrapper asks for exactly one fenced block because extraction takes the text from exactly
+one (ruling R13).
 
 A repair prompt (spec D5, ruling R31) is rendered from a `Report` alone: a lead line, the score,
 one line per violation, then the same fence instruction the first prompt ended with.
@@ -10,12 +11,14 @@ one line per violation, then the same fence instruction the first prompt ended w
 
 import json
 
-from denckring import Report, Violation, prompt_hint
+from denckring import Report, Violation
 from denckring.core.protocol import Lang
 
 from denckring_bench.mint import Instance
+from denckring_bench.templates import render_hint
 
-#: Bump whenever the wrapper text changes; recorded in the run manifest (spec D7).
+#: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
+#: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
 PROMPT_TEMPLATE_VERSION: str = "1"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
@@ -62,9 +65,9 @@ def _fence_instruction(lang: Lang) -> str:
 
 
 def render_prompt(instance: Instance) -> str:
-    """The hint rendered with the instance's parameters, then the fence instruction."""
+    """The row's template rendered with the instance's parameters, then the fence instruction."""
     instruction = _fence_instruction(instance.lang)
-    hint = prompt_hint(instance.procedure_id, lang=instance.lang, **instance.params)
+    hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     return f"{hint}\n\n{instruction}"
 
 

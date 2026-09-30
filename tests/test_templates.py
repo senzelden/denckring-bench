@@ -1,0 +1,302 @@
+"""The bench's prompt templates: the renderer's rules and the guards that keep each template
+honest about its checker (spec D6).
+
+The templates were copied from denckring's audited hints; the guards that protected them there
+(upstream `tests/test_prompt_hints.py`) now run here, against the bench's text and the
+installed checkers. They assert rules, not wording, so a template rewritten for a good reason
+stays green as long as it still obeys them.
+"""
+
+import re
+from typing import Any
+
+import pytest
+from denckring import check
+from denckring.core.errors import InvalidParams
+from denckring.core.protocol import Lang
+from denckring.core.registry import all_procedures
+from denckring.core.text import _CLAUSE_BREAK
+from denckring.eval.harness import golden_cases
+from pydantic import BaseModel
+
+from denckring_bench import templates as templates_module
+from denckring_bench.mint import from_fixture, mint, mintable_pool
+from denckring_bench.templates import (
+    COMPOSITES,
+    CompositeTemplate,
+    NoPromptTemplate,
+    UnsetTemplateParameter,
+    placeholders,
+    render_hint,
+    show,
+    template,
+    templates,
+)
+
+PROCEDURES = all_procedures()
+TEMPLATES = dict(templates("en"))
+IDS = sorted(TEMPLATES)
+
+
+def _properties(pid: str) -> dict[str, Any]:
+    properties: dict[str, Any] = PROCEDURES[pid].params_schema().get("properties", {})
+    return properties
+
+
+# --- the renderer ---------------------------------------------------------------------------
+
+
+def test_there_are_english_templates() -> None:
+    assert TEMPLATES
+
+
+def test_a_minted_parameter_reaches_the_prompt() -> None:
+    assert '"q"' in render_hint("lipogram", "en", {"forbidden": "q"})
+    assert '"q"' not in render_hint("lipogram", "en", {})
+
+
+def test_parameters_are_validated_as_check_validates_them() -> None:
+    with pytest.raises(InvalidParams):
+        render_hint("lipogram", "en", {"forbidden": "qq"})
+    with pytest.raises(InvalidParams):
+        check("lipogram", "text", lang="en", forbidden="qq")
+    with pytest.raises(InvalidParams):
+        render_hint("lipogram", "en", {"forbiden": "q"})
+
+
+def test_a_value_the_validator_normalises_is_rendered_normalised() -> None:
+    assert '"a"' in render_hint("abecedarian", "en", {"start": "A"})
+
+
+def test_a_list_renders_as_its_items_joined_by_comma_and_space() -> None:
+    assert show([5, 7, 5]) == "5, 7, 5"
+    assert show(("a", "b")) == "a, b"
+    assert show("abc") == "abc", "a string is a sequence too, and is kept whole"
+    pid, param = next(
+        (pid, name)
+        for pid in IDS
+        if pid not in COMPOSITES
+        for name in placeholders(TEMPLATES[pid])
+        if _properties(pid).get(name, {}).get("type") == "array"
+    )
+    values = [5, 7, 5] if _properties(pid)[param]["items"].get("type") == "integer" else ["x", "y"]
+    assert show(values) in render_hint(pid, "en", {param: values})
+
+
+def test_a_placeholder_left_unset_is_refused_by_name() -> None:
+    pid = next(
+        pid
+        for pid in IDS
+        if pid not in COMPOSITES
+        and not PROCEDURES[pid].params_schema().get("required")
+        and any(
+            PROCEDURES[pid].params_model().model_fields[name].get_default() is None
+            and not PROCEDURES[pid].params_model().model_fields[name].is_required()
+            for name in placeholders(TEMPLATES[pid])
+        )
+    )
+    with pytest.raises(UnsetTemplateParameter) as raised:
+        render_hint(pid, "en", {})
+    assert raised.value.param in placeholders(TEMPLATES[pid])
+
+
+def test_a_row_without_a_template_in_the_language_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No fallback to another language, and no fallback to upstream's catalogue."""
+    with pytest.raises(NoPromptTemplate):
+        render_hint("lipogram", "de", {})
+    assert template("lipogram", "de") is None
+    without = {pid: text for pid, text in TEMPLATES.items() if pid != "lipogram"}
+    monkeypatch.setattr(templates_module, "templates", lambda lang: without)
+    with pytest.raises(NoPromptTemplate):
+        render_hint("lipogram", "en", {})
+
+
+def test_a_composite_row_is_refused_and_never_in_the_pool() -> None:
+    """Ruling R19's composite rendering is not carried over: no composite is in the pool."""
+    rows, _ = mintable_pool("en")
+    assert not COMPOSITES & {r.procedure_id for r in rows}
+    for pid in COMPOSITES:
+        with pytest.raises(CompositeTemplate):
+            render_hint(pid, "en", {})
+
+
+def test_an_empty_template_counts_as_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(templates_module, "templates", lambda lang: {"lipogram": ""})
+    assert template("lipogram", "en") is None
+
+
+# --- guards ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("pid", IDS)
+def test_every_template_belongs_to_a_registered_row(pid: str) -> None:
+    assert pid in PROCEDURES, f"{pid}: a template for no installed row"
+
+
+@pytest.mark.parametrize("pid", IDS)
+def test_every_placeholder_names_a_parameter_of_its_row(pid: str) -> None:
+    """A placeholder naming no parameter can never be filled."""
+    named = placeholders(TEMPLATES[pid])
+    unknown = sorted(set(named) - set(_properties(pid)))
+    assert not unknown, f"{pid}: placeholders {unknown} name no parameter"
+
+
+#: How an English template names each mark `clause_spans` splits on; it also cuts at every
+#: line break.
+CLAUSE_MARK_NAMES: dict[str, str] = {
+    ",": "comma",
+    ";": "semicolon",
+    ":": "colon",
+    "\n": "line break",
+}
+
+
+def _clause_unit_rows() -> list[str]:
+    return [pid for pid in IDS if "clause" in _properties(pid).get("unit", {}).get("enum", [])]
+
+
+def test_there_is_a_clause_unit_row_to_guard() -> None:
+    assert _clause_unit_rows(), "no template of a clause-unit row: is the unit schema still read?"
+
+
+def test_every_clause_break_mark_has_an_english_name() -> None:
+    assert set(_CLAUSE_BREAK) <= set(CLAUSE_MARK_NAMES), "name the new mark for the templates"
+
+
+@pytest.mark.parametrize("pid", _clause_unit_rows())
+def test_a_clause_unit_template_names_every_mark_that_ends_a_clause(pid: str) -> None:
+    """A clause is whatever `clause_spans` cuts at, not a grammatical clause, and the prompt
+    is the only place a writer can learn where the cuts fall."""
+    marks = [*_CLAUSE_BREAK, "\n"]
+    unnamed = [mark for mark in marks if CLAUSE_MARK_NAMES[mark] not in TEMPLATES[pid]]
+    assert not unnamed, f"{pid}: the template never says a clause ends at {unnamed}"
+
+
+#: A quoted literal: straight or curly, double or single. A straight single quote opens only
+#: where no letter precedes it and closes only where none follows, so the apostrophes of
+#: "don't" and "one's" are not quotes. A curly closing quote doubles as the typographic
+#: apostrophe, so it closes only before a non-letter. One holding a placeholder quotes the
+#: instance's value ("{forbidden}") and is skipped.
+QUOTED = re.compile(
+    r"\"([^\"]*)\""
+    r"|“([^”]*)”"
+    r"|(?<!\w)'([^'\s](?:[^']*\S)?)'(?!\w)"
+    r"|‘(.+?)’(?!\w)"
+)
+#: The phrase an example marker introduces, up to the next clause punctuation.
+EXAMPLE_PHRASE = re.compile(
+    r"\b(?:such as|as in|e\.g\.|for example|for instance|like),?\s+([^;:.()]+?)(?=[,;:.()]|$)",
+    re.IGNORECASE,
+)
+#: "as stressed spells desserts": an example given as a worked transformation.
+WORKED_EXAMPLE = re.compile(r"\bas (\w+) (?:spells|becomes|reads|turns into) (\w+)", re.IGNORECASE)
+_QUOTE_MARKS = "\"'“‘"
+
+
+def template_examples(text: str) -> list[str]:
+    """Every example a template offers: quoted literals, listed items and worked examples."""
+    found = [
+        literal
+        for match in QUOTED.finditer(text)
+        if (literal := next((group for group in match.groups() if group), ""))
+        and "{" not in literal
+    ]
+    for match in EXAMPLE_PHRASE.finditer(text):
+        phrase = match.group(1)
+        if not any(mark in phrase for mark in _QUOTE_MARKS):
+            found += [item.strip() for item in re.split(r",| or | and ", phrase) if item.strip()]
+    for match in WORKED_EXAMPLE.finditer(text):
+        found += [match.group(1), match.group(2)]
+    return found
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('Omit "{forbidden}" and write "abso-bloody-lutely".', ["abso-bloody-lutely"]),
+        ("Write “tartar”.", ["tartar"]),
+        ("Write 'tartar' twice.", ["tartar"]),
+        ("Write ‘tartar’ twice.", ["tartar"]),
+        ("Use doubled words, such as tartar or couscous.", ["tartar", "couscous"]),
+        ("Split words, as in abso bloody lutely.", ["abso bloody lutely"]),
+        ("Use doubled words, e.g. couscous.", ["couscous"]),
+        ("Use doubled words, for example couscous.", ["couscous"]),
+        ("Use doubled words, for instance couscous.", ["couscous"]),
+        ("Use doubled words like couscous.", ["couscous"]),
+        # The upstream semordnilap hint at 88d8b49: the leak the guard exists for.
+        (
+            "Write a list of words and nothing else, every one of them spelling a different"
+            " word backwards, as stressed spells desserts.",
+            ["stressed", "desserts"],
+        ),
+        ("Change a letter, as cat becomes cut.", ["cat", "cut"]),
+        # Apostrophes inside or after a word are not quotes.
+        ("Don't repeat one's words or the writers' lines.", []),
+        ("Don’t repeat one’s words.", []),
+    ],
+)
+def test_template_examples_finds_every_kind_of_example(text: str, expected: list[str]) -> None:
+    assert template_examples(text) == expected
+
+
+#: Values for template slots that default to `None` ("inferred") and that no golden case of
+#: the row sets, so an example can still be judged against a task.
+UNFIXTURED_SLOTS: dict[str, dict[str, Any]] = {
+    "ideenwuerfeln": {"headword": "Zeit"},
+    "llull_figure": {"level": "absolute"},
+    "renga": {"links": 3},
+    "reverse_snowball": {"start": 6},
+    "serial_lipogram": {"start": "a"},
+    "snowball": {"start": 1},
+    "snowball_sentence": {"start": 1},
+}
+
+
+def _default_values(model: type[BaseModel]) -> dict[str, Any]:
+    return {
+        name: field.get_default(call_default_factory=True)
+        for name, field in model.model_fields.items()
+        if not field.is_required() and field.get_default(call_default_factory=True) is not None
+    }
+
+
+def _judged_params(pid: str) -> list[dict[str, Any]]:
+    """Every task the template can state: its defaults (or, where they do not fill it, each
+    golden case's params), plus every instance the bench mints or takes from a fixture."""
+    procedure = PROCEDURES[pid]
+    unfilled = set(placeholders(TEMPLATES[pid])) - set(_default_values(procedure.params_model()))
+    judged: list[dict[str, Any]]
+    if not unfilled and not procedure.params_schema().get("required"):
+        judged = [{}]
+    else:
+        cases = [case for case in golden_cases() if case.procedure == pid and case.lang == "en"]
+        judged = [dict(case.params) for case in cases if unfilled <= set(case.params)] or [
+            {**UNFIXTURED_SLOTS.get(pid, {}), **case.params} for case in cases
+        ]
+    pool = {row.procedure_id for row in mintable_pool("en")[0]}
+    if pid in pool:
+        judged += [mint(pid, "en", seed).params for seed in range(5)]
+        judged += [instance.params for instance in from_fixture(pid, "en")]
+    return judged
+
+
+@pytest.mark.parametrize("pid", IDS)
+def test_no_example_in_a_template_is_itself_a_passing_answer(pid: str) -> None:
+    """A template states the task; it never hands over an answer.
+
+    The prompt is the template and a wrapper, so an example that satisfies the checker on
+    its own turns the row into a copying test: "such as couscous" in the tautonym hint made
+    "couscous" a perfect score.
+    """
+    for example in template_examples(TEMPLATES[pid]):
+        for params in _judged_params(pid):
+            report = check(pid, example, lang="en", **params)
+            assert not report.satisfied, f"{pid}: the example {example!r} passes {params}"
+
+
+def test_the_example_guard_judges_every_pool_row() -> None:
+    lang: Lang = "en"
+    for row in mintable_pool(lang)[0]:
+        assert _judged_params(row.procedure_id), row.procedure_id
