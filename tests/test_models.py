@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable, Iterator
 from typing import Any, cast
 
 import anthropic
@@ -11,6 +12,7 @@ from denckring_bench.models import (
     Completion,
     FakeModel,
     Model,
+    ModelCallError,
     SamplingParams,
     Turn,
 )
@@ -31,14 +33,30 @@ def _message(content: list[dict[str, Any]], **overrides: Any) -> Message:
     return Message.model_validate(data)
 
 
+class _Stream:
+    """What `messages.stream(...)` returns: a context manager over the final message."""
+
+    def __init__(self, response: Message) -> None:
+        self.response = response
+
+    def __enter__(self) -> "_Stream":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def get_final_message(self) -> Message:
+        return self.response
+
+
 class _Messages:
     def __init__(self, response: Message) -> None:
         self.response = response
         self.calls: list[dict[str, Any]] = []
 
-    def create(self, **kwargs: Any) -> Message:
+    def stream(self, **kwargs: Any) -> _Stream:
         self.calls.append(kwargs)
-        return self.response
+        return _Stream(self.response)
 
 
 class _StubClient:
@@ -137,7 +155,7 @@ def test_sdk_errors_propagate() -> None:
     class Boom:
         class messages:  # noqa: N801
             @staticmethod
-            def create(**_: Any) -> Message:
+            def stream(**_: Any) -> _Stream:
                 raise RuntimeError("boom")
 
     model = AnthropicModel(client=cast(anthropic.Anthropic, Boom()))
@@ -189,9 +207,9 @@ class _Sequence:
         self.responses = responses
         self.calls: list[dict[str, Any]] = []
 
-    def create(self, **kwargs: Any) -> Message:
+    def stream(self, **kwargs: Any) -> _Stream:
         self.calls.append(kwargs)
-        return self.responses[len(self.calls) - 1]
+        return _Stream(self.responses[len(self.calls) - 1])
 
 
 def _conversing(responses: list[Message]) -> tuple[AnthropicModel, _Sequence]:
@@ -258,46 +276,188 @@ def test_fake_model_converses_on_the_latest_prompt() -> None:
     assert (first.prompt, first.completion.text, second.completion.text) == ("a", "A", "B")
 
 
-def test_replayed_blocks_reach_the_wire_as_the_api_sent_them() -> None:
-    """Through the real SDK serialiser, over a mock transport (no socket is opened)."""
-    returned = [
-        {
-            "id": "msg_1",
-            "type": "message",
-            "role": "assistant",
-            "model": "claude-sonnet-5-5",
-            "content": [_thinking("", "sig-abc"), _text("```\nfirst\n```")],
-            "stop_reason": "end_turn",
-            "stop_sequence": None,
-            "usage": {"input_tokens": 1, "output_tokens": 1},
-        },
-        {
-            "id": "msg_2",
-            "type": "message",
-            "role": "assistant",
-            "model": "claude-sonnet-5-5",
-            "content": [_text("second")],
-            "stop_reason": "end_turn",
-            "stop_sequence": None,
-            "usage": {"input_tokens": 1, "output_tokens": 1},
-        },
-    ]
-    bodies: list[dict[str, Any]] = []
+# --- the wire (rulings R32, R53) -------------------------------------------------------------
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        bodies.append(json.loads(request.content))
-        return httpx.Response(200, json=returned[len(bodies) - 1])
 
+def _sse(event: str, data: dict[str, Any]) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _sse_body(message: dict[str, Any]) -> str:
+    """`message` as the Messages API streams it: the event sequence of its streaming docs.
+
+    `message_start` carries the message with no content and no stop reason; each block opens
+    empty (`content_block_start`), fills by deltas and closes; `message_delta` brings the stop
+    reason, any stop details and the cumulative output tokens; `message_stop` ends it.
+    """
+    usage = message["usage"]
+    start = {
+        **message,
+        "content": [],
+        "stop_reason": None,
+        "stop_sequence": None,
+        "usage": {"input_tokens": usage["input_tokens"], "output_tokens": 1},
+    }
+    events = [_sse("message_start", {"type": "message_start", "message": start})]
+    events.append(_sse("ping", {"type": "ping"}))
+    for index, block in enumerate(message["content"]):
+        if block["type"] == "thinking":
+            empty = {"type": "thinking", "thinking": "", "signature": ""}
+            deltas = [{"type": "thinking_delta", "thinking": block["thinking"]}]
+            deltas.append({"type": "signature_delta", "signature": block["signature"]})
+        else:
+            empty = {"type": "text", "text": ""}
+            text = block["text"]
+            half = len(text) // 2  # two deltas, so accumulation is exercised
+            deltas = [{"type": "text_delta", "text": part} for part in (text[:half], text[half:])]
+        events.append(
+            _sse(
+                "content_block_start",
+                {"type": "content_block_start", "index": index, "content_block": empty},
+            )
+        )
+        for delta in deltas:
+            events.append(
+                _sse(
+                    "content_block_delta",
+                    {"type": "content_block_delta", "index": index, "delta": delta},
+                )
+            )
+        events.append(_sse("content_block_stop", {"type": "content_block_stop", "index": index}))
+    end: dict[str, Any] = {
+        "stop_reason": message["stop_reason"],
+        "stop_sequence": message["stop_sequence"],
+    }
+    if "stop_details" in message:
+        end["stop_details"] = message["stop_details"]
+    events.append(
+        _sse(
+            "message_delta",
+            {
+                "type": "message_delta",
+                "delta": end,
+                "usage": {"output_tokens": usage["output_tokens"]},
+            },
+        )
+    )
+    events.append(_sse("message_stop", {"type": "message_stop"}))
+    return "".join(events)
+
+
+def _wire_model(
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> AnthropicModel:
+    """An `AnthropicModel` over the real SDK and a mock transport (no socket is opened)."""
     sdk = anthropic.Anthropic(
-        api_key="not-a-real-key", http_client=httpx.Client(transport=httpx.MockTransport(handler))
+        api_key="not-a-real-key",
+        max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
     # Only `messages` is borrowed, so the suite's network guard still sees a stub client.
     stub = type("Stub", (), {"messages": sdk.messages})()
-    model = AnthropicModel(client=cast(anthropic.Anthropic, stub))
+    return AnthropicModel(client=cast(anthropic.Anthropic, stub))
+
+
+def _streaming(returned: list[dict[str, Any]], bodies: list[dict[str, Any]]) -> AnthropicModel:
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            text=_sse_body(returned[len(bodies) - 1]),
+        )
+
+    return _wire_model(handler)
+
+
+def _returned(content: list[dict[str, Any]], **overrides: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "id": "msg_1",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5-20260101",
+        "content": content,
+        "stop_reason": "end_turn",
+        "stop_sequence": None,
+        "usage": {"input_tokens": 13, "output_tokens": 29},
+    }
+    data.update(overrides)
+    return data
+
+
+def test_replayed_blocks_reach_the_wire_as_the_api_sent_them() -> None:
+    """Through the real SDK, streamed as SSE and serialised back, over a mock transport."""
+    returned = [
+        _returned([_thinking("I weigh it.", "sig-abc"), _text("```\nfirst\n```")]),
+        _returned([_text("second")], id="msg_2"),
+    ]
+    bodies: list[dict[str, Any]] = []
+    model = _streaming(returned, bodies)
     first = model.converse((), "write", params=SamplingParams())
     model.converse([first], "fix", params=SamplingParams())
+    assert all(body["stream"] is True for body in bodies)
     assert bodies[1]["messages"] == [
         {"role": "user", "content": "write"},
         {"role": "assistant", "content": returned[0]["content"]},
         {"role": "user", "content": "fix"},
     ]
+
+
+def test_a_streamed_answer_records_what_the_message_says() -> None:
+    returned = [_returned([_thinking("hm", "sig"), _text("Hello, "), _text("world")])]
+    bodies: list[dict[str, Any]] = []
+    c = _streaming(returned, bodies).complete("p", params=SamplingParams(effort="high"))
+    assert (c.text, c.stop_reason, c.refusal_category) == ("Hello, world", "end_turn", None)
+    assert (c.input_tokens, c.output_tokens, c.model) == (13, 29, "claude-sonnet-5-5-20260101")
+    assert c.latency_s >= 0.0
+    assert bodies[0]["output_config"] == {"effort": "high"}
+
+
+def test_a_streamed_refusal_keeps_its_category() -> None:
+    details = {"type": "refusal", "category": "cyber", "explanation": "no"}
+    returned = [_returned([], stop_reason="refusal", stop_details=details)]
+    c = _streaming(returned, []).complete("p", params=SamplingParams())
+    assert (c.text, c.stop_reason, c.refusal_category) == ("", "refusal", "cyber")
+
+
+def test_any_max_tokens_is_sent() -> None:
+    """The SDK refuses a non-streaming request this large client-side (ruling R53)."""
+    bodies: list[dict[str, Any]] = []
+    model = _streaming([_returned([_text("ok")])], bodies)
+    assert model.complete("p", params=SamplingParams(max_tokens=128000)).text == "ok"
+    assert bodies[0]["max_tokens"] == 128000
+
+
+def test_a_stream_cut_mid_body_is_a_model_call_error() -> None:
+    def body() -> Iterator[bytes]:
+        yield _sse_body(_returned([_text("partial")]))[:200].encode()
+        raise httpx.RemoteProtocolError("peer closed connection")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, headers={"content-type": "text/event-stream"}, stream=_Body(body())
+        )
+
+    model = _wire_model(handler)
+    with pytest.raises(ModelCallError, match="RemoteProtocolError while streaming") as info:
+        model.complete("p", params=SamplingParams())
+    assert isinstance(info.value.__cause__, httpx.RemoteProtocolError)
+
+
+def test_an_api_error_event_is_the_sdks_api_error() -> None:
+    error = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        text = _sse("error", error)
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=text)
+
+    with pytest.raises(anthropic.APIError):
+        _wire_model(handler).complete("p", params=SamplingParams())
+
+
+class _Body(httpx.SyncByteStream):
+    def __init__(self, chunks: Iterator[bytes]) -> None:
+        self.chunks = chunks
+
+    def __iter__(self) -> Iterator[bytes]:
+        return self.chunks

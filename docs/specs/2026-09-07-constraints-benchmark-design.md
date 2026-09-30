@@ -248,7 +248,14 @@ breakdowns; tokens and latency; and a failure taxonomy keyed on `violation.rule`
 **As built for Phase 1.** Headline `pass@1` and `score@1` are over *scored* instances, those
 whose text was extracted. Beside them go `pass@1 strict`, which counts every unscored instance
 as a failure, and the extraction-failure rate: empty, ambiguous and refused answers plus
-failed model calls, over all instances. Publishing both pass figures stops them being
+failed model calls, over all instances. A failed model call is one that failed at the provider
+or in transport: the `anthropic` SDK's API errors (`APIError`, which covers connection, timeout
+and status errors) and the bench's `ModelCallError` (a connection lost mid-stream, or a test
+double's simulated failure). Only those are recorded per instance (R22, narrowed by R54, 2026-09-30).
+Any other exception from a model call, a `ValueError` or `TypeError` say, is a bug and ends the
+run with its journal kept (D7), as a checker bug does: a paid run at `--max-tokens 32000` once
+recorded the SDK's client-side refusal of a long non-streaming request as 132 identical errors
+and still wrote a result. Publishing both pass figures stops them being
 confused, at the cost of two pass numbers per run. Aggregates split by family and by proof
 kind (D4). The failure taxonomy maps each `violation.rule` to one of seven classes
 (`data/failure_classes.toml`, one-line definitions: excluded letter, letter inventory, word
@@ -410,7 +417,8 @@ same for each repair attempt, feedback prompt included; it is journalled once it
 policy one check applied, a check parameter that is `null` where a procedure compares no letters,
 so it differs between rows of one healthy run. It stays on each record's `Report`. Two scored
 records whose remaining provenance differs make the run fail rather than publish a mixed number.
-So that such a failure, a checker bug or a Ctrl-C does not discard completions already paid for,
+So that such a failure, a checker bug, a model-call exception that is not an API error (D5, R54)
+or a Ctrl-C does not discard completions already paid for,
 `run` appends the manifest as known before the first model call and then each record, as it
 lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written. A record is
 journalled when its repair chain ends, so a crash mid-chain loses that one instance's attempts.
@@ -427,6 +435,12 @@ that direct URL and, for a local git checkout, `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty. A number measured on unreleased code then says which
 code. Because it spends money on that code, a live run refuses such an install unless given
 `--allow-unreleased-upstream`; a `--fake` run needs no flag and records the field all the same.
+
+Every request is streamed (R53, 2026-09-30) and read back with the SDK's `get_final_message()`,
+so any `max_tokens` works: the SDK refuses a non-streaming request it estimates will run past ten
+minutes. The final message is the accumulated `Message` the non-streaming call returns, so text,
+stop reason, refusal category, usage, model and the content blocks replayed in repair (thinking
+included) are unchanged; latency still measures the whole call, first byte to last.
 
 There is no temperature, since the default model rejects non-default sampling, so `effort` is
 the recorded knob. The CLI sends it explicitly (`high` unless `--effort` says otherwise), since

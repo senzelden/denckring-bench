@@ -1,5 +1,10 @@
 """Model clients: send a prompt, alone or after earlier turns, get one recorded completion.
 
+Every Anthropic request is streamed and read back through the SDK's `get_final_message()`
+(ruling R53): a non-streaming request with a large `max_tokens` is refused client-side by the
+SDK, and streaming keeps the connection alive for as long as the answer takes. The final message
+is the same `Message` the non-streaming call returns, so everything recorded from it is too.
+
 No sampling knobs beyond `max_tokens` and `effort`: the default model rejects non-default
 temperature/top_p. No refusal `fallbacks` either: a fallback would silently swap the model being
 measured, so a refusal is recorded as a refusal.
@@ -13,11 +18,22 @@ from dataclasses import dataclass
 from typing import Literal, Protocol, cast
 
 import anthropic
+import httpx2
+from anthropic.lib.streaming import MessageStreamManager
 from anthropic.types import ContentBlock, Message, MessageParam
-from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
 from pydantic import BaseModel, ConfigDict
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
+
+
+class ModelCallError(Exception):
+    """A model call failed in transport or at the provider, not in this repository's code.
+
+    The run loop records it per instance (ruling R22, narrowed by R54), as it does the
+    `anthropic` SDK's own API errors. Test doubles raise it to simulate a failed call;
+    `AnthropicModel` raises it only for a transport error while reading a stream, which the SDK
+    does not wrap in its own error hierarchy.
+    """
 
 
 class Completion(BaseModel):
@@ -105,15 +121,29 @@ class AnthropicModel:
         return Turn(prompt=prompt, completion=completion, replay=response.content)
 
     def _send(self, messages: list[MessageParam], params: SamplingParams) -> Message:
-        """The one place a request leaves the process (the test suite guards it)."""
-        request: MessageCreateParamsNonStreaming = {
-            "model": self.id,
-            "max_tokens": params.max_tokens,
-            "messages": messages,
-        }
-        if params.effort is not None:
-            request["output_config"] = {"effort": params.effort}
-        return self._client.messages.create(**request)
+        """The one place a request leaves the process (the test suite guards it).
+
+        Streams the request and returns the SDK's accumulated final message (ruling R53).
+        """
+        try:
+            with self._stream(messages, params) as stream:
+                return stream.get_final_message()
+        except httpx2.TransportError as exc:
+            # A connection lost mid-stream surfaces from the body iterator unwrapped; the SDK
+            # wraps (and retries) only the errors of opening the request.
+            raise ModelCallError(f"{type(exc).__name__} while streaming: {exc}") from exc
+
+    def _stream(self, messages: list[MessageParam], params: SamplingParams) -> MessageStreamManager:
+        if params.effort is None:
+            return self._client.messages.stream(
+                model=self.id, max_tokens=params.max_tokens, messages=messages
+            )
+        return self._client.messages.stream(
+            model=self.id,
+            max_tokens=params.max_tokens,
+            messages=messages,
+            output_config={"effort": params.effort},
+        )
 
 
 def _replay(turn: Turn) -> list[ContentBlock]:

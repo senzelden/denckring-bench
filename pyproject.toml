@@ -10,6 +10,7 @@ authors = [{ name = "Dennis Senzel", email = "dennis.senzel@posteo.com" }]
 dependencies = [
     "denckring[en]==0.3.1",
     "anthropic>=1.9,<2",
+    "httpx2>=2.13.1",
     "pydantic>=2.7",
     "typer>=0.12",
 ]
@@ -25,7 +26,7 @@ build-backend = "hatchling.build"
 packages = ["src/denckring_bench"]
 
 [dependency-groups]
-dev = ["pytest", "mypy", "ruff", "httpx2>=2.13.1"]
+dev = ["pytest", "mypy", "ruff"]
 
 [tool.ruff]
 line-length = 100

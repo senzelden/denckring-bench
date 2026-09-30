@@ -1,8 +1,10 @@
 """The Phase 1 run loop: plan, render, complete, extract, check (spec Phase 1).
 
-A model call that raises is caught per instance and recorded, so one network error cannot lose a
-run (ruling R22). Rendering and checking are not guarded: an exception there is a bug in this
-repository or upstream, and hiding it would publish a wrong number.
+A model call that fails at the provider or in transport (an `anthropic.APIError`, or a
+`ModelCallError`) is caught per instance and recorded, so one network error cannot lose a run
+(ruling R22, narrowed by R54). Any other exception from a model call, like one from rendering
+or checking, is a bug in this repository, upstream or the SDK's use, and ends the run: hiding it
+would publish a wrong number, as 132 identical "errors" once did.
 
 Because those exceptions (and a Ctrl-C) still end the run, each record is appended to a journal
 as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
@@ -27,6 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
+import anthropic
 from denckring import Report, check
 from denckring.core.protocol import Lang
 
@@ -52,7 +55,7 @@ from denckring_bench.manifest import (
     run_provenance,
 )
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
-from denckring_bench.models import Completion, Model, SamplingParams, Turn
+from denckring_bench.models import Completion, Model, ModelCallError, SamplingParams, Turn
 from denckring_bench.prompts import (
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
@@ -107,7 +110,7 @@ def _attempt(
     error: str | None = None
     try:
         turn = model.converse(tuple(history), prompt, params=params)
-    except Exception as exc:  # ruling R22: any model failure is this instance's, not the run's
+    except (anthropic.APIError, ModelCallError) as exc:  # rulings R22, R54: this instance's
         error = f"{type(exc).__name__}: {exc}"
     extraction = None
     report = None

@@ -20,8 +20,8 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
         self: AnthropicModel, messages: list[MessageParam], params: SamplingParams
     ) -> Message:
         if isinstance(self._client, anthropic.Anthropic):
-            # `pytest.fail` raises a BaseException, which the run loop's per-instance
-            # `except Exception` (ruling R22) cannot swallow into an error record.
+            # `pytest.fail` raises a BaseException, which the run loop's per-instance catch
+            # (API errors only, rulings R22 and R54) could never swallow into an error record.
             pytest.fail("test reached the network: AnthropicModel._send with a real client")
         return _real_send(self, messages, params)
 

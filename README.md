@@ -31,7 +31,9 @@ uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with rep
 uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness answers
 ```
 
-A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv). If
+A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv), streaming
+each request so any `--max-tokens` works. An API or connection error is recorded against its
+instance; any other exception ends the run and keeps the journal. If
 `denckring` is installed from a checkout rather than PyPI, it also needs
 `--allow-unreleased-upstream`; the manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
 given.

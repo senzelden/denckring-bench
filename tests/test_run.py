@@ -5,13 +5,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import anthropic
+import httpx2 as httpx
 import pytest
 from denckring import check
 
 from denckring_bench import run as run_module
 from denckring_bench.manifest import Manifest
 from denckring_bench.mint import from_fixture, mint, mintable_pool
-from denckring_bench.models import Completion, FakeModel, SamplingParams, Turn
+from denckring_bench.models import Completion, FakeModel, ModelCallError, SamplingParams, Turn
 from denckring_bench.prompts import render_prompt
 from denckring_bench.run import InstanceRecord, plan_instances, run, run_instance
 from denckring_bench.tiers import Row, met_cases
@@ -134,11 +136,54 @@ def test_model_exception_is_recorded_not_raised(fixture_rows: list[Row]) -> None
     instance = from_fixture(row.procedure_id, "en")[0]
 
     def boom(prompt: str) -> str:
-        raise ConnectionError("network down")
+        raise ModelCallError("network down")
 
     record = run_instance(instance, row, FakeModel(boom), PARAMS)
-    assert record.error == "ConnectionError: network down"
+    assert record.error == "ModelCallError: network down"
     assert (record.completion, record.extraction, record.report) == (None, None, None)
+
+
+def test_an_sdk_api_error_is_recorded_per_instance(rows: list[Row]) -> None:
+    """Ruling R54: the `anthropic` SDK's API errors are this instance's, not the run's."""
+    request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+
+    def down(prompt: str) -> Completion:
+        raise anthropic.APIConnectionError(request=request)
+
+    model = Scripted([lambda p: _completion("x"), down])
+    result = run(
+        rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=4, excluded=[]
+    )  # fmt: skip
+    assert model.calls == 4
+    assert [r.error for r in result.records] == [
+        None, "APIConnectionError: Connection error.", None, "APIConnectionError: Connection error."
+    ]  # fmt: skip
+    assert result.aggregates.error == 2
+
+
+@pytest.mark.parametrize("error", [ValueError, TypeError, KeyError])
+def test_a_model_bug_ends_the_run_and_keeps_the_journal(
+    rows: list[Row], tmp_path: Path, error: type[Exception]
+) -> None:
+    """Ruling R54: a model call that raises anything but an API error is a bug, not a record.
+
+    A `ValueError` like the SDK's client-side refusal of a long non-streaming request would
+    otherwise be recorded once per instance and published as a run of errors.
+    """
+
+    def bug(prompt: str) -> Completion:
+        raise error("Streaming is required")
+
+    model = Scripted([lambda p: _completion("x"), lambda p: _completion("x"), bug])
+    journal = tmp_path / "run.json.jsonl"
+    with pytest.raises(error, match="Streaming is required"):
+        run(
+            rows, model, PARAMS, lang="en", seed=0, n=1, origin="minted", limit=5,
+            excluded=[], journal=journal,
+        )  # fmt: skip
+    assert model.calls == 3
+    _, records = _journal_lines(journal)
+    assert len(records) == 2 and all(r.error is None for r in records)
 
 
 def test_rows_without_a_renderable_fixture_add_nothing_to_a_fixture_plan(
@@ -221,7 +266,7 @@ def test_mixed_outcomes_land_in_their_buckets_and_the_run_continues(
     golden = _golden_by_prompt(rows)
 
     def raises(prompt: str) -> Completion:
-        raise TimeoutError("slow")
+        raise ModelCallError("slow")
 
     script: list[Callable[[str], Completion]] = [
         lambda p: _completion(_fenced(golden[p])),  # fenced, satisfied
@@ -240,7 +285,7 @@ def test_mixed_outcomes_land_in_their_buckets_and_the_run_continues(
 
     statuses = [r.extraction.status if r.extraction else "error" for r in records]
     assert statuses == ["fenced", "bare", "ambiguous", "error", "refused", "empty"] * 2
-    assert [r.error for r in records if r.error] == ["TimeoutError: slow"] * 2
+    assert [r.error for r in records if r.error] == ["ModelCallError: slow"] * 2
 
     agg = result.aggregates
     assert agg.instances == 12
@@ -296,7 +341,7 @@ def test_run_records_manifest_and_exclusions(rows: list[Row]) -> None:
 
 def test_all_errors_run_still_carries_run_provenance(rows: list[Row]) -> None:
     def boom(prompt: str) -> str:
-        raise ConnectionError("down")
+        raise ModelCallError("down")
 
     kwargs = {"lang": "en", "seed": 2, "n": 1, "origin": "minted", "excluded": []}
     failed = run(rows, FakeModel(boom), PARAMS, limit=3, **kwargs)  # type: ignore[arg-type]

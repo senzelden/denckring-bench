@@ -86,8 +86,8 @@ class InstanceRecord(BaseModel):
     family: str
     prompt: str
     completion: Completion | None
-    #: `ExceptionType: message` when the model call raised (ruling R22); the instance is
-    #: then unscored.
+    #: `ExceptionType: message` when the model call failed with an API or transport error
+    #: (rulings R22, R54); the instance is then unscored.
     error: str | None
     extraction: Extraction | None
     #: denckring's `Report` in full; `None` unless the extraction was `fenced` or `bare`.

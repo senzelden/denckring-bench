@@ -18,7 +18,7 @@ from denckring_bench.manifest import (
     RunResult,
 )
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
-from denckring_bench.models import Completion, FakeModel, SamplingParams, Turn
+from denckring_bench.models import Completion, FakeModel, ModelCallError, SamplingParams, Turn
 from denckring_bench.prompts import (
     FEEDBACK_TEMPLATE_VERSION,
     is_feedback,
@@ -141,11 +141,11 @@ def test_a_model_error_in_a_repair_is_recorded_and_ends_the_chain(
     def respond(prompt: str) -> str:
         if not is_feedback(prompt):
             return WRONG
-        raise ConnectionError("down")
+        raise ModelCallError("down")
 
     record = run_instance(instance, row, FakeModel(respond), PARAMS, repair_rounds=3)
     (attempt,) = record.repairs
-    assert attempt.report is None and attempt.error == "ConnectionError: down"
+    assert attempt.report is None and attempt.error == "ModelCallError: down"
     assert attempt.extraction is None and attempt.completion is None
 
 
@@ -295,7 +295,7 @@ def test_a_first_answer_that_raised_is_not_repaired(
     row, instance, _ = cases[0]
 
     def respond(prompt: str) -> str:
-        raise ConnectionError("down")
+        raise ModelCallError("down")
 
     record = run_instance(instance, row, FakeModel(respond), PARAMS, repair_rounds=3)
     assert record.repairs == [] and record.error is not None
