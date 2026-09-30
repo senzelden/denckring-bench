@@ -25,6 +25,11 @@ from pydantic import BaseModel, ConfigDict
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
+#: SDK retries per request for the default client (ruling R56): the SDK's default of 2, with
+#: backoff up to 8 s, turns an overload burst of more than about ten seconds into recorded
+#: errors across a run of hundreds of calls.
+MAX_RETRIES = 6
+
 
 class ModelCallError(Exception):
     """A model call failed in transport or at the provider, not in this repository's code.
@@ -88,7 +93,9 @@ class AnthropicModel:
         self, model_id: str = "claude-sonnet-5-5", client: anthropic.Anthropic | None = None
     ) -> None:
         self.id = model_id
-        self._client = client if client is not None else anthropic.Anthropic()
+        self._client = (
+            client if client is not None else anthropic.Anthropic(max_retries=MAX_RETRIES)
+        )
 
     def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
         return self.converse((), prompt, params=params).completion
@@ -127,11 +134,18 @@ class AnthropicModel:
         """
         try:
             with self._stream(messages, params) as stream:
-                return stream.get_final_message()
-        except httpx2.TransportError as exc:
-            # A connection lost mid-stream surfaces from the body iterator unwrapped; the SDK
-            # wraps (and retries) only the errors of opening the request.
+                message = stream.get_final_message()
+        except (httpx2.TransportError, httpx2.DecodingError) as exc:
+            # A connection lost mid-stream, or a body whose content-encoding breaks off,
+            # surfaces from the body iterator unwrapped (R55); the SDK wraps (and retries) only
+            # the errors of opening the request.
             raise ModelCallError(f"{type(exc).__name__} while streaming: {exc}") from exc
+        if message.stop_reason is None:
+            # The API always sends one in `message_delta`. Without it the body ended early but
+            # cleanly, and the snapshot is a partial answer with placeholder usage, which the
+            # non-streaming path could never return.
+            raise ModelCallError("stream ended before message_delta (no stop_reason)")
+        return message
 
     def _stream(self, messages: list[MessageParam], params: SamplingParams) -> MessageStreamManager:
         if params.effort is None:

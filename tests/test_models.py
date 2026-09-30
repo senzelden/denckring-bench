@@ -1,3 +1,4 @@
+import gzip
 import json
 from collections.abc import Callable, Iterator
 from typing import Any, cast
@@ -8,6 +9,7 @@ import pytest
 from anthropic.types import Message
 
 from denckring_bench.models import (
+    MAX_RETRIES,
     AnthropicModel,
     Completion,
     FakeModel,
@@ -453,6 +455,46 @@ def test_an_api_error_event_is_the_sdks_api_error() -> None:
 
     with pytest.raises(anthropic.APIError):
         _wire_model(handler).complete("p", params=SamplingParams())
+
+
+def test_a_stream_that_ends_before_message_delta_is_a_model_call_error() -> None:
+    """A body cut cleanly before `message_delta` would otherwise read as a partial answer."""
+    full = _sse_body(_returned([_text("hello world")]))
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        text = full[: full.index("event: message_delta")]
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, text=text)
+
+    with pytest.raises(ModelCallError, match="before message_delta"):
+        _wire_model(handler).complete("p", params=SamplingParams())
+    assert len(bodies) == 1
+
+
+def test_a_body_whose_encoding_breaks_mid_stream_is_a_model_call_error() -> None:
+    packed = gzip.compress(_sse_body(_returned([_text("hello world")])).encode())
+
+    def body() -> Iterator[bytes]:
+        yield packed[:40]  # a valid gzip start, then a corrupt deflate stream
+        yield b"\xff" * 64
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream", "content-encoding": "gzip"},
+            stream=_Body(body()),
+        )
+
+    with pytest.raises(ModelCallError, match="DecodingError while streaming") as info:
+        _wire_model(handler).complete("p", params=SamplingParams())
+    assert isinstance(info.value.__cause__, httpx.DecodingError)
+
+
+def test_the_default_client_retries_overload_bursts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "not-a-real-key")
+    client = AnthropicModel()._client
+    assert client.max_retries == MAX_RETRIES == 6
 
 
 class _Body(httpx.SyncByteStream):

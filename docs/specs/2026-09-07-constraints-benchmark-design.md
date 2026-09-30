@@ -250,8 +250,9 @@ whose text was extracted. Beside them go `pass@1 strict`, which counts every uns
 as a failure, and the extraction-failure rate: empty, ambiguous and refused answers plus
 failed model calls, over all instances. A failed model call is one that failed at the provider
 or in transport: the `anthropic` SDK's API errors (`APIError`, which covers connection, timeout
-and status errors) and the bench's `ModelCallError` (a connection lost mid-stream, or a test
-double's simulated failure). Only those are recorded per instance (R22, narrowed by R54, 2026-09-30).
+and status errors) and the bench's `ModelCallError` (a connection lost or a content-encoding broken
+mid-stream, R55; a stream that ends without its `message_delta`, so without a stop reason; or a
+test double's simulated failure). Only those are recorded per instance (R22, narrowed by R54, 2026-09-30).
 Any other exception from a model call, a `ValueError` or `TypeError` say, is a bug and ends the
 run with its journal kept (D7), as a checker bug does: a paid run at `--max-tokens 32000` once
 recorded the SDK's client-side refusal of a long non-streaming request as 132 identical errors
@@ -440,7 +441,12 @@ Every request is streamed (R53, 2026-09-30) and read back with the SDK's `get_fi
 so any `max_tokens` works: the SDK refuses a non-streaming request it estimates will run past ten
 minutes. The final message is the accumulated `Message` the non-streaming call returns, so text,
 stop reason, refusal category, usage, model and the content blocks replayed in repair (thinking
-included) are unchanged; latency still measures the whole call, first byte to last.
+included) are unchanged; latency still measures the whole call, first byte to last. A stream
+that ends cleanly but before its `message_delta` has no stop reason; it is a failed call, not a
+partial answer. The live client retries each request up to 6 times (R56, `MAX_RETRIES` in
+`models.py`; the SDK's default is 2), so a short overload burst across hundreds of calls is
+waited out rather than recorded. The manifest does not record this setting: it is fixed in code
+and covered by `bench_source`, and recording it would take a manifest field wired through `run`.
 
 There is no temperature, since the default model rejects non-default sampling, so `effort` is
 the recorded knob. The CLI sends it explicitly (`high` unless `--effort` says otherwise), since
