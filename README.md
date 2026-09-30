@@ -28,6 +28,7 @@ uv run denckring-bench run --fake --seed 1                   # offline, minted i
 uv run denckring-bench run --fake --fixture-params --seed 1  # offline, golden cases; pass@1 1.0
 uv run denckring-bench run --seed 1                          # live: SPENDS MONEY
 uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with repair@k
+uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness answers
 ```
 
 A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv). If
@@ -38,3 +39,8 @@ given.
 `--repair-rounds K` feeds each scored, unsatisfied answer's violations back up to K times and
 reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
 run can make up to `(1 + K)` times as many calls; the live run prints that range before it starts.
+
+`--level easy|medium|hard` (default `easy`, the benchmark as it was) draws harder parameters and
+gives each open row (the model chooses the length) a word floor of 100 or 300 words, stated in
+the prompt; an answer under it fails and scores `checker score * words / floor`. Row shapes and
+the evidence each harder setting is satisfiable are in `src/denckring_bench/data/levels.toml`.

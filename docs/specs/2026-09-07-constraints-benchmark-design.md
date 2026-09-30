@@ -114,6 +114,22 @@ before they can come back.
 **Cost:** two runs are not comparable unless they share a seed. D7 makes the seed
 part of the manifest for exactly this reason.
 
+**Amended 2026-09-30: difficulty levels.** A run is at `--level easy|medium|hard` (default
+easy). Easy is the benchmark as it was, byte for byte: the same generator key, instances and
+prompts (a test mints the first live run's 44 instances from their seeds and renders its
+prompts). Medium and hard append the level to each row's key, so levels draw independently, and
+may replace a `(procedure, parameter)` sampler with a harder one (`mint.LEVEL_SAMPLERS`):
+lipograms forbid letters weighted by how many everyday lexicon words contain them (hard: only
+the eight most frequent), tautograms and homoteleuta draw the rarer initials and finals that
+still start or end 20 or more lexicon words, univocalics and bivocalics the vowel sets fewest
+words use, liponyms at hard the Brown Corpus top ten, and targets grow, minimums rise and
+windows tighten within schema bounds. Letter difficulty is measured on the drawn lexicon itself
+(`graded_words()`), so it needs no outside table. `data/levels.toml` classifies every pool row
+`open` (28: the model chooses the length) or `shaped` (16: a form or its parameters fix or bound
+it), and an open row at medium or hard carries a word floor of 100 or 300 words (D5, D6). A
+fixture run is easy only. **Cost:** a level is part of what makes runs comparable, like the seed;
+the manifest records it.
+
 ### D3. Three tiers, so the verifier's uncertainty never enters the headline
 
 - **Tier A — exact (81 rows).** Character, word and structural constraints with no
@@ -181,6 +197,20 @@ verdict need not reproduce. On this install that leaves 664 of 682 cases: all 35
 ones, 171 of 181 German and 139 of 147 French. The row figure above is the same either way.
 The run records each row's proof kind, and the aggregates split by it.
 
+**Amended 2026-09-30: satisfiability above easy.** A harder draw or a floor inherits no golden
+proof, so `data/levels.toml` flags each row's medium and hard setting: `proven` when a golden
+case's own text passes at every setting the level draws (7 rows: those with no parameters and no
+floor, and `pangrammatic_window`, whose 26-letter external perfect pangram fits every window),
+`construction` when a mechanical construction does (37 rows), `unproven` otherwise (none). The
+constructions live in `witnesses.py` and a test checks each against the checker and the floor at
+24 seeds per level, so a flag is evidence, not a claim. They count as a constructed fixture
+counts: reachable under the checker's reading. Most repeat lexicon words chosen letter by letter
+up to the floor; the checkers accept repetition and ignore grammar, so such a text proves a
+setting reachable, not graceful. The draws above were chosen so that everyday vocabulary exists
+for each (a hard tautogram's initial starts at least 20 lexicon words, a monoconsonantal text's
+consonant is the only one of at least 7), so the claim is not only the checker's. Records carry
+the flag and aggregates split by it (`by_level_proof`), as `by_proof` does at easy.
+
 ### D5. Partial credit and repair are first-class, because they are what is new
 
 `Report.score` is continuous and monotone in violation count, with
@@ -215,6 +245,21 @@ constants and helper parameters, and refuses the constructions it knows it canno
 rule built another way (a `Violation` subclass, `partial`, a later `.rule =`) is caught only by
 the stale and golden cross-checks. The bench's own word-floor rule is `below_word_floor` (R46:
 eodermdrome already emits `too_short`, for a text under two letters); both are class `length`.
+
+**Amended 2026-09-30: the word floor is graded.** An instance with a floor (D2) passes only if
+its checker is satisfied and it has at least that many words, counted by the pack's own
+segmentation (`LanguagePack.tokenize`: letter runs with internal apostrophes; digits and symbols
+are no words; a hyphen or full stop splits) on the extracted text. The record keeps the
+checker's `Report` untouched and adds the bench's `length` verdict (`words`, `floor`, `met`); the
+score is the checker's times `min(1, words/floor)`. A missed floor is the bench violation
+`below_word_floor`: counted in `violation_rules` and as class `length`, and fed back in repair as
+its own line (the floor and the count) before the checker's violations, so the cap never hides
+it; a repair must meet the floor too. Every pass, score and repair figure above uses this
+verdict, which at easy is the checker's alone. Beside them go `checker_pass_at_1` and
+`checker_score_at_1` (the checker alone), `length_met_rate` (over scored instances with a
+floor), `by_length` (the checker's verdict split `met` / `missed` / `no_floor` / `unscored`), so a
+length miss and a constraint miss stay apart, and `by_shape`. Results written before levels load
+as easy with these recomputed from their records.
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored,
 unsatisfied answer is repaired with feedback rendered from its `Report` alone: a lead line, the
@@ -288,6 +333,11 @@ templated row is a placeholder or is listed, with its reason, in the bench's
 `10f4afb`), so a new checker parameter fails the gate until the bench decides about it. denckring's own hints remain
 its business; improving them (PR senzelden/denckring#34) no longer changes this benchmark.
 
+**Amended 2026-09-30: the floor is the wrapper's.** An instance with a word floor (D2) gets one
+more wrapper line between the rendered template and the fence instruction, "Write at least N
+words."; the templates never state a length, so they stay the catalogue text. An easy prompt has
+no such line and is byte for byte what it was.
+
 **`deterministic: false` is about generation.** 14 rows carry it. Measured on 2026-09-29 on
 this branch, their checkers returned identical `Report`s, provenance aside, for every golden
 case the installed packs can check, both when checked twice in one process and across separate
@@ -325,7 +375,13 @@ a fixture run records `n` as `null`, and its instances do not depend on the seed
 are drawn from, `null` for a fixture run); `limit`; `started_at` (UTC, ISO 8601); and
 `python_version`. `prompt_template_version` covers the wrapper and, since 2026-09-30, the
 template file (D6): a test pins it to the file's SHA-256, so editing a template fails the gate
-until the version is bumped. The text moved unchanged, so it stays `"1"`. Each instance's own seed comes from the run seed, and each per-instance record
+until the version is bumped. The text moved unchanged, so it stayed `"1"`; the word-floor line
+made it `"2"` (2026-09-30), and since no easy prompt carries that line, a test holds easy prompts
+equal to the ones recorded at `"1"`. The manifest also records `level`, the open rows'
+`word_floor` (`null` at easy) and `levels_version`, the hash of `data/levels.toml`; each record
+carries its instance's `level` and `word_floor`, its `length` verdict, its row's shape and its
+level proof flag (all absent, and read as easy, in results written before levels).
+`FEEDBACK_TEMPLATE_VERSION` is `"4"` since the floor line. Each instance's own seed comes from the run seed, and each per-instance record
 keeps its parameters, prompt, completion, extraction and full `Report`, and under `repairs` the
 same for each repair attempt, feedback prompt included; it is journalled once its chain ends.
 `denckring_provenance` is `Report.provenance` without `fold_diacritics`. That field is the
