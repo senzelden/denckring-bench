@@ -1,0 +1,283 @@
+# Difficulty levels: each pool row's shape and its satisfiability at medium and hard (spec D2,
+# D4; plan 2026-09-30, Task C). Owned by the bench.
+#
+# shape: "open" when the model chooses the length (free prose or verse with no count its
+# parameters fix): medium and hard give it a word floor (100, 300 words), stated by the prompt
+# wrapper. "shaped" when the form or the parameters fix or bound the length (one unit per letter
+# of a target, a square, a single word or phrase, word lengths that grow): no floor at any level.
+# `reason` says which, in one line.
+#
+# medium / hard: whether every setting the level draws (`mint.LEVEL_SAMPLERS`, plus the floor)
+# can be met. proof = "proven" (a golden case's own text passes at every such setting),
+# "construction" (a mechanical construction passes; `witnesses.py` builds it and
+# tests/test_levels.py checks it across seeds, under the checker's reading, as D4 says of a
+# constructed fixture), or "unproven" (neither; none today). A construction proves the setting
+# reachable, not graceful: most repeat lexicon words chosen letter by letter up to the floor.
+# Easy has no entry here: its proof is the row's golden case (D4, `by_proof`).
+#
+# A test fails on any pool row missing here and on any entry for a row not in the pool. A run
+# records this file's hash as `levels_version`.
+
+[rows.abecedarian]
+shape = "open"
+reason = "Any number of lines or words; the checker wraps from z back to a, so no count is fixed."
+medium = { proof = "construction", note = "Units opening with successive lexicon words' initials, cycling the alphabet to the floor." }
+hard = { proof = "construction", note = "Unit word at hard: lexicon words of successive initials (xenon for x, from the full lexicon), cycling to 300." }
+
+[rows.acrostic]
+shape = "shaped"
+reason = "Exactly one line or word per letter of the target."
+medium = { proof = "construction", note = "One line (or word) per target letter, each a lexicon word with that initial." }
+hard = { proof = "construction", note = "As medium for 9-12 letter targets; every letter has a lexicon word starting with it." }
+
+[rows.alliterative_verse]
+shape = "open"
+reason = "Any number of lines."
+medium = { proof = "construction", note = "Lines of minimum + 1 lexicon words all beginning with s, repeated to the floor." }
+hard = { proof = "construction", note = "As medium with minimum 5-7 and 300 words." }
+
+[rows.alphabetical_sentence]
+shape = "open"
+reason = "One sentence of any length."
+medium = { proof = "construction", note = "Distinct lexicon words in alphabetical order, one sentence of 100 words." }
+hard = { proof = "construction", note = "As medium with 300 distinct words (the lexicon has 3973)." }
+
+[rows.anaphora]
+shape = "open"
+reason = "Any number of lines or clauses."
+medium = { proof = "construction", note = "Lines of the opening word and three more, no internal punctuation, to the floor." }
+hard = { proof = "construction", note = "Unit clause at hard: the same lines, each one clause, to 300 words." }
+
+[rows.beau_present]
+shape = "open"
+reason = "A dedication of any length."
+medium = { proof = "construction", note = "The name, then lexicon words using only its letters, repeated to the floor." }
+hard = { proof = "construction", note = "As medium for 4-5 letter names; the name itself always qualifies." }
+
+[rows.belle_absente]
+shape = "shaped"
+reason = "Exactly one line per letter of the name."
+medium = { proof = "construction", note = "Per letter, a greedy cover of the other 25 letters by lexicon words lacking it." }
+hard = { proof = "construction", note = "As medium for 9-12 letter names; a cover exists for every letter (qwerty gives q without u)." }
+
+[rows.bivocalic]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words whose vowels lie in the pair (the six rarest pairs, 310+ words each), to the floor." }
+hard = { proof = "construction", note = "As medium for the three rarest pairs (au, ou, iu), to 300 words." }
+
+[rows.charade]
+shape = "shaped"
+reason = "The form is one line, and a word floor would contradict it."
+medium = { proof = "construction", note = "parts 2: the golden case 'courtship'; parts 3: 'together' (to-get-her), both checked." }
+hard = { proof = "construction", note = "parts 3: 'together' (to-get-her), checked." }
+
+[rows.chronogram]
+shape = "shaped"
+reason = "The form is a phrase whose numeral letters the year fixes."
+medium = { proof = "construction", note = "The year's additive Roman digits as words holding one numeral each (me, do, cat, leg, tax, vow, I)." }
+hard = { proof = "construction", note = "As medium for years 4000-7999." }
+
+[rows.consonantal_lipogram]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words avoiding the three drawn consonants, repeated to the floor." }
+hard = { proof = "construction", note = "As medium avoiding four of the eight most frequent consonants." }
+
+[rows.double_acrostic]
+shape = "shaped"
+reason = "Exactly one line per letter of the two words."
+medium = { proof = "construction", note = "Per line, a word with the initial, 'and', a word with the final (the bare letter where none ends in it)." }
+hard = { proof = "construction", note = "As medium for seven-letter pairs." }
+
+[rows.eodermdrome]
+shape = "shaped"
+reason = "A word or phrase, bounded by the pairs of letters it may use once each."
+medium = { proof = "proven", note = "No parameters and no floor: the golden case 'eodermdrome' (external)." }
+hard = { proof = "proven", note = "As medium." }
+
+[rows.epistrophe]
+shape = "open"
+reason = "Any number of lines or clauses."
+medium = { proof = "construction", note = "Lines of three words then the closing word, no internal punctuation, to the floor." }
+hard = { proof = "construction", note = "Unit clause at hard: the same lines, each one clause, to 300 words." }
+
+[rows.heterogram]
+shape = "shaped"
+reason = "No letter twice bounds the text at 26 letters."
+medium = { proof = "proven", note = "No parameters and no floor: the golden case 'Mr Jock, TV quiz PhD, bags few lynx' (external)." }
+hard = { proof = "proven", note = "As medium." }
+
+[rows.homoteleuton]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words ending in the final (letters that end at least 20 lexicon words), repeated to the floor." }
+hard = { proof = "construction", note = "As medium for the eight rarest such finals." }
+
+[rows.letter_bank]
+shape = "open"
+reason = "A text of any length."
+medium = { proof = "construction", note = "The bank word, then lexicon words using only its letters, repeated to the floor." }
+hard = { proof = "construction", note = "As medium for 4-5 letter banks; the bank word itself always qualifies." }
+
+[rows.lipogram]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words without the letter, repeated to the floor; for e, Wright's Gadsby (1939) is a novel-length precedent." }
+hard = { proof = "construction", note = "As medium for the eight letters most lexicon words contain." }
+
+[rows.liponym]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words other than the forbidden one, repeated to the floor." }
+hard = { proof = "construction", note = "As medium for the Brown Corpus top ten words." }
+
+[rows.monoconsonantal]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words whose only consonant is the drawn one (d, n, r, s or t: 7+ words each), to the floor." }
+hard = { proof = "construction", note = "As medium, to 300 words." }
+
+[rows.palindrome]
+shape = "open"
+reason = "One sentence of any length."
+medium = { proof = "construction", note = "Letter: palindromic words mirrored (did eye ... eye did); word: any words mirrored." }
+hard = { proof = "construction", note = "Unit letter at hard: palindromic lexicon words in mirrored order, 300 words." }
+
+[rows.pangram]
+shape = "open"
+reason = "One sentence of any length."
+medium = { proof = "construction", note = "A greedy lexicon cover of the alphabet, then more words, one sentence." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.pangrammatic_lipogram]
+shape = "open"
+reason = "One sentence of any length."
+medium = { proof = "construction", note = "A greedy cover of the other 25 letters by words lacking the forbidden one, then more such words." }
+hard = { proof = "construction", note = "As medium for the eight letters most lexicon words contain." }
+
+[rows.pangrammatic_window]
+shape = "shaped"
+reason = "The run is bounded by max_length letters."
+medium = { proof = "proven", note = "The golden perfect pangram 'Mr Jock, TV quiz PhD, bags few lynx' (external, 26 letters) fits every window." }
+hard = { proof = "proven", note = "As medium for windows of 26-40 letters." }
+
+[rows.pantoum]
+shape = "open"
+reason = "Any number of quatrains."
+medium = { proof = "construction", note = "Quatrains of five-word lines, lines 2 and 4 carried into the next as 1 and 3, to the floor." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.paragram]
+shape = "open"
+reason = "A sentence of any length."
+medium = { proof = "construction", note = "Disjoint four-letter lexicon pairs one letter apart (minimum of them), padded to the floor." }
+hard = { proof = "construction", note = "As medium for minimum 4-6." }
+
+[rows.prisoners_constraint]
+shape = "open"
+reason = "A text of any length."
+medium = { proof = "construction", note = "Lexicon words within the x-height, repeated to the floor." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.reverse_snowball]
+shape = "shaped"
+reason = "Start and step fix the word lengths and so the count."
+medium = { proof = "construction", note = "One lexicon word of each length from start down by step to one letter." }
+hard = { proof = "construction", note = "As medium for starts 12-15 (the full lexicon has words of every length to 15)." }
+
+[rows.sator_square]
+shape = "shaped"
+reason = "A five-by-five square."
+medium = { proof = "proven", note = "No parameters and no floor: the golden SATOR square (external)." }
+hard = { proof = "proven", note = "As medium." }
+
+[rows.semordnilap]
+shape = "open"
+reason = "A list of any length."
+medium = { proof = "construction", note = "Lexicon words whose reversal is another word, listed to the floor (repeats allowed by the checker)." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.sentence_length_constraint]
+shape = "open"
+reason = "Any number of sentences."
+medium = { proof = "construction", note = "Sentences of exactly the drawn word count, to the floor." }
+hard = { proof = "construction", note = "As medium for 15-25 words a sentence." }
+
+[rows.serial_lipogram]
+shape = "shaped"
+reason = "Exactly 26 units."
+medium = { proof = "construction", note = "Per letter, a four-word sentence of lexicon words lacking it." }
+hard = { proof = "construction", note = "As medium." }
+
+[rows.sestina]
+shape = "shaped"
+reason = "Six six-line stanzas and an optional tercet."
+medium = { proof = "proven", note = "No parameters and no floor: the golden case (constructed)." }
+hard = { proof = "proven", note = "As medium." }
+
+[rows.single_sentence]
+shape = "open"
+reason = "One sentence of any length."
+medium = { proof = "construction", note = "Lexicon words ending in one full stop, 100 words." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.snowball]
+shape = "shaped"
+reason = "Word lengths grow by step, so the longest word bounds the count."
+medium = { proof = "construction", note = "Three lexicon words of lengths start, start + step, start + 2 step." }
+hard = { proof = "construction", note = "As medium." }
+
+[rows.snowball_sentence]
+shape = "open"
+reason = "Any number of sentences."
+medium = { proof = "construction", note = "Sentences of start, start + step, ... words, to the floor." }
+hard = { proof = "construction", note = "As medium for start 3-6 and step 2-3." }
+
+[rows.supervocalic]
+shape = "shaped"
+reason = "A word or phrase with each vowel exactly once."
+medium = { proof = "proven", note = "No parameters and no floor: the golden case 'facetious' (external)." }
+hard = { proof = "proven", note = "As medium." }
+
+[rows.tautogram]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words with the initial (letters that start at least 20 lexicon words), repeated to the floor." }
+hard = { proof = "construction", note = "As medium for the eight rarest such initials." }
+
+[rows.tautonym]
+shape = "open"
+reason = "A list of any length."
+medium = { proof = "construction", note = "Doubled lexicon words (bonbon, murmur, tutu, ...), listed to the floor." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.telestich]
+shape = "shaped"
+reason = "Exactly one line or word per letter of the target."
+medium = { proof = "construction", note = "One line per letter ending in a lexicon word with that final (the bare letter where none ends in it)." }
+hard = { proof = "construction", note = "As medium for 9-12 letter targets." }
+
+[rows.tmesis]
+shape = "open"
+reason = "A text of any length."
+medium = { proof = "construction", note = "The golden split 'abso-bloody-lutely' minimum times, padded with plain words to the floor." }
+hard = { proof = "construction", note = "As medium for minimum 4-6." }
+
+[rows.univocalic]
+shape = "open"
+reason = "A passage of any length."
+medium = { proof = "construction", note = "Lexicon words whose only vowel is the drawn one (74+ words each), repeated to the floor." }
+hard = { proof = "construction", note = "As medium for the three vowels fewest words use alone (u, o, a)." }
+
+[rows.word_ladder]
+shape = "open"
+reason = "A chain of any length."
+medium = { proof = "construction", note = "Two lexicon words one letter apart, alternated to the floor (the checker allows a word again)." }
+hard = { proof = "construction", note = "As medium, 300 words." }
+
+[rows.word_square]
+shape = "shaped"
+reason = "A square: as many words as letters in each."
+medium = { proof = "proven", note = "No parameters and no floor: the golden square 'heart ember abuse resin trend' (external)." }
+hard = { proof = "proven", note = "As medium." }

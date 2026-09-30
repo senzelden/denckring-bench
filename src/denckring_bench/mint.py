@@ -14,6 +14,12 @@ the row's default applies. Each placeholder is drawn, in sorted name order, by
 A row with a required parameter its hint does not state (a `source` text, a data blob) is
 `Unmintable` too: without the value there is no task to check, and the prompt cannot carry it.
 
+Levels (`levels`): easy is the draw above, unchanged. At medium and hard a row's generator is
+seeded with the level too (`"{seed}:{procedure_id}:{lang}:{level}"`), so levels draw
+independently, and `LEVEL_SAMPLERS` may replace a `(procedure_id, param)` sampler with a harder
+one; a key it lacks falls back to the easy sampler, then the schema. An open row's instance at
+medium or hard also carries its word floor.
+
 Words come from upstream's graded English lexicon (`LanguagePack.graded_words()`, SCOWL size
 bands, vendored in the pinned `denckring-en-data`), so a draw is reproducible from the repo and
 its pinned packages; `word_source(lang)` names that source for a run manifest.
@@ -23,14 +29,16 @@ import random
 from collections.abc import Callable
 from functools import cache
 from importlib.metadata import version
+from itertools import combinations
 from typing import Any, Literal
 
 from denckring.core.errors import MissingCapability
 from denckring.core.protocol import Lang
 from denckring.core.registry import get
 from denckring.lang import get_pack
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
+from denckring_bench.levels import Level, word_floor
 from denckring_bench.templates import NoPromptTemplate, placeholders, template
 from denckring_bench.tiers import Exclusion, Row, met_cases, phase1_pool
 
@@ -57,6 +65,19 @@ class Instance(BaseModel):
     params: dict[str, Any]
     seed: int | None
     origin: Literal["minted", "fixture"]
+    #: The difficulty level it was minted at; results written before levels are easy.
+    level: Level = "easy"
+    #: The word floor the prompt states and the grade enforces (`levels`); `None` at easy and
+    #: for a shaped row.
+    word_floor: int | None = None
+
+    @model_validator(mode="after")
+    def _floor_fits_level(self) -> "Instance":
+        if self.word_floor is not None and (self.level == "easy" or self.word_floor < 1):
+            raise ValueError(f"an easy instance has no floor, and a floor is positive: {self!r}")
+        if self.origin == "fixture" and self.level != "easy":
+            raise ValueError("a fixture instance is the golden case's task: easy only")
+        return self
 
 
 class Unmintable(Exception):
@@ -187,6 +208,253 @@ SAMPLERS: dict[tuple[str, str], Sampler] = {
 }
 
 
+# --- harder draws (levels) ------------------------------------------------------------------
+#
+# Letter difficulty is measured on the same lexicon words are drawn from (the pack's public
+# `graded_words()`, band <= WORD_BAND, ASCII lower-case: 3973 words at denckring-en-data 0.3.1),
+# so it is reproducible from the lock file and needs no outside table: a letter is "frequent" in
+# proportion to how many of those words contain it, which is the share of everyday vocabulary
+# forbidding it rules out. Rare initials and finals are counted the same way. Word frequency is
+# the one thing the lexicon cannot give, so `liponym` uses the published table below.
+
+#: How many letters count as the most frequent (hard lipograms) or the rarest usable (hard
+#: tautograms and homoteleuta).
+TOP_LETTERS = 8
+
+#: A letter is a usable initial or final only if at least this many lexicon words start or end
+#: with it: fewer, and a text of hundreds of words is repetition, not writing.
+MIN_POSITIONAL_WORDS = 20
+
+#: A consonant is usable for a monoconsonantal text only if at least this many lexicon words
+#: have it as their only consonant (d, n, r, s, t at denckring-en-data 0.3.1).
+MIN_MONOCONSONANTAL_WORDS = 7
+
+#: The ten most frequent word forms of the Brown Corpus (Kucera and Francis, *Computational
+#: Analysis of Present-Day American English*, 1967), most frequent first: the words a hard
+#: liponym forbids, since a lexicon band says nothing about frequency.
+FREQUENT_WORDS: tuple[str, ...] = ("the", "of", "and", "to", "a", "in", "that", "is", "was", "he")
+
+
+def lexicon(lang: Lang) -> tuple[str, ...]:
+    """Every word the samplers draw from, any length: band <= WORD_BAND, ASCII lower-case."""
+    return _words(lang, 1, 1_000)
+
+
+@cache
+def letter_counts(lang: Lang) -> dict[str, int]:
+    """For each letter of the alphabet, how many lexicon words contain it."""
+    words = lexicon(lang)
+    return {c: sum(c in w for w in words) for c in get_pack(lang).alphabet()}
+
+
+def _ranked(counts: dict[str, int]) -> list[str]:
+    """Keys by count, most first; ties by key, so the order is stable."""
+    return sorted(counts, key=lambda k: (-counts[k], k))
+
+
+def frequent_letters(lang: Lang, consonants_only: bool = False) -> list[str]:
+    """The `TOP_LETTERS` letters most lexicon words contain, most first."""
+    counts = letter_counts(lang)
+    if consonants_only:
+        counts = {c: n for c, n in counts.items() if c not in get_pack(lang).vowels()}
+    return _ranked(counts)[:TOP_LETTERS]
+
+
+@cache
+def positional_counts(lang: Lang, final: bool) -> dict[str, int]:
+    """For each letter, how many lexicon words start (or with `final`, end) with it."""
+    words = lexicon(lang)
+    return {
+        c: sum((w[-1] if final else w[0]) == c for w in words) for c in get_pack(lang).alphabet()
+    }
+
+
+def usable_positional(lang: Lang, final: bool) -> list[str]:
+    """Letters at least `MIN_POSITIONAL_WORDS` lexicon words start (end) with, rarest first."""
+    counts = positional_counts(lang, final)
+    return _ranked({c: n for c, n in counts.items() if n >= MIN_POSITIONAL_WORDS})[::-1]
+
+
+def _vowels_of(word: str, lang: Lang) -> frozenset[str]:
+    return frozenset(word) & get_pack(lang).vowels()
+
+
+@cache
+def vowel_set_counts(lang: Lang, size: int) -> dict[str, int]:
+    """For each set of `size` vowels (as sorted letters), how many lexicon words use some vowel
+    and no vowel outside it."""
+    vowels = sorted(get_pack(lang).vowels())
+    words = [(w, _vowels_of(w, lang)) for w in lexicon(lang)]
+    return {
+        "".join(group): sum(1 for _, used in words if used and used <= set(group))
+        for group in combinations(vowels, size)
+    }
+
+
+def rarest_vowel_sets(lang: Lang, size: int, keep: int) -> list[str]:
+    """The `keep` vowel sets of `size` fewest lexicon words can be written with, rarest first."""
+    return _ranked(vowel_set_counts(lang, size))[::-1][:keep]
+
+
+@cache
+def monoconsonantal_counts(lang: Lang) -> dict[str, int]:
+    """For each consonant, how many lexicon words have it as their only consonant."""
+    words = lexicon(lang)
+    vowels = get_pack(lang).vowels()
+    return {c: sum(set(w) - vowels == {c} for w in words) for c in _consonants(lang)}
+
+
+def usable_monoconsonants(lang: Lang) -> list[str]:
+    counts = monoconsonantal_counts(lang)
+    return sorted(c for c, n in counts.items() if n >= MIN_MONOCONSONANTAL_WORDS)
+
+
+def _weighted_sample(rng: random.Random, weights: dict[str, int], k: int) -> list[str]:
+    """`k` distinct keys, each pick weighted by its count among those left."""
+    left = dict(sorted(weights.items()))
+    picked: list[str] = []
+    for _ in range(k):
+        choice = rng.choices(list(left), weights=list(left.values()))[0]
+        picked.append(choice)
+        del left[choice]
+    return picked
+
+
+def _frequent_letter(top: bool) -> Sampler:
+    """A letter weighted by how many lexicon words contain it; with `top`, only the
+    `TOP_LETTERS` most frequent."""
+
+    def draw(rng: random.Random, lang: Lang) -> str:
+        counts = letter_counts(lang)
+        if top:
+            counts = {c: counts[c] for c in frequent_letters(lang)}
+        return _weighted_sample(rng, counts, 1)[0]
+
+    return draw
+
+
+def _frequent_consonants(k: int, top: bool) -> Sampler:
+    def draw(rng: random.Random, lang: Lang) -> str:
+        counts = {c: letter_counts(lang)[c] for c in _consonants(lang)}
+        if top:
+            counts = {c: counts[c] for c in frequent_letters(lang, consonants_only=True)}
+        return "".join(sorted(_weighted_sample(rng, counts, k)))
+
+    return draw
+
+
+def _positional_letter(final: bool, rarest: bool) -> Sampler:
+    def draw(rng: random.Random, lang: Lang) -> str:
+        usable = usable_positional(lang, final)
+        return rng.choice(sorted(usable[:TOP_LETTERS] if rarest else usable))
+
+    return draw
+
+
+def _vowel_set(size: int, keep: int) -> Sampler:
+    def draw(rng: random.Random, lang: Lang) -> str:
+        return rng.choice(sorted(rarest_vowel_sets(lang, size, keep)))
+
+    return draw
+
+
+def _monoconsonant(rng: random.Random, lang: Lang) -> str:
+    return rng.choice(usable_monoconsonants(lang))
+
+
+def _one_of(*values: Any) -> Sampler:
+    def draw(rng: random.Random, lang: Lang) -> Any:
+        return rng.choice(values)
+
+    return draw
+
+
+def _frequent_word(rng: random.Random, lang: Lang) -> str:
+    return rng.choice(FREQUENT_WORDS)
+
+
+#: Integer ranges at medium and hard, inclusive, within schema bounds (a test holds them there).
+LEVEL_INT_RANGES: dict[Level, dict[tuple[str, str], tuple[int, int]]] = {
+    "medium": {
+        ("alliterative_verse", "minimum"): (3, 5),
+        ("tmesis", "minimum"): (2, 4),
+        ("paragram", "minimum"): (2, 4),
+        ("charade", "parts"): (2, 3),
+        ("sentence_length_constraint", "words"): (8, 16),
+        ("reverse_snowball", "start"): (9, 12),
+        ("snowball_sentence", "start"): (2, 4),
+        ("chronogram", "year"): (2000, 3999),
+        ("pangrammatic_window", "max_length"): (30, 60),
+    },
+    "hard": {
+        ("alliterative_verse", "minimum"): (5, 7),
+        ("tmesis", "minimum"): (4, 6),
+        ("paragram", "minimum"): (4, 6),
+        ("charade", "parts"): (3, 3),
+        ("sentence_length_constraint", "words"): (15, 25),
+        ("reverse_snowball", "start"): (12, 15),
+        ("snowball_sentence", "start"): (3, 6),
+        ("snowball_sentence", "step"): (2, 3),
+        ("chronogram", "year"): (4000, 7999),
+        ("pangrammatic_window", "max_length"): (26, 40),
+    },
+}
+
+#: The harder samplers, per level and `(procedure_id, param)` (never by name alone, R23). A key
+#: absent here draws as at easy, from its own level-seeded generator.
+LEVEL_SAMPLERS: dict[Level, dict[tuple[str, str], Sampler]] = {
+    "medium": {
+        ("lipogram", "forbidden"): _frequent_letter(top=False),
+        ("pangrammatic_lipogram", "forbidden"): _frequent_letter(top=False),
+        ("consonantal_lipogram", "forbidden"): _frequent_consonants(3, top=False),
+        ("tautogram", "initial"): _positional_letter(final=False, rarest=False),
+        ("homoteleuton", "final"): _positional_letter(final=True, rarest=False),
+        ("monoconsonantal", "consonant"): _monoconsonant,
+        ("bivocalic", "vowels"): _vowel_set(2, keep=6),
+        ("liponym", "forbidden"): _word_of(2, 3),
+        ("acrostic", "target"): _word_of(7, 10),
+        ("telestich", "target"): _word_of(7, 10),
+        ("double_acrostic", "first"): _word_of(6, 6),
+        ("double_acrostic", "last"): _word_of(6, 6),
+        ("belle_absente", "name"): _word_of(6, 9),
+        ("beau_present", "name"): _word_of(4, 6),
+        ("letter_bank", "bank"): _word_of(4, 6),
+        **{key: _between(low, high) for key, (low, high) in LEVEL_INT_RANGES["medium"].items()},
+    },
+    "hard": {
+        ("lipogram", "forbidden"): _frequent_letter(top=True),
+        ("pangrammatic_lipogram", "forbidden"): _frequent_letter(top=True),
+        ("consonantal_lipogram", "forbidden"): _frequent_consonants(4, top=True),
+        ("tautogram", "initial"): _positional_letter(final=False, rarest=True),
+        ("homoteleuton", "final"): _positional_letter(final=True, rarest=True),
+        ("monoconsonantal", "consonant"): _monoconsonant,
+        ("univocalic", "vowel"): _vowel_set(1, keep=3),
+        ("bivocalic", "vowels"): _vowel_set(2, keep=3),
+        ("liponym", "forbidden"): _frequent_word,
+        ("acrostic", "target"): _word_of(9, 12),
+        ("telestich", "target"): _word_of(9, 12),
+        ("double_acrostic", "first"): _word_of(7, 7),
+        ("double_acrostic", "last"): _word_of(7, 7),
+        ("belle_absente", "name"): _word_of(9, 12),
+        ("beau_present", "name"): _word_of(4, 5),
+        ("letter_bank", "bank"): _word_of(4, 5),
+        ("anaphora", "unit"): _one_of("clause"),
+        ("epistrophe", "unit"): _one_of("clause"),
+        ("abecedarian", "unit"): _one_of("word"),
+        ("palindrome", "unit"): _one_of("letter"),
+        **{key: _between(low, high) for key, (low, high) in LEVEL_INT_RANGES["hard"].items()},
+    },
+}
+
+
+def sampler_for(procedure_id: str, param: str, level: Level = "easy") -> Sampler | None:
+    """The hand sampler for a placeholder at `level`: the level's own, else easy's."""
+    key = (procedure_id, param)
+    if level != "easy" and (harder := LEVEL_SAMPLERS[level].get(key)) is not None:
+        return harder
+    return SAMPLERS.get(key)
+
+
 # --- minting --------------------------------------------------------------------------------
 
 
@@ -200,8 +468,10 @@ def _from_schema(schema: dict[str, Any], rng: random.Random) -> tuple[bool, Any]
     return False, None
 
 
-def _draw(procedure_id: str, param: str, lang: Lang, rng: random.Random, schema: Any) -> Any:
-    sampler = SAMPLERS.get((procedure_id, param))
+def _draw(
+    procedure_id: str, param: str, lang: Lang, rng: random.Random, schema: Any, level: Level
+) -> Any:
+    sampler = sampler_for(procedure_id, param, level)
     if sampler is not None:
         try:
             return sampler(rng, lang)
@@ -213,13 +483,20 @@ def _draw(procedure_id: str, param: str, lang: Lang, rng: random.Random, schema:
     raise Unmintable(procedure_id, param, "no sampler and no uniformly drawable schema")
 
 
-def mint(procedure_id: str, lang: Lang, seed: int) -> Instance:
-    """Draw the row's placeholder parameters from `seed`.
+def rng_key(procedure_id: str, lang: Lang, seed: int, level: Level = "easy") -> str:
+    """The string a row's generator is seeded with: easy's is the pre-level key, unchanged."""
+    key = f"{seed}:{procedure_id}:{lang}"
+    return key if level == "easy" else f"{key}:{level}"
 
-    The generator is seeded with `"{seed}:{procedure_id}:{lang}"` (a string seed is hashed
-    with SHA-512, so it is stable across processes), not shared across rows: a row's draw then
-    depends only on its own triple, never on which rows were minted before it, so adding,
-    removing or reordering rows in the pool leaves every other row's instance unchanged.
+
+def mint(procedure_id: str, lang: Lang, seed: int, level: Level = "easy") -> Instance:
+    """Draw the row's placeholder parameters from `seed` at `level`.
+
+    The generator is seeded with `rng_key`, `"{seed}:{procedure_id}:{lang}"` at easy and with
+    `:{level}` appended above it (a string seed is hashed with SHA-512, so it is stable across
+    processes), not shared across rows: a row's draw then depends only on its own key, never on
+    which rows were minted before it, so adding, removing or reordering rows in the pool leaves
+    every other row's instance unchanged, and the levels draw independently.
     """
     procedure = get(procedure_id)
     text = template(procedure_id, lang)
@@ -232,9 +509,19 @@ def mint(procedure_id: str, lang: Lang, seed: int) -> Instance:
         # would make an unanswerable prompt, so the row cannot be minted in Phase 1.
         raise Unmintable(procedure_id, name, "required but not stated in the hint")
     properties = schema.get("properties", {})
-    rng = random.Random(f"{seed}:{procedure_id}:{lang}")
-    params = {name: _draw(procedure_id, name, lang, rng, properties.get(name)) for name in names}
-    return Instance(procedure_id=procedure_id, lang=lang, params=params, seed=seed, origin="minted")
+    rng = random.Random(rng_key(procedure_id, lang, seed, level))
+    params = {
+        name: _draw(procedure_id, name, lang, rng, properties.get(name), level) for name in names
+    }
+    return Instance(
+        procedure_id=procedure_id,
+        lang=lang,
+        params=params,
+        seed=seed,
+        origin="minted",
+        level=level,
+        word_floor=word_floor(procedure_id, level),
+    )
 
 
 def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:

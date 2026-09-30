@@ -8,12 +8,15 @@ Because those exceptions (and a Ctrl-C) still end the run, each record is append
 as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
 then one `InstanceRecord` per line. A crash then costs the run, not the completions paid for.
 
-With `repair_rounds` K > 0 (spec D5, rulings R30, R41, R44), a scored but unsatisfied answer is
+An instance with a word floor (`levels`) is graded on the checker's `Report` and the bench's
+`LengthVerdict` together: it passes only if both do.
+
+With `repair_rounds` K > 0 (spec D5, rulings R30, R41, R44), a scored answer the bench failed is
 followed by up to K rounds of feedback in the same conversation, each rendered from the previous
-`Report`; an `empty` or `ambiguous` answer gets a fixed format message instead. A chain ends at
-the first satisfied attempt, a `refused` one, a model error or an answer cut off at `max_tokens`
-(R44), or after K rounds; the instance's record, repairs included, is journalled once its chain is
-complete.
+`Report` and length verdict; an `empty` or `ambiguous` answer gets a fixed format message
+instead. A chain ends at the first attempt the bench passes, a `refused` one, a model error or an
+answer cut off at `max_tokens` (R44), or after K rounds; the instance's record, repairs
+included, is journalled once its chain is complete.
 """
 
 import platform
@@ -29,12 +32,22 @@ from denckring.core.protocol import Lang
 
 from denckring_bench import __version__
 from denckring_bench.extract import Extraction, extract
+from denckring_bench.levels import (
+    WORD_FLOORS,
+    LengthVerdict,
+    Level,
+    length_verdict,
+    level_proof,
+    levels_version,
+    recorded_shape,
+)
 from denckring_bench.manifest import (
     Aggregates,
     InstanceRecord,
     Manifest,
     RepairAttempt,
     RunResult,
+    passed,
     provenance_of,
     run_provenance,
 )
@@ -68,22 +81,28 @@ def instance_seed(seed: int, index: int) -> int:
 
 
 def plan_instances(
-    rows: list[Row], *, lang: Lang, seed: int, n: int, origin: Origin
+    rows: list[Row], *, lang: Lang, seed: int, n: int, origin: Origin, level: Level = "easy"
 ) -> list[Instance]:
-    """Rows in pool order, then index. A fixture plan is every fixture instance; `n` is unused."""
+    """Rows in pool order, then index. A fixture plan is every fixture instance; `n` is unused,
+    and so is `level`, which must be easy: a fixture instance is its golden case's own task."""
     if origin == "fixture":
+        if level != "easy":
+            raise ValueError(f"a fixture run is easy only, not {level!r}")
         return [i for row in rows for i in from_fixture(row.procedure_id, lang)]
     return [
-        mint(row.procedure_id, lang, instance_seed(seed, index))
+        mint(row.procedure_id, lang, instance_seed(seed, index), level)
         for row in rows
         for index in range(n)
     ]
 
 
+Attempt = tuple[Turn | None, str | None, Extraction | None, Report | None, LengthVerdict | None]
+
+
 def _attempt(
     instance: Instance, model: Model, history: list[Turn], prompt: str, params: SamplingParams
-) -> tuple[Turn | None, str | None, Extraction | None, Report | None]:
-    """One model call on top of `history`, extracted and checked."""
+) -> Attempt:
+    """One model call on top of `history`, extracted, checked and measured against any floor."""
     turn: Turn | None = None
     error: str | None = None
     try:
@@ -92,6 +111,7 @@ def _attempt(
         error = f"{type(exc).__name__}: {exc}"
     extraction = None
     report = None
+    length = None
     if turn is not None:
         completion = turn.completion
         extraction = extract(completion.text, stop_reason=completion.stop_reason)
@@ -99,7 +119,8 @@ def _attempt(
             report = check(
                 instance.procedure_id, extraction.text, lang=instance.lang, **instance.params
             )
-    return turn, error, extraction, report
+            length = length_verdict(extraction.text, instance.word_floor, instance.lang)
+    return turn, error, extraction, report, length
 
 
 def _completion(turn: Turn | None) -> Completion | None:
@@ -110,15 +131,15 @@ def run_instance(
     instance: Instance, row: Row, model: Model, params: SamplingParams, *, repair_rounds: int = 0
 ) -> InstanceRecord:
     prompt = render_prompt(instance)
-    turn, error, extraction, report = _attempt(instance, model, [], prompt, params)
+    turn, error, extraction, report, length = _attempt(instance, model, [], prompt, params)
     history = [] if turn is None else [turn]
     repairs: list[RepairAttempt] = []
-    last, last_extraction, last_turn = report, extraction, turn
+    last, last_length, last_extraction, last_turn = report, length, extraction, turn
     while len(repairs) < repair_rounds:
         if last is not None:
-            if last.satisfied:
+            if passed(last, last_length):
                 break
-            feedback = render_feedback(last, instance.lang)
+            feedback = render_feedback(last, instance.lang, last_length)
         elif (
             last_extraction is not None
             and last_extraction.status in FORMAT_REPAIR_STATUSES
@@ -128,7 +149,9 @@ def run_instance(
             feedback = render_format_feedback(last_extraction.status, instance.lang)
         else:  # refused, or the model call raised
             break
-        r_turn, r_error, r_extraction, last = _attempt(instance, model, history, feedback, params)
+        r_turn, r_error, r_extraction, last, last_length = _attempt(
+            instance, model, history, feedback, params
+        )
         last_extraction, last_turn = r_extraction, r_turn
         repairs.append(
             RepairAttempt(
@@ -137,6 +160,7 @@ def run_instance(
                 error=r_error,
                 extraction=r_extraction,
                 report=last,
+                length=last_length,
             )
         )
         if r_turn is not None:
@@ -151,6 +175,9 @@ def run_instance(
         extraction=extraction,
         report=report,
         repairs=repairs,
+        length=length,
+        row_shape=recorded_shape(row.procedure_id),
+        level_proof=level_proof(row.procedure_id, instance.level),
     )
 
 
@@ -185,6 +212,7 @@ def run(
     clock: Callable[[], datetime] = _utc_now,
     journal: Path | None = None,
     repair_rounds: int = 0,
+    level: Level = "easy",
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -192,6 +220,7 @@ def run(
     (an existing journal is never overwritten: it may hold paid completions, so this raises
     `FileExistsError`); on any exception the journal keeps what was done and the exception
     propagates. `repair_rounds` bounds the feedback rounds per instance (0: single-turn).
+    `level` is the difficulty (`levels`); a fixture run is easy only.
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -204,7 +233,7 @@ def run(
     if started.tzinfo is None:
         raise ValueError("the run clock must return a timezone-aware datetime")
     by_id = {row.procedure_id: row for row in rows}
-    plan = plan_instances(rows, lang=lang, seed=seed, n=n, origin=origin)
+    plan = plan_instances(rows, lang=lang, seed=seed, n=n, origin=origin, level=level)
     if limit is not None:
         plan = plan[:limit]
     if not plan:
@@ -224,6 +253,9 @@ def run(
             n=n if origin == "minted" else None,
             lang=lang,
             origin=origin,
+            level=level,
+            word_floor=WORD_FLOORS[level],
+            levels_version=levels_version(),
             prompt_template_version=PROMPT_TEMPLATE_VERSION,
             repair_rounds=repair_rounds,
             feedback_template_version=FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,

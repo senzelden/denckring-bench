@@ -17,6 +17,14 @@ decreases. `repair_at_k_strict` is the same over every instance (ruling R42), so
 `repair_at_k_strict[0] == pass_at_1_strict`: an instance unscored at round 0 whose format repair
 is satisfied counts there, and nowhere in `repair_at_k`.
 
+**Levels** (`levels`). An instance with a word floor passes only if its checker is satisfied and
+the floor is met, and scores the checker's score times `min(1, words/floor)`; every pass rate,
+score and repair curve below uses that bench verdict (`passed`, `bench_score`), which at easy
+is the checker's alone. The record keeps the checker's `Report` untouched beside the bench's
+`LengthVerdict`, and a missed floor counts as the rule `below_word_floor` in `violation_rules`
+and as class `length` in `failure_classes`. `checker_pass_at_1`, `checker_score_at_1` and
+`by_length` report the checker's own verdict, so a length miss and a constraint miss stay apart.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -31,6 +39,7 @@ from denckring.core.protocol import Lang
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from denckring_bench.extract import Extraction, ExtractionStatus
+from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof, Shape
 from denckring_bench.mint import Instance
 from denckring_bench.models import Completion, SamplingParams
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
@@ -52,6 +61,18 @@ class RepairAttempt(BaseModel):
     error: str | None
     extraction: Extraction | None
     report: Report | None
+    #: The bench's length verdict on this answer; `None` without a floor or without a text.
+    length: LengthVerdict | None = None
+
+
+def passed(report: Report | None, length: LengthVerdict | None) -> bool:
+    """The bench's verdict on one answer: scored, checker satisfied, and any floor met."""
+    return report is not None and report.satisfied and (length is None or length.met)
+
+
+def bench_score(report: Report, length: LengthVerdict | None) -> float:
+    """The checker's score times `min(1, words/floor)`; the checker's alone without a floor."""
+    return report.score * (1.0 if length is None else length.factor)
 
 
 class InstanceRecord(BaseModel):
@@ -75,6 +96,14 @@ class InstanceRecord(BaseModel):
     #: `ambiguous` one a format message (ruling R41). The chain ends at the first satisfied
     #: attempt, a `refused` one or a model error, or after the run's `repair_rounds`.
     repairs: list[RepairAttempt] = Field(default_factory=list)
+    #: The bench's length verdict on the first answer (`levels`); `None` when the instance has no
+    #: floor or the answer no text, and for results written before levels.
+    length: LengthVerdict | None = None
+    #: The row's shape in `data/levels.toml`; `None` for results written before levels.
+    row_shape: Shape | None = None
+    #: The row's satisfiability flag at the instance's level (spec D4); `None` at easy, where
+    #: `row_external_proof` is the proof.
+    level_proof: Proof | None = None
 
 
 class Manifest(BaseModel):
@@ -94,6 +123,13 @@ class Manifest(BaseModel):
     n: int | None
     lang: Lang
     origin: Literal["minted", "fixture"]
+    #: The difficulty level (`levels`); results written before levels are easy.
+    level: Level = "easy"
+    #: The word floor open rows had at this level; `None` at easy.
+    word_floor: int | None = None
+    #: `levels.levels_version()`, the hash of `data/levels.toml` (row shapes and satisfiability
+    #: flags); `None` for results written before levels.
+    levels_version: str | None = None
     prompt_template_version: str
     #: Rounds of violation feedback allowed per instance; 0 is a single-turn run. Defaults
     #: here and on the repair aggregates are the K = 0 values, so results written before repair@k
@@ -137,25 +173,45 @@ class Breakdown(BaseModel):
     pass_at_1_strict: float | None
 
     @classmethod
-    def from_records(cls, records: list[InstanceRecord]) -> "Breakdown":
-        reports = [r.report for r in records if r.report is not None]
-        satisfied = sum(r.satisfied for r in reports)
+    def from_records(cls, records: list[InstanceRecord], *, checker: bool = False) -> "Breakdown":
+        """The bench's verdicts, or with `checker` the checker's alone (length ignored)."""
+        scored = [
+            (r.report, None if checker else r.length) for r in records if r.report is not None
+        ]
+        satisfied = sum(passed(report, length) for report, length in scored)
         return cls(
             instances=len(records),
-            scored=len(reports),
-            pass_at_1=_rate(satisfied, len(reports)),
-            score_at_1=_rate(sum(r.score for r in reports), len(reports)),
+            scored=len(scored),
+            pass_at_1=_rate(satisfied, len(scored)),
+            score_at_1=_rate(sum(bench_score(rep, length) for rep, length in scored), len(scored)),
             pass_at_1_strict=_rate(satisfied, len(records)),
         )
 
 
 def _group(
-    records: list[InstanceRecord], key: Callable[[InstanceRecord], str]
+    records: list[InstanceRecord],
+    key: Callable[[InstanceRecord], str | None],
+    *,
+    checker: bool = False,
 ) -> dict[str, Breakdown]:
+    """Breakdowns by `key`; a record whose key is `None` is left out."""
     groups: dict[str, list[InstanceRecord]] = {}
     for record in records:
-        groups.setdefault(key(record), []).append(record)
-    return {name: Breakdown.from_records(group) for name, group in sorted(groups.items())}
+        if (name := key(record)) is not None:
+            groups.setdefault(name, []).append(record)
+    return {
+        name: Breakdown.from_records(group, checker=checker)
+        for name, group in sorted(groups.items())
+    }
+
+
+def _length_key(record: InstanceRecord) -> str:
+    """`no_floor`, `unscored` (a floor but no text), `met` or `missed`."""
+    if record.instance.word_floor is None:
+        return "no_floor"
+    if record.length is None:
+        return "unscored"
+    return "met" if record.length.met else "missed"
 
 
 class Aggregates(BaseModel):
@@ -176,6 +232,23 @@ class Aggregates(BaseModel):
     by_family: dict[str, Breakdown]
     #: `external` or `constructed` existence proof (spec D4).
     by_proof: dict[str, Breakdown]
+    #: The checker's own pass and score over scored instances, any word floor ignored; equal to
+    #: `pass_at_1` and `score_at_1` in a run without floors (every easy run).
+    checker_pass_at_1: float | None = None
+    checker_score_at_1: float | None = None
+    #: Scored instances with a floor that met it, over scored instances with a floor; `None`
+    #: when no scored instance had one.
+    length_met_rate: float | None = None
+    #: The checker's verdict (length ignored) by length verdict: `met`, `missed`, `no_floor`
+    #: (easy, or a shaped row) and `unscored` (a floor but no text), so a length miss and a
+    #: constraint miss stay apart.
+    by_length: dict[str, Breakdown] = Field(default_factory=dict)
+    #: The bench's verdict by row shape, `open` or `shaped` (`levels`); records written before
+    #: levels carry no shape and are left out.
+    by_shape: dict[str, Breakdown] = Field(default_factory=dict)
+    #: The bench's verdict by the rows' satisfiability flag at the run's level (`proven`,
+    #: `construction`, `unproven`; spec D4), as `by_proof` is at easy; empty at easy.
+    by_level_proof: dict[str, Breakdown] = Field(default_factory=dict)
     #: Completions that stopped at `max_tokens`: cut off, so a failure may be the budget's
     #: rather than the model's. Counted whatever their extraction status.
     truncated: int
@@ -184,7 +257,8 @@ class Aggregates(BaseModel):
     #: visible answer.
     tokens_out: int
     latency_mean_s: float | None
-    #: Raw `violation.rule` strings across failed reports; not stable upstream (spec D5).
+    #: Raw `violation.rule` strings across failed reports, plus `below_word_floor` for each
+    #: missed floor; not stable upstream (spec D5).
     violation_rules: dict[str, int]
     #: Failed scored reports per failure class (`taxonomy`, spec D5): a report counts once in
     #: each class any of its violations falls in, so the counts can sum past the failures. A
@@ -212,8 +286,15 @@ class Aggregates(BaseModel):
     @classmethod
     def _single_turn_repair_at_k(cls, data: Any) -> Any:
         """A result written before repair@k was a K = 0 run: its `repair_at_k` is `[pass@1]`,
-        and before the strict list its `repair_at_k_strict` is `[pass@1 strict]`."""
+        and before the strict list its `repair_at_k_strict` is `[pass@1 strict]`. One written
+        before levels had no floors, so its checker verdict is its verdict."""
         if isinstance(data, dict):
+            for field, source in (
+                ("checker_pass_at_1", "pass_at_1"),
+                ("checker_score_at_1", "score_at_1"),
+            ):
+                if field not in data:
+                    data = {**data, field: data.get(source)}
             for field, source in (
                 ("repair_at_k", "pass_at_1"),
                 ("repair_at_k_strict", "pass_at_1_strict"),
@@ -234,12 +315,9 @@ class Aggregates(BaseModel):
         overall = Breakdown.from_records(records)
         attempts = [a for r in records for a in r.repairs]
         repaired = [a.completion for a in attempts if a.completion is not None]
-        rules = Counter(
-            v.rule
-            for r in records
-            if r.report is not None and not r.report.satisfied
-            for v in r.report.violations
-        )
+        rules = Counter(rule for r in records for rule in _failed_rules(r))
+        checker = Breakdown.from_records(records, checker=True)
+        floored = [r.length for r in records if r.length is not None]
         return cls(
             instances=overall.instances,
             scored=overall.scored,
@@ -253,6 +331,12 @@ class Aggregates(BaseModel):
             by_proof=_group(
                 records, lambda r: "external" if r.row_external_proof else "constructed"
             ),
+            checker_pass_at_1=checker.pass_at_1,
+            checker_score_at_1=checker.score_at_1,
+            length_met_rate=_rate(sum(v.met for v in floored), len(floored)),
+            by_length=_group(records, _length_key, checker=True),
+            by_shape=_group(records, lambda r: r.row_shape),
+            by_level_proof=_group(records, lambda r: r.level_proof),
             truncated=sum(c.stop_reason == "max_tokens" for c in completions),
             tokens_in=sum(c.input_tokens for c in completions),
             tokens_out=sum(c.output_tokens for c in completions),
@@ -269,21 +353,33 @@ class Aggregates(BaseModel):
         )
 
 
+def _failed_rules(record: InstanceRecord) -> list[str]:
+    """The rules a round-0 scored answer the bench failed broke: the checker's violations if
+    the checker failed it, then `below_word_floor` if it missed its floor."""
+    report, length = record.report, record.length
+    if report is None or passed(report, length):
+        return []
+    rules = [] if report.satisfied else [v.rule for v in report.violations]
+    if length is not None and not length.met:
+        rules.append(BELOW_WORD_FLOOR)
+    return rules
+
+
 def _failure_classes(records: list[InstanceRecord]) -> dict[str, int]:
-    """Round-0 failed scored reports per failure class, most common first."""
+    """Round-0 failed scored answers per failure class, most common first."""
     classes = Counter(
         name
         for r in records
-        if r.report is not None and not r.report.satisfied
-        for name in ({failure_class(v.rule) for v in r.report.violations} or {UNCLASSIFIED})
+        if r.report is not None and not passed(r.report, r.length)
+        for name in ({failure_class(rule) for rule in _failed_rules(r)} or {UNCLASSIFIED})
     )
     return dict(sorted(classes.items(), key=lambda item: (-item[1], item[0])))
 
 
 def _rounds_to_satisfy(record: InstanceRecord) -> int | None:
-    """The round (0 = the first answer) whose answer was satisfied; `None` if none was."""
-    reports = [record.report, *(a.report for a in record.repairs)]
-    return next((k for k, r in enumerate(reports) if r is not None and r.satisfied), None)
+    """The round (0 = the first answer) whose answer the bench passed; `None` if none was."""
+    attempts = [(record.report, record.length), *((a.report, a.length) for a in record.repairs)]
+    return next((k for k, (r, v) in enumerate(attempts) if passed(r, v)), None)
 
 
 def _repair_at_k(
@@ -341,28 +437,40 @@ def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
     return seen
 
 
+#: Aggregates a result may predate, recomputed from its own records when it loads.
+RECOMPUTED: frozenset[str] = frozenset(
+    {
+        "repair_at_k_strict",
+        "failure_classes",
+        "checker_pass_at_1",
+        "checker_score_at_1",
+        "length_met_rate",
+        "by_length",
+        "by_shape",
+        "by_level_proof",
+    }
+)
+
+
 class RunResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     @model_validator(mode="before")
     @classmethod
     def _recompute_missing_aggregates(cls, data: Any) -> Any:
-        """Aggregates a result predates are recomputed from its own records, not defaulted: a
-        run before `repair_at_k_strict` (ruling R42) may be K > 0, so a K = 0 list would be
-        wrong, and an empty `failure_classes` beside non-empty `violation_rules` would say no
-        failure was classified."""
+        """Aggregates a result predates (`RECOMPUTED`) are recomputed from its own records, not
+        defaulted: a run before `repair_at_k_strict` (ruling R42) may be K > 0, so a K = 0 list
+        would be wrong, and an empty `failure_classes` beside non-empty `violation_rules` would
+        say no failure was classified."""
         if not isinstance(data, dict) or not isinstance(data.get("aggregates"), dict):
             return data
-        missing = {"repair_at_k_strict", "failure_classes"} - set(data["aggregates"])
+        missing = RECOMPUTED - set(data["aggregates"])
         if not missing:
             return data
         records = [InstanceRecord.model_validate(r) for r in data.get("records", [])]
-        filled: dict[str, Any] = {}
-        if "repair_at_k_strict" in missing:
-            rounds = (data.get("manifest") or {}).get("repair_rounds", 0)
-            filled["repair_at_k_strict"] = _repair_at_k(records, rounds, strict=True)
-        if "failure_classes" in missing:
-            filled["failure_classes"] = _failure_classes(records)
+        rounds = (data.get("manifest") or {}).get("repair_rounds", 0)
+        fresh = Aggregates.from_records(records, repair_rounds=rounds).model_dump()
+        filled = {name: fresh[name] for name in missing}
         return {**data, "aggregates": {**data["aggregates"], **filled}}
 
     manifest: Manifest

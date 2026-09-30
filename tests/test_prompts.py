@@ -7,9 +7,11 @@ from typing import Any
 import pytest
 from denckring import Report, Violation
 
+from denckring_bench.levels import LengthVerdict
 from denckring_bench.mint import Instance, mint, mintable_pool
 from denckring_bench.prompts import (
     _FENCE_INSTRUCTION,
+    _WORD_FLOOR,
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
     FORMAT_REPAIR_STATUSES,
@@ -24,7 +26,8 @@ from denckring_bench.prompts import (
 )
 from denckring_bench.templates import data_dir, render_hint
 
-#: The prompts of the first full live run (`runs/full-seed1-n1.json`), instance and first prompt.
+#: The prompts of the first full live run (`runs/full-seed1-n1.json`), instance and first prompt,
+#: rendered at prompt template version "1": easy prompts must still equal them byte for byte.
 LIVE_RUN = Path(__file__).parent / "data" / "full-seed1-n1-prompts.json"
 
 #: The module's own wrapper text, so the pin below fires when it changes.
@@ -37,12 +40,14 @@ def _pool_instances() -> list[Instance]:
 
 
 def test_wrapper_text_is_pinned_to_the_template_version() -> None:
-    assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION) == (
-        "1",
+    # "2": the word-floor line (levels) joined the wrapper; the fence instruction is unchanged.
+    assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION, _WORD_FLOOR) == (
+        "2",
         {
             "en": "Write only the text itself. Put it inside a single fenced code block (```), "
             "with nothing else inside the block."
         },
+        {"en": "Write at least {floor} words."},
     ), "wrapper text changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
@@ -62,7 +67,7 @@ def _template_files_digest() -> str:
 def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
     assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
-        "1",
+        "2",
         "ac61aab8453750f6235555690cfcd935b0208ca58fd62e063cb4ff653aa2a741",
     ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
@@ -74,7 +79,9 @@ def _live_run_pairs() -> list[dict[str, Any]]:
 
 def test_the_live_run_fixture_covers_the_run() -> None:
     data = json.loads(LIVE_RUN.read_text(encoding="utf-8"))
-    assert data["prompt_template_version"] == PROMPT_TEMPLATE_VERSION
+    # Version "2" only added the floor line, which no easy prompt carries: the recorded "1"
+    # prompts are what easy must still produce.
+    assert data["prompt_template_version"] == "1"
     assert len(data["pairs"]) == 44
 
 
@@ -84,7 +91,50 @@ def test_the_live_run_fixture_covers_the_run() -> None:
 def test_the_first_live_runs_prompts_are_reproduced_exactly(pair: dict[str, Any]) -> None:
     """The prompts that run measured stay reproducible from the bench's own templates."""
     instance = Instance.model_validate(pair["instance"])
+    assert (instance.level, instance.word_floor) == ("easy", None)
     assert render_prompt(instance) == pair["prompt"]
+
+
+@pytest.mark.parametrize(
+    "pair", _live_run_pairs(), ids=lambda p: str(p["instance"]["procedure_id"])
+)
+def test_easy_mints_the_first_live_runs_instance_and_prompt_from_its_seed(
+    pair: dict[str, Any],
+) -> None:
+    """Easy is the pre-level benchmark: the same seed mints the same instance and prompt."""
+    recorded = Instance.model_validate(pair["instance"])
+    assert recorded.seed is not None
+    minted = mint(recorded.procedure_id, "en", recorded.seed, "easy")
+    assert minted == recorded
+    assert render_prompt(minted) == pair["prompt"]
+
+
+def test_a_floored_prompt_states_the_floor_between_the_hint_and_the_fence() -> None:
+    instance = Instance(
+        procedure_id="lipogram",
+        lang="en",
+        params={"forbidden": "q"},
+        seed=None,
+        origin="minted",
+        level="hard",
+        word_floor=300,
+    )
+    hint = render_hint("lipogram", "en", {"forbidden": "q"})
+    assert render_prompt(instance) == f"{hint}\n\nWrite at least 300 words.\n\n{FENCE}"
+    easy = instance.model_copy(update={"level": "easy", "word_floor": None})
+    assert render_prompt(easy) == f"{hint}\n\n{FENCE}"
+
+
+@pytest.mark.parametrize("level", ["medium", "hard"])
+def test_a_prompt_mentions_a_length_exactly_when_the_instance_has_a_floor(level: str) -> None:
+    rows, _ = mintable_pool("en")
+    floored = 0
+    for row in rows:
+        instance = mint(row.procedure_id, "en", 5, level)  # type: ignore[arg-type]
+        stated = "Write at least" in render_prompt(instance)
+        assert stated == (instance.word_floor is not None), row.procedure_id
+        floored += stated
+    assert 0 < floored < len(rows), "both open and shaped rows are in the pool"
 
 
 def test_wrapper_asks_for_exactly_one_fenced_block() -> None:
@@ -139,7 +189,7 @@ def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
         ]
     )
     assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en")) == (
-        "3",
+        "4",
         "A checker found that your text does not meet the constraint. Revise it.\n"
         "Score: 0.250 (1.000 means the constraint is met).\n"
         '- rule letter, found "e", expected "no \'e\'", '
@@ -149,13 +199,52 @@ def test_feedback_text_is_pinned_to_the_feedback_version() -> None:
     ), "feedback text changed: bump FEEDBACK_TEMPLATE_VERSION and update this pin"
 
 
+def test_floor_feedback_text_is_pinned_to_the_feedback_version() -> None:
+    report = _report([Violation(rule="letter", found="e", expected="no 'e'")], score=0.5)
+    length = LengthVerdict(words=75, floor=300, met=False)
+    assert (FEEDBACK_TEMPLATE_VERSION, render_feedback(report, "en", length)) == (
+        "4",
+        "A checker found that your text does not meet the constraint. Revise it.\n"
+        "Score: 0.125 (1.000 means the constraint is met).\n"
+        '- rule below_word_floor, found "75 words", expected "at least 300 words"\n'
+        '- rule letter, found "e", expected "no \'e\'"\n'
+        "\n" + FENCE,
+    ), "feedback text changed: bump FEEDBACK_TEMPLATE_VERSION and update this pin"
+
+
+def test_a_missed_floor_alone_is_fed_back_with_the_floor_and_the_count() -> None:
+    satisfied = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
+    lines = render_feedback(satisfied, "en", LengthVerdict(words=40, floor=100, met=False))
+    assert lines.splitlines()[1:3] == [
+        "Score: 0.400 (1.000 means the constraint is met).",
+        '- rule below_word_floor, found "40 words", expected "at least 100 words"',
+    ]
+
+
+def test_a_met_floor_adds_no_line_and_never_shows_as_perfect() -> None:
+    report = _report([Violation(rule="r", found="", expected="")], score=0.9999)
+    met = render_feedback(report, "en", LengthVerdict(words=100, floor=100, met=True))
+    assert met == render_feedback(report, "en")
+    assert "Score: 0.999 " in met
+    # A floor missed by a hair still never reads as perfect.
+    satisfied = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
+    close = render_feedback(satisfied, "en", LengthVerdict(words=29999, floor=30000, met=False))
+    assert "Score: 0.999 " in close
+
+
+def test_the_floor_line_survives_the_violation_cap() -> None:
+    many = [Violation(rule=f"r{i}", found="", expected="") for i in range(50)]
+    text = render_feedback(_report(many), "en", LengthVerdict(words=1, floor=100, met=False))
+    assert "below_word_floor" in text
+
+
 def test_format_feedback_text_is_pinned_to_the_feedback_version() -> None:
     assert (
         FEEDBACK_TEMPLATE_VERSION,
         render_format_feedback("empty", "en"),
         render_format_feedback("ambiguous", "en"),
     ) == (
-        "3",
+        "4",
         "Your answer contained no text to check: it was empty, or its fenced block was. "
         "Write the text again.\n\n" + FENCE,
         "Your answer could not be checked because it did not contain exactly one fenced "

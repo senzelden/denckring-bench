@@ -3,10 +3,15 @@
 A prompt is the row's bench-owned template rendered with the instance's parameters
 (`templates.render_hint`) plus a fixed wrapper. Nothing in the prompt path is model-generated.
 The wrapper asks for exactly one fenced block because extraction takes the text from exactly
-one (ruling R13).
+one (ruling R13). An instance with a word floor (`levels`: an open row at medium or hard) gets
+one more wrapper line between the two, "Write at least N words."; the templates never state a
+length, so they stay the catalogue text. An instance without a floor (every easy one) renders
+exactly as before levels existed.
 
-A repair prompt (spec D5, ruling R31) is rendered from a `Report` alone: a lead line, the score,
-one line per violation, then the same fence instruction the first prompt ended with. An answer
+A repair prompt (spec D5, ruling R31) is rendered from a `Report` and the bench's length verdict
+alone: a lead line, the score (the bench's: the checker's times `min(1, words/floor)`), a
+`below_word_floor` line if the floor was missed, one line per checker violation, then the same
+fence instruction the first prompt ended with. An answer
 with no text to check (`empty`, `ambiguous`; ruling R41) gets a fixed format message instead: what
 was wrong, then the same fence instruction.
 """
@@ -17,15 +22,16 @@ from denckring import Report, Violation
 from denckring.core.protocol import Lang
 
 from denckring_bench.extract import ExtractionStatus
+from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict
 from denckring_bench.mint import Instance
 from denckring_bench.templates import render_hint
 
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
-PROMPT_TEMPLATE_VERSION: str = "1"
+PROMPT_TEMPLATE_VERSION: str = "2"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
-FEEDBACK_TEMPLATE_VERSION: str = "3"
+FEEDBACK_TEMPLATE_VERSION: str = "4"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -41,6 +47,9 @@ _FENCE_INSTRUCTION: dict[Lang, str] = {
     ),
 }
 
+#: The wrapper line stating an instance's word floor (`levels`).
+_WORD_FLOOR: dict[Lang, str] = {"en": "Write at least {floor} words."}
+
 _FEEDBACK: dict[Lang, dict[str, str]] = {
     "en": {
         "lead": "A checker found that your text does not meet the constraint. Revise it.",
@@ -50,6 +59,8 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
         "expected": "expected {expected}",
         "offset": "at character {offset} of your text, counting from 0",
         "more": "... and {count} more",
+        "floor_found": "{words} words",
+        "floor_expected": "at least {floor} words",
     },
 }
 
@@ -72,8 +83,9 @@ _FORMAT_FEEDBACK: dict[Lang, dict[str, str]] = {
 #: The extraction statuses that get a format message; `refused` and errors end the chain.
 FORMAT_REPAIR_STATUSES: tuple[ExtractionStatus, ...] = ("empty", "ambiguous")
 
-#: The languages `render_prompt` can wrap, derived from the wrapper text so the two cannot drift.
-PROMPT_LANGS: tuple[Lang, ...] = tuple(_FENCE_INSTRUCTION)
+#: The languages `render_prompt` can wrap at every level, derived from the wrapper text so the
+#: two cannot drift.
+PROMPT_LANGS: tuple[Lang, ...] = tuple(lang for lang in _FENCE_INSTRUCTION if lang in _WORD_FLOOR)
 
 #: The languages `render_feedback` can render.
 FEEDBACK_LANGS: tuple[Lang, ...] = tuple(
@@ -89,10 +101,16 @@ def _fence_instruction(lang: Lang) -> str:
 
 
 def render_prompt(instance: Instance) -> str:
-    """The row's template rendered with the instance's parameters, then the fence instruction."""
+    """The row's template rendered with the instance's parameters, the word floor if the
+    instance has one, then the fence instruction."""
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
-    return f"{hint}\n\n{instruction}"
+    if instance.word_floor is None:
+        return f"{hint}\n\n{instruction}"
+    floor = _WORD_FLOOR.get(instance.lang)
+    if floor is None:
+        raise ValueError(f"no word-floor wrapper for language {instance.lang!r}")
+    return f"{hint}\n\n{floor.format(floor=instance.word_floor)}\n\n{instruction}"
 
 
 def _quote(value: str) -> str:
@@ -103,12 +121,15 @@ def _quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _score(report: Report) -> float:
-    """The score to print. An unsatisfied score that would round to 1.000 prints as 0.999, so
-    the feedback never tells the model its failed text is perfect."""
-    if not report.satisfied and f"{report.score:.3f}" == "1.000":
+def _score(report: Report, length: LengthVerdict | None) -> float:
+    """The bench's score to print: the checker's, times `min(1, words/floor)` with a floor. An
+    unsatisfied score that would round to 1.000 prints as 0.999, so the feedback never tells
+    the model its failed text is perfect."""
+    score = report.score * (1.0 if length is None else length.factor)
+    satisfied = report.satisfied and (length is None or length.met)
+    if not satisfied and f"{score:.3f}" == "1.000":
         return 0.999
-    return report.score
+    return score
 
 
 def _violation_line(violation: Violation, text: dict[str, str]) -> str:
@@ -122,13 +143,22 @@ def _violation_line(violation: Violation, text: dict[str, str]) -> str:
     return "- " + ", ".join(parts)
 
 
-def render_feedback(report: Report, lang: Lang) -> str:
-    """The repair prompt for an unsatisfied `report`, from the report alone (ruling R31)."""
+def render_feedback(report: Report, lang: Lang, length: LengthVerdict | None = None) -> str:
+    """The repair prompt for an answer the bench failed, from its `report` and its `length`
+    verdict alone (ruling R31). A missed floor comes first, so the violation cap never hides it.
+    """
     text = _FEEDBACK.get(lang)
     if text is None:
         raise ValueError(f"no feedback template for language {lang!r}")
     instruction = _fence_instruction(lang)
-    lines = [text["lead"], text["score"].format(score=_score(report))]
+    lines = [text["lead"], text["score"].format(score=_score(report, length))]
+    if length is not None and not length.met:
+        floor = Violation(
+            rule=BELOW_WORD_FLOOR,
+            found=text["floor_found"].format(words=length.words),
+            expected=text["floor_expected"].format(floor=length.floor),
+        )
+        lines.append(_violation_line(floor, text))
     shown = report.violations[:MAX_FEEDBACK_VIOLATIONS]
     lines += [_violation_line(v, text) for v in shown]
     if hidden := len(report.violations) - len(shown):

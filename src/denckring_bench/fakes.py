@@ -1,5 +1,11 @@
-"""The golden fake model: an offline stand-in that answers with each instance's golden text.
+"""Offline fake models: stand-ins that answer from known texts, for free end-to-end runs.
 
+`golden_fake` answers with each instance's golden text (the easy fake). `witness_fake` answers
+with each instance's satisfiability witness (`witnesses`), for medium and hard runs, where a
+golden text cannot meet a floor; it cuts every `MISS_EVERY`-th floored answer to half its floor,
+so one fake run exercises both a met and a missed floor.
+
+The golden fake:
 It exists so the whole pipeline (render, complete, extract, check, aggregate) can be run end to
 end for free, and so a fixture run has a known outcome: every golden text passes its own checker.
 It never improves on feedback: a repair prompt gets `PLACEHOLDER`, so a minted fake run with
@@ -10,6 +16,7 @@ from denckring_bench.mint import Instance
 from denckring_bench.models import FakeModel
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
+from denckring_bench.witnesses import witness
 
 #: What a minted instance (no golden text) gets: well formed, but expected to fail its checker.
 PLACEHOLDER = "```\nA plain little text.\n```"
@@ -17,6 +24,9 @@ PLACEHOLDER = "```\nA plain little text.\n```"
 #: Every third answer (the 3rd, 6th, ...) is wrapped in commentary, so a run exercises
 #: extraction of a fence with prose around it.
 COMMENTARY_EVERY = 3
+
+#: In a witness fake, every fourth instance with a floor (the 1st, 5th, ...) is cut short.
+MISS_EVERY = 4
 
 
 def _golden_text(instance: Instance) -> str | None:
@@ -51,3 +61,35 @@ def golden_fake(instances: list[Instance]) -> FakeModel:
         return responses[prompt]
 
     return FakeModel(respond, id="golden-fake")
+
+
+def _fenced(text: str, index: int) -> str:
+    answer = f"```\n{text}\n```"
+    if index % COMMENTARY_EVERY == 0:
+        answer = f"Here is my attempt:\n\n{answer}\n\nI hope that fits the brief."
+    return answer
+
+
+def witness_fake(instances: list[Instance]) -> FakeModel:
+    """A `FakeModel` that answers each instance's prompt with its witness in a fence.
+
+    The 1st, 5th, 9th, ... instance with a word floor gets its witness cut to half the floor
+    (whitespace-separated pieces), so it misses the floor. An instance without a witness, and
+    every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
+    """
+    responses: dict[str, str] = {}
+    floored = 0
+    for index, instance in enumerate(instances, start=1):
+        text = witness(instance)
+        if text is not None and instance.word_floor is not None:
+            if floored % MISS_EVERY == 0:
+                text = " ".join(text.split()[: instance.word_floor // 2])
+            floored += 1
+        responses[render_prompt(instance)] = PLACEHOLDER if text is None else _fenced(text, index)
+
+    def respond(prompt: str) -> str:
+        if prompt not in responses and is_feedback(prompt):
+            return PLACEHOLDER
+        return responses[prompt]
+
+    return FakeModel(respond, id="witness-fake")

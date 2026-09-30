@@ -368,3 +368,52 @@ def test_the_network_guard_also_covers_conversations() -> None:
     model = AnthropicModel("m", client=anthropic.Anthropic(api_key="not-a-real-key"))
     with pytest.raises(pytest.fail.Exception, match="network"):
         model.converse((), "p", params=PARAMS)
+
+
+# --- levels (plan 2026-09-30, Task C) -------------------------------------------------------
+
+
+@pytest.mark.parametrize("level", ["medium", "hard"])
+def test_a_fake_run_above_easy_uses_witnesses_and_misses_some_floors(
+    level: str, tmp_path: Path
+) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--level", level, "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert run.manifest.level == level and run.manifest.model_id == "witness-fake"
+    lengths = run.aggregates.by_length
+    assert lengths["met"].scored > 0 and lengths["missed"].scored > 0
+    assert f"level={level}" in result.output and "length met rate=" in result.output
+
+
+def test_an_easy_fake_run_is_still_the_golden_fake(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--limit", "2", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert (run.manifest.level, run.manifest.model_id) == ("easy", "golden-fake")
+    assert "length met rate" not in result.output
+
+
+def test_a_bad_level_or_a_fixture_run_above_easy_is_a_usage_error(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    bad = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--level", "extreme"])
+    assert bad.exit_code == 2 and "--level" in bad.output
+    args = [
+        "run",
+        "--fake",
+        "--fixture-params",
+        "--seed",
+        "1",
+        "--level",
+        "hard",
+        "--out",
+        str(out),
+    ]
+    fixture = CliRunner().invoke(app, args)
+    assert fixture.exit_code == 2 and "--level" in fixture.output
+    assert not out.exists()

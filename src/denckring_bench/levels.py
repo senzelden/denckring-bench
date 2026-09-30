@@ -1,0 +1,185 @@
+"""Difficulty levels: the word floor, row shapes and per-level satisfiability (spec D2, D4, D5).
+
+A run is at one level, `easy`, `medium` or `hard` (default `easy`). Easy is the benchmark as it
+was before levels existed, byte for byte: the same instances for a seed and the same prompts.
+Medium and hard change two things:
+
+- **A word floor for open rows.** Every pool row is classified in `data/levels.toml` as `open`
+  (the model chooses the length: free prose or verse with no count its parameters fix) or
+  `shaped` (the length is fixed or bounded by the form or the parameters: a sestina, a square,
+  one line per letter of a target). An open row gets a floor of `WORD_FLOORS[level]` words,
+  stated by the prompt wrapper; a shaped row never gets one.
+- **Harder draws**, per `(procedure_id, param)` in `mint`.
+
+Words are counted with the language pack's own segmentation (`LanguagePack.tokenize`, a public
+protocol method): a word is a run of letters, with internal apostrophes; digits, punctuation and
+symbols are not words, and a hyphen or a full stop splits (`x-ray` and `e.g.` are two words
+each). The count is of the extracted text, so a fence and any commentary around it never count.
+
+A missed floor fails the instance whatever the checker said: the record keeps the checker's
+`Report` untouched and adds a `LengthVerdict`; the bench's own violation for it is
+`below_word_floor` (ruling R46), and the instance scores `checker score * min(1, words/floor)`.
+
+Each row's medium and hard settings carry a satisfiability flag (D4): `proven` (a known text,
+a golden case, passes at every setting the level draws), `construction` (a mechanical
+construction passes at every setting; `witnesses` builds it and a test checks it, under the
+checker's reading, as D4 says of a constructed fixture), or `unproven`.
+"""
+
+import hashlib
+import tomllib
+from functools import cache
+from typing import Literal, get_args
+
+from denckring.core.protocol import Lang
+from denckring.lang import get_pack
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from denckring_bench.templates import MalformedTemplateFile, data_dir
+
+Level = Literal["easy", "medium", "hard"]
+LEVELS: tuple[Level, ...] = get_args(Level)
+
+#: The levels with a floor and harder draws; `easy` has neither.
+HARDER_LEVELS: tuple[Level, ...] = ("medium", "hard")
+
+#: The word floor of an `open` row at each level (plan, 2026-09-30); a shaped row has none.
+WORD_FLOORS: dict[Level, int | None] = {"easy": None, "medium": 100, "hard": 300}
+
+Shape = Literal["open", "shaped"]
+Proof = Literal["proven", "construction", "unproven"]
+
+#: The bench's own violation rule for a missed floor (ruling R46; class `length`).
+BELOW_WORD_FLOOR = "below_word_floor"
+
+
+class Satisfiability(BaseModel):
+    """Why a row's setting at one level can be met (spec D4), in one line."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    proof: Proof
+    note: str
+
+
+class RowLevels(BaseModel):
+    """One pool row's entry in `data/levels.toml`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    shape: Shape
+    #: One line: why the row is open or shaped.
+    reason: str
+    medium: Satisfiability
+    hard: Satisfiability
+
+    def at(self, level: Level) -> Satisfiability | None:
+        """The satisfiability note at `level`; `None` at easy, which D4's `by_proof` covers."""
+        if level == "medium":
+            return self.medium
+        if level == "hard":
+            return self.hard
+        return None
+
+
+def parse_levels(text: str, where: str) -> dict[str, RowLevels]:
+    """A levels file's text as `procedure_id -> RowLevels`; only a `[rows.<id>]` table each."""
+    data = tomllib.loads(text)
+    if set(data) != {"rows"} or not isinstance(data["rows"], dict):
+        raise MalformedTemplateFile(f"{where}: expected only [rows.<procedure_id>] tables")
+    out: dict[str, RowLevels] = {}
+    for pid, table in data["rows"].items():
+        try:
+            out[pid] = RowLevels.model_validate(table)
+        except ValueError as error:
+            raise MalformedTemplateFile(f"{where}: rows.{pid}: {error}") from error
+        row = out[pid]
+        for name, line in (
+            ("reason", row.reason),
+            ("medium.note", row.medium.note),
+            ("hard.note", row.hard.note),
+        ):
+            if "\n" in line or not line.strip():
+                raise MalformedTemplateFile(f"{where}: rows.{pid}.{name}: expected one line")
+    return out
+
+
+def _levels_file() -> str:
+    return data_dir().joinpath("levels.toml").read_text(encoding="utf-8")
+
+
+@cache
+def row_levels() -> dict[str, RowLevels]:
+    """Every classified row, by procedure id."""
+    return parse_levels(_levels_file(), "levels.toml")
+
+
+def levels_version() -> str:
+    """The SHA-256 of `data/levels.toml`, recorded in the manifest: shapes and proof flags
+    compare only across runs with the same file."""
+    return hashlib.sha256(_levels_file().encode("utf-8")).hexdigest()
+
+
+def shape(procedure_id: str) -> Shape:
+    """The row's shape; `KeyError` for a row the file does not classify."""
+    return row_levels()[procedure_id].shape
+
+
+def word_floor(procedure_id: str, level: Level) -> int | None:
+    """The floor an instance of the row gets at `level`: none at easy or for a shaped row.
+
+    Easy never reads the levels file, so easy minting does not depend on it."""
+    if level == "easy" or shape(procedure_id) == "shaped":
+        return None
+    return WORD_FLOORS[level]
+
+
+def recorded_shape(procedure_id: str) -> Shape | None:
+    """The row's shape for a run record; `None` for a row the file does not classify (a test
+    holds every pool row classified)."""
+    entry = row_levels().get(procedure_id)
+    return None if entry is None else entry.shape
+
+
+def level_proof(procedure_id: str, level: Level) -> Proof | None:
+    """The row's satisfiability flag at `level`; `None` at easy, which never reads the file."""
+    if level == "easy":
+        return None
+    note = row_levels()[procedure_id].at(level)
+    return None if note is None else note.proof
+
+
+def count_words(text: str, lang: Lang) -> int:
+    """The number of words in `text` by the pack's segmentation (see the module docstring)."""
+    return len(get_pack(lang).tokenize(text))
+
+
+class LengthVerdict(BaseModel):
+    """The bench's own length verdict on one answer; only an instance with a floor has one."""
+
+    model_config = ConfigDict(frozen=True)
+
+    words: int
+    floor: int
+    met: bool
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "LengthVerdict":
+        if self.floor < 1 or self.words < 0:
+            raise ValueError(f"floor must be at least 1 and words at least 0: {self!r}")
+        if self.met != (self.words >= self.floor):
+            raise ValueError(f"met must say whether {self.words} >= {self.floor}")
+        return self
+
+    @property
+    def factor(self) -> float:
+        """What the checker's score is multiplied by: `min(1, words / floor)`."""
+        return min(1.0, self.words / self.floor)
+
+
+def length_verdict(text: str, floor: int | None, lang: Lang) -> LengthVerdict | None:
+    """`text` against `floor`; `None` when there is no floor."""
+    if floor is None:
+        return None
+    words = count_words(text, lang)
+    return LengthVerdict(words=words, floor=floor, met=words >= floor)

@@ -12,7 +12,8 @@ from denckring.core.protocol import Lang
 from denckring.lang import get_pack
 
 from denckring_bench import __version__
-from denckring_bench.fakes import golden_fake
+from denckring_bench.fakes import golden_fake, witness_fake
+from denckring_bench.levels import LEVELS, Level
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import AnthropicModel, Effort, Model, SamplingParams
@@ -48,6 +49,12 @@ def _lang(value: str, *, prompts_only: bool = False) -> Lang:
             f"Phase 1 prompts exist only for {', '.join(PROMPT_LANGS)}", param_hint="--lang"
         )
     return cast(Lang, value)
+
+
+def _level(value: str) -> Level:
+    if value not in LEVELS:
+        raise typer.BadParameter(f"must be one of {', '.join(LEVELS)}", param_hint="--level")
+    return value
 
 
 def _effort(value: str) -> Effort:
@@ -105,7 +112,19 @@ def run_command(
     # the manifest should state the knob a number was measured at.
     effort: Annotated[str, typer.Option(help="low, medium, high, xhigh or max.")] = "high",
     max_tokens: Annotated[int, typer.Option(min=1)] = 16000,
-    fake: Annotated[bool, typer.Option(help="Use the offline golden fake, no API calls.")] = False,
+    level: Annotated[
+        str,
+        typer.Option(
+            help="easy, medium or hard: medium and hard draw harder parameters and give open "
+            "rows a word floor (100, 300)."
+        ),
+    ] = "easy",
+    fake: Annotated[
+        bool,
+        typer.Option(
+            help="Use an offline fake, no API calls: golden texts at easy, witnesses above."
+        ),
+    ] = False,
     fixture_params: Annotated[
         bool, typer.Option(help="Use the golden cases' fixture instances instead of minting.")
     ] = False,
@@ -127,13 +146,19 @@ def run_command(
 ) -> None:
     """Run the benchmark and write the result JSON. Without --fake this spends API money."""
     checked_lang = _lang(lang, prompts_only=True)
+    checked_level = _level(level)
     if fixture_params and n != 1:
         # A fixture plan is every fixture instance once; a larger `n` would silently do nothing.
         raise typer.BadParameter("a fixture run has no n; omit it", param_hint="--n")
+    if fixture_params and checked_level != "easy":
+        # A fixture instance is its golden case's own task, which has no floor.
+        raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
     params = SamplingParams(max_tokens=max_tokens, effort=_effort(effort))
     origin: Origin = "fixture" if fixture_params else "minted"
     rows, excluded = mintable_pool(checked_lang)
-    plan = plan_instances(rows, lang=checked_lang, seed=seed, n=n, origin=origin)
+    plan = plan_instances(
+        rows, lang=checked_lang, seed=seed, n=n, origin=origin, level=checked_level
+    )
     if limit is not None:
         plan = plan[:limit]
     if not plan:
@@ -150,7 +175,7 @@ def run_command(
         raise typer.Exit(2)
     client: Model
     if fake:
-        client = golden_fake(plan)
+        client = golden_fake(plan) if checked_level == "easy" else witness_fake(plan)
     else:
         client = AnthropicModel(model)
         # Each repair round is one more call for every instance still unsatisfied.
@@ -186,6 +211,7 @@ def run_command(
         excluded=excluded,
         journal=journal,
         repair_rounds=repair_rounds,
+        level=checked_level,
     )
     result.write(path)
     journal.unlink()
@@ -194,11 +220,24 @@ def run_command(
 
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
+    typer.echo(f"level={result.manifest.level} word floor={result.manifest.word_floor}")
     typer.echo(
         f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
         f"extraction failure rate={_pct(agg.extraction_failure_rate)} truncated={agg.truncated}"
     )
+    if result.manifest.word_floor is not None:
+        by_length = " ".join(
+            f"{key}={b.scored}/{_pct(b.pass_at_1)}" for key, b in agg.by_length.items()
+        )
+        typer.echo(
+            f"checker pass@1={_pct(agg.checker_pass_at_1)} "
+            f"length met rate={_pct(agg.length_met_rate)} "
+            f"checker pass by length (scored/pass@1): {by_length}"
+        )
+        shapes = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
+        proofs = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_level_proof.items())
+        typer.echo(f"pass@1 by shape: {shapes}; by level proof: {proofs}")
     if result.manifest.repair_rounds:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
         strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))
