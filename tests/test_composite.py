@@ -541,13 +541,19 @@ def test_a_single_row_run_serialises_exactly_as_before_composites(
     assert any(record["repairs"] for record in data["records"])
 
 
-def test_an_old_result_reserialises_without_composite_keys() -> None:
+#: `pre-repair-result.json` loaded and written (`RunResult.write`) by the bench at 0ceb120, the
+#: last commit before composites; the fixture itself predates several aggregates, so a load
+#: recomputes them and cannot equal its own text.
+PRE_REPAIR_RESERIALISED = Path(__file__).parent / "data" / "pre-repair-result.reserialised.json"
+
+
+def test_an_old_result_reserialises_byte_for_byte_as_before_composites(tmp_path: Path) -> None:
     result = RunResult.load(PRE_REPAIR)
-    data = json.loads(result.model_dump_json())
-    assert set(data["manifest"]) <= SINGLE_ROW_MANIFEST_KEYS
-    assert set(data["aggregates"]) <= SINGLE_ROW_AGGREGATE_KEYS
+    out = tmp_path / "result.json"
+    result.write(out)
+    assert out.read_bytes() == PRE_REPAIR_RESERIALISED.read_bytes()
+    data = json.loads(out.read_text(encoding="utf-8"))
     assert all(set(r) <= SINGLE_ROW_RECORD_KEYS for r in data["records"])
-    assert RunResult.model_validate_json(result.model_dump_json()) == result
 
 
 # --- the floor and repairs, through the run (review I1, I2) --------------------------------
@@ -611,3 +617,27 @@ def test_a_repair_that_fixes_one_constraint_and_breaks_another_fails(rows: list[
         assert [p.satisfied for p in repair.component_reports] == [True, False]
         assert not passed(repair.reports, repair.length)
     assert Aggregates.from_records([record], repair_rounds=2).repair_at_k == [0.0, 0.0, 0.0]
+
+
+# --- the manifest and the records agree (review M5) ----------------------------------------
+
+
+def test_a_result_refuses_records_that_do_not_match_its_compose(few: list[Row]) -> None:
+    composite = json.loads(_run(few, witness_fake, 2, "easy").model_dump_json())
+    single = json.loads(
+        run(
+            few, FakeModel(lambda prompt: PLACEHOLDER), PARAMS, lang="en", seed=1, n=1,
+            origin="minted", limit=2, excluded=[], clock=lambda: CLOCK,
+        ).model_dump_json()
+    )  # fmt: skip
+    assert RunResult.model_validate(composite).manifest.compose == 2
+    assert RunResult.model_validate(single).manifest.compose is None
+    as_three = {**composite, "manifest": {**composite["manifest"], "compose": 3}}
+    with pytest.raises(ValueError, match="compose"):
+        RunResult.model_validate(as_three)
+    single_manifest = {**composite, "manifest": single["manifest"]}
+    with pytest.raises(ValueError, match="compose"):
+        RunResult.model_validate(single_manifest)
+    mixed = {**single, "records": [*single["records"], composite["records"][0]]}
+    with pytest.raises(ValueError, match="compose"):
+        RunResult.model_validate(mixed)

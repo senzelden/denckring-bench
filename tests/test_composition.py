@@ -86,10 +86,40 @@ def test_every_role_occurs_and_the_frames_are_the_frame_constructions() -> None:
     assert set(rows_with("frame")) == set(FRAMES)
 
 
-def test_the_composition_version_is_the_file_hash() -> None:
+def test_the_composition_version_hashes_the_file_and_the_drawing_constants() -> None:
     text = composition_module._composition_file()
-    assert composition_version() == hashlib.sha256(text.encode()).hexdigest()
-    assert len(composition_version()) == 64
+    constants = json.dumps(composition_module.drawing_constants(), sort_keys=True)
+    expected = hashlib.sha256(f"{text}\0{constants}".encode()).hexdigest()
+    assert composition_version() == expected and len(expected) == 64
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "MAX_COMPOSITE_ATTEMPTS",
+        "REDUNDANCY_SHARE",
+        "MIN_USABLE_WORDS",
+        "FRAME_ATTEMPTS",
+        "MIN_PAIR_SHARE",
+        "DEFAULT_WORDS",
+        "COMPOSE_SIZES",
+    ],
+)
+def test_changing_a_drawing_constant_changes_the_composition_version(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = composition_version()
+    value = getattr(composition_module, name)
+    changed = (*value, 4) if isinstance(value, tuple) else value * 2
+    monkeypatch.setattr(composition_module, name, changed)
+    assert composition_version() != before
+
+
+def test_the_composition_version_changes_with_the_file(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = composition_version()
+    text = composition_module._composition_file()
+    monkeypatch.setattr(composition_module, "_composition_file", lambda: text + "\n")
+    assert composition_version() != before
 
 
 _ROWS = (

@@ -690,6 +690,20 @@ class RunResult(BaseModel):
     excluded: list[Exclusion]
     records: list[InstanceRecord]
 
+    @model_validator(mode="after")
+    def _records_match_compose(self) -> "RunResult":
+        """Every record is the kind the manifest's `compose` says: a single row when it is unset
+        (k = 1, and every result written before composites), else a composite of exactly k."""
+        k = self.manifest.compose
+        for record in self.records:
+            found = record.instance.k if isinstance(record.instance, Composite) else None
+            if found != k:
+                raise ValueError(
+                    f"{_name(record.instance)}: a record of k = {found or 1} in a run of "
+                    f"compose = {k or 1}"
+                )
+        return self
+
     def write(self, path: Path) -> None:
         path.write_text(self.model_dump_json(indent=2) + "\n", encoding="utf-8")
 

@@ -440,10 +440,14 @@ lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written. A
 journalled when its repair chain ends, so a crash mid-chain loses that one instance's attempts.
 
 A composite run (D8) records `compose` (k), `composition_version` (the hash of
-`data/composition.toml`) and `composite_template_version` (the composite wrapper and feedback,
+`data/composition.toml` together with the drawing constants, `composition.drawing_constants()`:
+attempts, redundancy share, usable words, frame draws, pair share, witness length, sizes; the code
+itself is pinned by `bench_source`) and `composite_template_version` (the composite wrapper and feedback,
 ruling R61, `"1"`); a single-row run omits all three, so its manifest, like its records, is the
 pre-composite JSON byte for byte. A composite record's `instance` is the composite: its
-components, `lang`, `level`, `seed`, `word_floor` and `attempts`.
+components, `lang`, `level`, `seed`, `word_floor` and `attempts`. A result whose records do not match
+its `compose` (a single row under k > 1, a composite under none, or a composite of another k)
+is refused when it loads.
 
 `bench_source` is this repository's own `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty, `null` when the bench is not run from its own git

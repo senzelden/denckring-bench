@@ -138,9 +138,27 @@ def composition() -> Composition:
     return parse_composition(_composition_file(), "composition.toml")
 
 
+def drawing_constants() -> dict[str, object]:
+    """The code constants a composite's draw reads, by name (read when called): with the data
+    file they pin how composites are drawn, redrawn, conditioned and proven."""
+    return {
+        "COMPOSE_SIZES": list(COMPOSE_SIZES),
+        "DEFAULT_WORDS": DEFAULT_WORDS,
+        "FRAME_ATTEMPTS": FRAME_ATTEMPTS,
+        "MAX_COMPOSITE_ATTEMPTS": MAX_COMPOSITE_ATTEMPTS,
+        "MIN_PAIR_SHARE": MIN_PAIR_SHARE,
+        "MIN_USABLE_WORDS": MIN_USABLE_WORDS,
+        "REDUNDANCY_SHARE": REDUNDANCY_SHARE,
+    }
+
+
 def composition_version() -> str:
-    """The SHA-256 of `data/composition.toml`, for a run manifest."""
-    return hashlib.sha256(_composition_file().encode("utf-8")).hexdigest()
+    """The SHA-256 of `data/composition.toml` and `drawing_constants()`, for a run manifest.
+
+    The code itself (the samplers, the constructions, the checkers) is pinned by the
+    manifest's `bench_source` and the denckring provenance, not by this hash."""
+    constants = json.dumps(drawing_constants(), sort_keys=True)
+    return hashlib.sha256(f"{_composition_file()}\0{constants}".encode()).hexdigest()
 
 
 def role(procedure_id: str) -> Role:
