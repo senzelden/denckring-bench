@@ -251,8 +251,9 @@ as a failure, and the extraction-failure rate: empty, ambiguous and refused answ
 failed model calls, over all instances. A failed model call is one that failed at the provider
 or in transport: the `anthropic` SDK's API errors (`APIError`, which covers connection, timeout
 and status errors) and the bench's `ModelCallError` (a connection lost or a content-encoding broken
-mid-stream, R55; a stream that ends without its `message_delta`, so without a stop reason; or a
-test double's simulated failure). Only those are recorded per instance (R22, narrowed by R54, 2026-09-30).
+mid-stream, R55; a stream that ends without its `message_delta`, so without a stop reason; for
+the local Ollama backend, an HTTP error status, a transport error or a malformed or unfinished
+body; or a test double's simulated failure). Only those are recorded per instance (R22, narrowed by R54, 2026-09-30).
 Any other exception from a model call, a `ValueError` or `TypeError` say, is a bug and ends the
 run with its journal kept (D7), as a checker bug does: a paid run at `--max-tokens 32000` once
 recorded the SDK's client-side refusal of a long non-streaming request as 132 identical errors
@@ -397,7 +398,9 @@ A run manifest carries that plus the model id, sampling parameters, the instance
 seed, the prompt template version — **and the wall-clock time the run started**.
 
 **As built.** The manifest has `bench_version`; `denckring_provenance`; `model_id`; `sampling`
-(`max_tokens` and `effort`); the run `seed`, `n`, `lang` and `origin` (`minted` or `fixture`;
+(`max_tokens` and `effort`); `backend` (`anthropic`, `ollama` or `fake`, with what reproduces a
+local model, below) and `call_seed_rule` (how each call's seed was derived, `null` when the
+backend takes none); the run `seed`, `n`, `lang` and `origin` (`minted` or `fixture`;
 a fixture run records `n` as `null`, and its instances do not depend on the seed);
 `prompt_template_version`; `repair_rounds` and `feedback_template_version` (`null` when
 `repair_rounds` is 0); `word_source` (distribution, version and filter of the lexicon words
@@ -453,6 +456,30 @@ the recorded knob. The CLI sends it explicitly (`high` unless `--effort` says ot
 the API's own default depends on the model. There is no refusal fallback either. A refusal is recorded as a refusal with
 its category, never rescued by a second model, because a fallback silently changes the model
 being measured. The cost is lower coverage, which the extraction-failure rate (D5) shows.
+
+**Local models through Ollama (2026-09-30, rulings R57, R58).** `--backend ollama` runs a model
+served by a local Ollama server (`--ollama-url`, default `http://localhost:11434`) through its
+native `POST /api/chat`, not streamed. The bench sets no temperature, top_p or top_k, so each
+model's own defaults apply (R57). It does set `options.seed` to the instance's seed on every call
+of an instance's chain, repairs included (a fixture instance has none, so a stand-in is derived
+from its procedure, language and params: `run.CALL_SEED_RULE`, recorded as `call_seed_rule`);
+`options.num_predict` to `--max-tokens`, which bounds thinking and answer together; and
+`options.num_ctx` to `--num-ctx` (default 32768). Ollama's own default context is a few thousand
+tokens and would silently drop a conversation's start, so the CLI refuses a `num_ctx` below
+`--max-tokens` + 1024 or above the model's trained context length, and an answer whose prompt
+and generated tokens fill `num_ctx` is a failed call, not a graded answer. `--think` sends
+`think: true` and needs the model's `thinking` capability (`/api/show`, R58); a thinking-capable
+model otherwise gets `think: false`, and one without the capability no `think` field. Thinking is
+neither graded nor replayed: a repair turn sends earlier answers' `content` only. `done_reason`
+`stop` is `end_turn` and `length` is `max_tokens` (so `truncated` counts it); any other, or an
+unfinished answer, is a failed call. Tokens are Ollama's `prompt_eval_count` (only the prompt
+tokens evaluated for that call, so a repair turn whose prefix was still cached reports fewer
+than it sent) and `eval_count` (thinking included). The manifest's `backend.ollama` records the
+URL, the server version, the model name and weights digest, family, parameter size and
+quantisation (`/api/tags`), its context length and capabilities (`/api/show`), `think` and
+`num_ctx`; `sampling.effort` is `null`, since Ollama has no effort. A local run spends no money,
+so it needs no `--allow-unreleased-upstream`. A seed makes an answer repeatable only on the same
+server version, weights and hardware.
 
 **The timestamp belongs here and deliberately not on the `Report`.** A verdict is
 reproducible from versions and a seed; a clock adds nothing you can re-run from, and

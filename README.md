@@ -29,6 +29,8 @@ uv run denckring-bench run --fake --fixture-params --seed 1  # offline, golden c
 uv run denckring-bench run --seed 1                          # live: SPENDS MONEY
 uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with repair@k
 uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness answers
+uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
+                                                             # local: a model Ollama serves
 ```
 
 A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv), streaming
@@ -37,6 +39,14 @@ instance; any other exception ends the run and keeps the journal. If
 `denckring` is installed from a checkout rather than PyPI, it also needs
 `--allow-unreleased-upstream`; the manifest then records that checkout's commit. Results are written to `runs/` unless `--out` is
 given.
+
+`--backend ollama` runs a model served by a local Ollama server (`--ollama-url`, default
+`http://localhost:11434`) instead: each model's own sampling defaults, the instance's seed as
+`options.seed`, `--max-tokens` as `num_predict` (thinking included) and `--num-ctx` (default
+32768, at least `--max-tokens` + 1024 and at most the model's context length). `--think` turns
+thinking on for a model that reports the capability. `--effort` is Anthropic's only. The manifest
+records the server version and the model's digest, family, size and quantisation; check that
+nothing else is loaded (`ollama ps`) before a run you mean to time.
 
 `--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a
 format message for an answer with no text to check, up to K times, and reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
