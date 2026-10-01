@@ -472,12 +472,17 @@ and generated tokens fill `num_ctx` is a failed call, not a graded answer. `--th
 model otherwise gets `think: false`, and one without the capability no `think` field. Thinking is
 neither graded nor replayed: a repair turn sends earlier answers' `content` only. `done_reason`
 `stop` is `end_turn` and `length` is `max_tokens` (so `truncated` counts it); any other, or an
-unfinished answer, is a failed call. Tokens are Ollama's `prompt_eval_count` (only the prompt
-tokens evaluated for that call, so a repair turn whose prefix was still cached reports fewer
-than it sent) and `eval_count` (thinking included). The manifest's `backend.ollama` records the
+unfinished answer, is a failed call. Tokens are Ollama's `prompt_eval_count` and `eval_count`;
+the latter includes thinking (verified against the server). Whether `prompt_eval_count` counts
+a conversation prefix still cached from an earlier call is unverified, so a repair turn's input
+tokens may be lower than it sent. `--num-gpu N` (ruling R59, 2026-10-01) sends
+`options.num_gpu`, the layers offloaded to the GPU; unset, the model's own setting applies
+(apertus-8b's Modelfile sets `num_gpu 0`, CPU only). The manifest's `backend.ollama` records the
 URL, the server version, the model name and weights digest, family, parameter size and
-quantisation (`/api/tags`), its context length and capabilities (`/api/show`), `think` and
-`num_ctx`; `sampling.effort` is `null`, since Ollama has no effort. A local run spends no money,
+quantisation (`/api/tags`), its context length, capabilities and Modelfile `parameters`
+(`/api/show`, the raw string, `null` if none: the sampling defaults the server applied, since
+the bench sets none), `think`, `num_ctx` and `num_gpu` (`null` when unset); `sampling.effort` is
+`null`, since Ollama has no effort. A local run spends no money,
 so it needs no `--allow-unreleased-upstream`. A seed makes an answer repeatable only on the same
 server version, weights and hardware.
 

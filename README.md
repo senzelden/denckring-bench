@@ -44,8 +44,10 @@ given.
 `http://localhost:11434`) instead: each model's own sampling defaults, the instance's seed as
 `options.seed`, `--max-tokens` as `num_predict` (thinking included) and `--num-ctx` (default
 32768, at least `--max-tokens` + 1024 and at most the model's context length). `--think` turns
-thinking on for a model that reports the capability. `--effort` is Anthropic's only. The manifest
-records the server version and the model's digest, family, size and quantisation; check that
+thinking on for a model that reports the capability. `--num-gpu N` sets the layers offloaded to
+the GPU (unset: the model's own setting; apertus-8b's is 0, CPU only, so pass e.g. `--num-gpu
+99`). `--effort` is Anthropic's only. The manifest records the server version, the model's
+digest, family, size, quantisation and Modelfile `parameters` (its sampling defaults); check that
 nothing else is loaded (`ollama ps`) before a run you mean to time.
 
 `--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a
