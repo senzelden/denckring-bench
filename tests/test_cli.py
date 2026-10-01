@@ -452,3 +452,57 @@ def test_a_bad_level_or_a_fixture_run_above_easy_is_a_usage_error(tmp_path: Path
     fixture = CliRunner().invoke(app, args)
     assert fixture.exit_code == 2 and "--level" in fixture.output
     assert not out.exists()
+
+
+# --- composites (spec D8, plan 2026-10-01 Task K2) -------------------------------------------
+
+
+@pytest.mark.parametrize(("k", "level"), [(2, "easy"), (3, "hard")])
+def test_a_fake_composite_run_passes_every_composite(k: int, level: str, tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--compose", str(k), "--level", level]
+    result = CliRunner().invoke(app, [*args, "--limit", "6", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert (run.manifest.compose, run.manifest.model_id) == (k, "witness-fake")
+    composite = run.aggregates.composite
+    assert composite is not None and run.aggregates.pass_at_1 == 1.0
+    assert f"compose={k} joint pass@1=1.000 mean component pass rate=1.000" in result.output
+    assert f"redraws={composite.redraws}" in result.output
+    assert "component pass@1 by row (scored/pass@1): " in result.output
+
+
+def test_a_single_row_summary_says_nothing_of_composites(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--compose", "1", "--limit", "2", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "compose=" not in result.output and RunResult.load(out).manifest.compose is None
+
+
+@pytest.mark.parametrize("k", ["0", "4"])
+def test_compose_outside_1_to_3_is_a_usage_error(k: str) -> None:
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--compose", k])
+    assert result.exit_code == 2 and "--compose" in result.output
+
+
+def test_a_fixture_run_does_not_compose(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--fixture-params", "--seed", "1", "--compose", "2"]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 2 and "--compose" in result.output and not out.exists()
+
+
+def test_compose_combines_with_repair_rounds(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--compose", "2", "--level", "medium"]
+    result = CliRunner().invoke(
+        app, [*args, "--repair-rounds", "1", "--limit", "3", "--out", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    run = RunResult.load(out)
+    assert (run.manifest.compose, run.manifest.level, run.manifest.repair_rounds) == (
+        2,
+        "medium",
+        1,
+    )

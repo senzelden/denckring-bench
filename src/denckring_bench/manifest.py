@@ -25,19 +25,38 @@ is the checker's alone. The record keeps the checker's `Report` untouched beside
 and as class `length` in `failure_classes`. `checker_pass_at_1`, `checker_score_at_1` and
 `by_length` report the checker's own verdict, so a length miss and a constraint miss stay apart.
 
+**Composites** (spec D8, `composition`). A composite record's `instance` is a `Composite` and
+its checker verdicts are `component_reports`, one untouched `Report` per component in component
+order (`report` stays `None`); it passes when every component is satisfied and its floor met,
+and scores the product of the components' scores times the length factor. Every rate above
+then reads a composite as one answer (the joint verdict); `failure_classes` and
+`violation_rules` count its components' violations; `Aggregates.composite` adds the rates by k,
+the mean component pass rate, the pass rate per row as a component and the redraw totals. The
+composite-only fields are left out of the JSON when unset, so a single-row record, manifest and
+aggregate serialise exactly as before composites.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
 
+import math
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
 from denckring import Report
 from denckring.core.protocol import Lang
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
+from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof, Shape
 from denckring_bench.mint import Instance
@@ -48,6 +67,25 @@ from denckring_bench.upstream import BenchSource, UpstreamSource
 
 #: Statuses that failed extraction. A model error (no completion at all) counts too.
 _FAILED: tuple[ExtractionStatus, ...] = ("empty", "ambiguous", "refused")
+
+
+def _omit_none(data: Any, keys: Iterable[str]) -> Any:
+    """`data` without those of `keys` whose value is `None`: composite-only fields, so a
+    single-row object serialises exactly as it did before composites."""
+    if isinstance(data, dict):
+        for key in keys:
+            if key in data and data[key] is None:
+                del data[key]
+    return data
+
+
+def _graded(report: Report | None, components: list[Report] | None) -> list[Report] | None:
+    """One answer's checker reports: the single row's, or every component's; `None` unscored."""
+    if report is not None and components is not None:
+        raise ValueError("an answer has a single row's report or its components', not both")
+    if report is not None:
+        return [report]
+    return components
 
 
 class RepairAttempt(BaseModel):
@@ -63,16 +101,40 @@ class RepairAttempt(BaseModel):
     report: Report | None
     #: The bench's length verdict on this answer; `None` without a floor or without a text.
     length: LengthVerdict | None = None
+    #: A composite answer's component `Report`s, in component order; `None` for a single row
+    #: (whose verdict is `report`) and for an unscored answer. Omitted from the JSON when unset.
+    component_reports: list[Report] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _omit_none(handler(self), ("component_reports",))
+
+    @property
+    def reports(self) -> list[Report] | None:
+        """The answer's checker reports (`_graded`); `None` when it was not scored."""
+        return _graded(self.report, self.component_reports)
 
 
-def passed(report: Report | None, length: LengthVerdict | None) -> bool:
-    """The bench's verdict on one answer: scored, checker satisfied, and any floor met."""
-    return report is not None and report.satisfied and (length is None or length.met)
+Graded = Report | Sequence[Report]
 
 
-def bench_score(report: Report, length: LengthVerdict | None) -> float:
-    """The checker's score times `min(1, words/floor)`; the checker's alone without a floor."""
-    return report.score * (1.0 if length is None else length.factor)
+def _as_list(report: Graded) -> list[Report]:
+    return [report] if isinstance(report, Report) else list(report)
+
+
+def passed(report: Graded | None, length: LengthVerdict | None) -> bool:
+    """The bench's verdict on one answer: scored, every checker report satisfied (a single
+    row's, or a composite's components'), and any floor met."""
+    if report is None:
+        return False
+    return all(r.satisfied for r in _as_list(report)) and (length is None or length.met)
+
+
+def bench_score(report: Graded, length: LengthVerdict | None) -> float:
+    """The checker's score (a composite's: the product of its components') times
+    `min(1, words/floor)`; the checker's alone without a floor."""
+    score = math.prod(r.score for r in _as_list(report))
+    return score * (1.0 if length is None else length.factor)
 
 
 class InstanceRecord(BaseModel):
@@ -80,9 +142,13 @@ class InstanceRecord(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    instance: Instance
-    #: The row's existence proof was external (spec D4), not constructed.
+    #: A single-row instance, or with `--compose k` a `Composite` (spec D8).
+    instance: Instance | Composite
+    #: The row's existence proof was external (spec D4), not constructed. A composite's is its
+    #: constructed witness: `False`.
     row_external_proof: bool
+    #: The row's family; a composite's is its components' families, distinct, sorted, joined
+    #: by `+`.
     family: str
     prompt: str
     completion: Completion | None
@@ -100,11 +166,40 @@ class InstanceRecord(BaseModel):
     #: The bench's length verdict on the first answer (`levels`); `None` when the instance has no
     #: floor or the answer no text, and for results written before levels.
     length: LengthVerdict | None = None
-    #: The row's shape in `data/levels.toml`; `None` for results written before levels.
+    #: The row's shape in `data/levels.toml`; `None` for results written before levels. A
+    #: composite is `open` when every component is (then, above easy, it has a floor).
     row_shape: Shape | None = None
     #: The row's satisfiability flag at the instance's level (spec D4); `None` at easy, where
-    #: `row_external_proof` is the proof.
+    #: `row_external_proof` is the proof. A composite's above easy is `construction`: its
+    #: witness was built and checked when it was minted.
     level_proof: Proof | None = None
+    #: A composite's first-answer component `Report`s, in component order, each untouched;
+    #: `None` for a single row (whose verdict is `report`) and for an unscored answer. Omitted
+    #: from the JSON when unset.
+    component_reports: list[Report] | None = None
+
+    @model_validator(mode="after")
+    def _reports_fit_the_instance(self) -> "InstanceRecord":
+        composite = isinstance(self.instance, Composite)
+        answers = [(self.report, self.component_reports)]
+        answers += [(a.report, a.component_reports) for a in self.repairs]
+        for report, parts in answers:
+            if report is not None and composite:
+                raise ValueError("a composite answer is graded by its component reports")
+            if parts is not None and not (
+                isinstance(self.instance, Composite) and len(parts) == self.instance.k
+            ):
+                raise ValueError("component reports need a composite, one per component")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _omit_none(handler(self), ("component_reports",))
+
+    @property
+    def reports(self) -> list[Report] | None:
+        """The first answer's checker reports (`_graded`); `None` when it was not scored."""
+        return _graded(self.report, self.component_reports)
 
 
 class Manifest(BaseModel):
@@ -163,6 +258,33 @@ class Manifest(BaseModel):
     #: `None` for results written before it existed, whose `failure_classes` (absent) are
     #: recomputed on load with the loading bench's mapping.
     taxonomy_version: str | None = None
+    #: The rows per composite (`--compose k`, spec D8); `None`, and omitted from the JSON, for
+    #: a single-row run (k = 1).
+    compose: int | None = None
+    #: `composition.composition_version()`, the hash of `data/composition.toml` (roles and
+    #: excluded pairs); with `compose` only.
+    composition_version: str | None = None
+    #: `prompts.COMPOSITE_TEMPLATE_VERSION`, the composite wrapper and feedback (ruling R61);
+    #: with `compose` only.
+    composite_template_version: str | None = None
+
+    @model_validator(mode="after")
+    def _composite_fields_together(self) -> "Manifest":
+        fields = (self.compose, self.composition_version, self.composite_template_version)
+        if any(f is None for f in fields) and any(f is not None for f in fields):
+            raise ValueError(
+                "compose, composition_version and composite_template_version go together"
+            )
+        if self.compose is not None and self.compose < 2:
+            raise ValueError(f"a composite run composes at least 2 rows, not {self.compose}")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _omit_none(handler(self), _COMPOSITE_MANIFEST_FIELDS)
+
+
+_COMPOSITE_MANIFEST_FIELDS = ("compose", "composition_version", "composite_template_version")
 
 
 def _rate(numerator: float, denominator: int) -> float | None:
@@ -184,7 +306,9 @@ class Breakdown(BaseModel):
     def from_records(cls, records: list[InstanceRecord], *, checker: bool = False) -> "Breakdown":
         """The bench's verdicts, or with `checker` the checker's alone (length ignored)."""
         scored = [
-            (r.report, None if checker else r.length) for r in records if r.report is not None
+            (reports, None if checker else r.length)
+            for r in records
+            if (reports := r.reports) is not None
         ]
         satisfied = sum(passed(report, length) for report, length in scored)
         return cls(
@@ -220,6 +344,71 @@ def _length_key(record: InstanceRecord) -> str:
     if record.length is None:
         return "unscored"
     return "met" if record.length.met else "missed"
+
+
+class CompositeAggregates(BaseModel):
+    """What a composite run adds to the aggregates (spec D8): the joint verdict by k, the
+    components' own, and the draws. A component passes when its checker is satisfied: the floor
+    is the composite's, not a component's."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The bench's (joint) verdict by k, the rows per composite; the headline rates of a
+    #: composite run are these, since a run has one k.
+    by_k: dict[str, Breakdown]
+    #: Components of scored composites, and the share their checkers satisfied: the mean
+    #: component pass rate, beside the joint `pass_at_1` (the gap is the cost of conjunction).
+    components_scored: int
+    component_pass_rate: float | None
+    #: The mean of those components' checker scores.
+    component_score: float | None
+    #: Each row as a component: `instances` the composites that drew it, `scored` those
+    #: scored, `pass_at_1` and `score_at_1` its checker's verdict there, `pass_at_1_strict` over
+    #: every draw.
+    by_row: dict[str, Breakdown]
+    #: Draws `mint_composite` made in all (`Composite.attempts` summed), and the redraws among
+    #: them (draws without a usable composite).
+    attempts: int
+    redraws: int
+
+    @classmethod
+    def from_records(cls, records: list[InstanceRecord]) -> "CompositeAggregates":
+        """Over the composite records among `records`."""
+        composites = [r for r in records if isinstance(r.instance, Composite)]
+        by_k: dict[str, list[InstanceRecord]] = {}
+        draws: dict[str, list[Report | None]] = {}
+        parts: list[Report] = []
+        attempts = 0
+        for record in composites:
+            assert isinstance(record.instance, Composite)  # narrowed above
+            attempts += record.instance.attempts
+            by_k.setdefault(str(record.instance.k), []).append(record)
+            reports = record.reports
+            parts += reports or []
+            for index, pid in enumerate(record.instance.procedure_ids):
+                draws.setdefault(pid, []).append(None if reports is None else reports[index])
+        return cls(
+            by_k={k: Breakdown.from_records(group) for k, group in sorted(by_k.items())},
+            components_scored=len(parts),
+            component_pass_rate=_rate(sum(p.satisfied for p in parts), len(parts)),
+            component_score=_rate(sum(p.score for p in parts), len(parts)),
+            by_row={pid: _component_breakdown(found) for pid, found in sorted(draws.items())},
+            attempts=attempts,
+            redraws=attempts - len(composites),
+        )
+
+
+def _component_breakdown(draws: list[Report | None]) -> Breakdown:
+    """A row's verdicts as a component: one report per draw, `None` where unscored."""
+    scored = [d for d in draws if d is not None]
+    satisfied = sum(d.satisfied for d in scored)
+    return Breakdown(
+        instances=len(draws),
+        scored=len(scored),
+        pass_at_1=_rate(satisfied, len(scored)),
+        score_at_1=_rate(sum(d.score for d in scored), len(scored)),
+        pass_at_1_strict=_rate(satisfied, len(draws)),
+    )
 
 
 class Aggregates(BaseModel):
@@ -289,6 +478,13 @@ class Aggregates(BaseModel):
     repair_truncated: int = 0
     repair_tokens_in: int = 0
     repair_tokens_out: int = 0
+    #: A composite run's own aggregates (spec D8); `None`, and omitted from the JSON, when no
+    #: record is a composite.
+    composite: CompositeAggregates | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _omit_none(handler(self), ("composite",))
 
     @model_validator(mode="before")
     @classmethod
@@ -354,20 +550,25 @@ class Aggregates(BaseModel):
             repair_at_k=_repair_at_k(records, repair_rounds),
             repair_at_k_strict=_repair_at_k(records, repair_rounds, strict=True),
             repairs=len(attempts),
-            repair_unscored=sum(a.report is None for a in attempts),
+            repair_unscored=sum(a.reports is None for a in attempts),
             repair_truncated=sum(c.stop_reason == "max_tokens" for c in repaired),
             repair_tokens_in=sum(c.input_tokens for c in repaired),
             repair_tokens_out=sum(c.output_tokens for c in repaired),
+            composite=(
+                CompositeAggregates.from_records(records)
+                if any(isinstance(r.instance, Composite) for r in records)
+                else None
+            ),
         )
 
 
 def _failed_rules(record: InstanceRecord) -> list[str]:
     """The rules a round-0 scored answer the bench failed broke: the checker's violations if
     the checker failed it, then `below_word_floor` if it missed its floor."""
-    report, length = record.report, record.length
-    if report is None or passed(report, length):
+    reports, length = record.reports, record.length
+    if reports is None or passed(reports, length):
         return []
-    rules = [] if report.satisfied else [v.rule for v in report.violations]
+    rules = [v.rule for report in reports if not report.satisfied for v in report.violations]
     if length is not None and not length.met:
         rules.append(BELOW_WORD_FLOOR)
     return rules
@@ -378,7 +579,7 @@ def _failure_classes(records: list[InstanceRecord]) -> dict[str, int]:
     classes = Counter(
         name
         for r in records
-        if r.report is not None and not passed(r.report, r.length)
+        if r.reports is not None and not passed(r.reports, r.length)
         for name in ({failure_class(rule) for rule in _failed_rules(r)} or {UNCLASSIFIED})
     )
     return dict(sorted(classes.items(), key=lambda item: (-item[1], item[0])))
@@ -386,8 +587,12 @@ def _failure_classes(records: list[InstanceRecord]) -> dict[str, int]:
 
 def _rounds_to_satisfy(record: InstanceRecord) -> int | None:
     """The round (0 = the first answer) whose answer the bench passed; `None` if none was."""
-    attempts = [(record.report, record.length), *((a.report, a.length) for a in record.repairs)]
+    attempts = [(record.reports, record.length), *((a.reports, a.length) for a in record.repairs)]
     return next((k for k, (r, v) in enumerate(attempts) if passed(r, v)), None)
+
+
+def _name(instance: Instance | Composite) -> str:
+    return instance.name if isinstance(instance, Composite) else instance.procedure_id
 
 
 def _repair_at_k(
@@ -396,10 +601,10 @@ def _repair_at_k(
     """Over the instances scored at round 0, or with `strict` over all of them."""
     if over := [r for r in records if len(r.repairs) > repair_rounds]:
         raise ValueError(
-            f"{over[0].instance.procedure_id} has {len(over[0].repairs)} repairs, "
+            f"{_name(over[0].instance)} has {len(over[0].repairs)} repairs, "
             f"more than the run's {repair_rounds} rounds"
         )
-    denominator = records if strict else [r for r in records if r.report is not None]
+    denominator = records if strict else [r for r in records if r.reports is not None]
     if not denominator:
         return []
     rounds = [_rounds_to_satisfy(r) for r in denominator]
@@ -432,16 +637,15 @@ def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
     seen: dict[str, Any] | None = None
     first = True
     for record in records:
-        if record.report is None:
-            continue
-        current = provenance_of(record.report)
-        if first:
-            seen, first = current, False
-        elif current != seen:
-            raise ValueError(
-                f"mixed denckring provenance in one run: {seen!r} vs {current!r} "
-                f"({record.instance.procedure_id})"
-            )
+        for report in record.reports or []:
+            current = provenance_of(report)
+            if first:
+                seen, first = current, False
+            elif current != seen:
+                raise ValueError(
+                    f"mixed denckring provenance in one run: {seen!r} vs {current!r} "
+                    f"({_name(record.instance)})"
+                )
     return seen
 
 

@@ -26,7 +26,7 @@ import json
 import random
 import tomllib
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from functools import cache
 from itertools import combinations, cycle, islice
 from pathlib import Path
@@ -321,6 +321,16 @@ def _prose(vocab: Sequence[str], count: int) -> str:
     return " ".join(islice(cycle(vocab), count)) + "."
 
 
+def construct(components: Sequence[Instance], vocab: Sequence[str], count: int) -> str:
+    """The components' frame construction (`witnesses.FRAMES`) from `vocab` to `count` words,
+    or with no frame those words as prose; unchecked (`composite_witness` checks it), and
+    `NoWitness` when the frame finds no material in `vocab`."""
+    frames = [c for c in components if role(c.procedure_id) == "frame"]
+    if frames:
+        return FRAMES[frames[0].procedure_id](frames[0], vocab, count)
+    return _prose(vocab, count)
+
+
 def composite_witness(components: Sequence[Instance], lang: Lang) -> str:
     """A text meeting every component's checker and the composite floor, or `NoWitness`.
 
@@ -334,12 +344,7 @@ def composite_witness(components: Sequence[Instance], lang: Lang) -> str:
     if len(vocab) < MIN_USABLE_WORDS:
         raise TooFewWords(f"{len(vocab)} shared everyday words, {MIN_USABLE_WORDS} needed")
     floor = composite_floor(components)
-    count = floor or DEFAULT_WORDS
-    frames = [c for c in components if role(c.procedure_id) == "frame"]
-    if frames:
-        text = FRAMES[frames[0].procedure_id](frames[0], vocab, count)
-    else:
-        text = _prose(vocab, count)
+    text = construct(components, vocab, floor or DEFAULT_WORDS)
     for component in components:
         report = check(component.procedure_id, text, lang=lang, **component.params)
         if not report.satisfied:
@@ -431,6 +436,114 @@ def _compose(components: Sequence[Instance]) -> _Composed:
         chosen = condition_frame(frames[0], lexical)
         components = [chosen if c is frames[0] else c for c in components]
     return tuple(components), composite_witness(components, components[0].lang)
+
+
+# --- composite instances (K2, ruling R67) ---------------------------------------------------
+
+#: How many draws `mint_composite` makes before it gives up (spec D8).
+MAX_COMPOSITE_ATTEMPTS = 100
+
+#: The composite sizes a run may ask for (`--compose`); 1 is the single-row benchmark.
+COMPOSE_SIZES = (2, 3)
+
+
+class Composite(BaseModel):
+    """One composite task: a single text must meet every component at once (spec D8).
+
+    Each component is an ordinary minted `Instance` at the composite's level, all from one
+    draw seed (`mint_composite`); a frame's parameters may have been redrawn by
+    `condition_frame`, so a frame component is not always `mint(row, lang, seed, level)`.
+    `seed` is the composite's own (`run.composite_seed`), `attempts` the draws it took
+    (1 when the first composed), `word_floor` the composite floor (`composite_floor`).
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    #: In shape order (the row ids sorted), which is also the prompt's numbering.
+    components: tuple[Instance, ...]
+    lang: Lang
+    level: Level
+    seed: int
+    word_floor: int | None
+    attempts: int
+
+    @model_validator(mode="after")
+    def _consistent(self) -> "Composite":
+        pids = [c.procedure_id for c in self.components]
+        if len(pids) < 2 or len(set(pids)) != len(pids):
+            raise ValueError(f"a composite is at least two distinct rows, not {pids}")
+        for part in self.components:
+            if (part.lang, part.level, part.origin) != (self.lang, self.level, "minted"):
+                raise ValueError(f"{part.procedure_id}: not minted in {self.lang} at {self.level}")
+        if self.word_floor != composite_floor(self.components):
+            raise ValueError(f"word_floor {self.word_floor} is not the components' floor")
+        if self.attempts < 1:
+            raise ValueError(f"attempts must be at least 1, got {self.attempts}")
+        return self
+
+    @property
+    def k(self) -> int:
+        return len(self.components)
+
+    @property
+    def procedure_ids(self) -> tuple[str, ...]:
+        return tuple(c.procedure_id for c in self.components)
+
+    @property
+    def name(self) -> str:
+        """The row ids joined by `+`, for messages and summaries."""
+        return "+".join(self.procedure_ids)
+
+
+#: What a run plans and records: a single-row instance or a composite.
+Task = Instance | Composite
+
+
+class NoComposite(RuntimeError):
+    """No allowed shape, or no draw in `MAX_COMPOSITE_ATTEMPTS`, yields a composite."""
+
+
+def mint_composite(
+    k: int, lang: Lang, seed: int, level: Level = "easy", *, rows: Collection[str] | None = None
+) -> Composite:
+    """A composite of `k` rows drawn from `seed` at `level` (spec D8, ruling R67).
+
+    A generator seeded with `"composite:{seed}:{k}:{lang}:{level}"` (a string seed is hashed
+    with SHA-512, so it is stable across processes) makes every draw: a shape uniformly from
+    `allowed_shapes(k, level)` (only shapes whose rows are all in `rows`, when given), then one
+    draw seed `s`, and each component is `mint(row, lang, s, level)`. Sharing `s` does not
+    correlate the components: each row's generator is keyed by its own id (`mint.rng_key`).
+    `compose` then refuses a redundant draw, conditions the frame and builds the witness; a
+    draw it refuses (`NoWitness`) is redrawn from the same generator. The draws taken are
+    recorded as `attempts`; after `MAX_COMPOSITE_ATTEMPTS`, `NoComposite`, never a skip.
+    """
+    if k not in COMPOSE_SIZES:
+        raise ValueError(f"a composite has {' or '.join(map(str, COMPOSE_SIZES))} rows, not {k}")
+    shapes = allowed_shapes(k, level)
+    if rows is not None:
+        shapes = [s for s in shapes if set(s) <= set(rows)]
+    if not shapes:
+        raise NoComposite(f"no allowed shape of {k} rows at {level} among the given rows")
+    rng = random.Random(f"composite:{seed}:{k}:{lang}:{level}")
+    for attempt in range(1, MAX_COMPOSITE_ATTEMPTS + 1):
+        shape = rng.choice(shapes)
+        draw_seed = rng.getrandbits(63)
+        drawn = [mint(pid, lang, draw_seed, level) for pid in shape]
+        try:
+            components, _ = compose(drawn)
+        except NoWitness:
+            continue
+        return Composite(
+            components=components,
+            lang=lang,
+            level=level,
+            seed=seed,
+            word_floor=composite_floor(components),
+            attempts=attempt,
+        )
+    raise NoComposite(
+        f"no composite of {k} rows at {level} from seed {seed} in {MAX_COMPOSITE_ATTEMPTS} draws"
+    )
 
 
 # --- measuring and recording exclusions (spec D8) ------------------------------------------

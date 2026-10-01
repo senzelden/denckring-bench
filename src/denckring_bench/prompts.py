@@ -15,13 +15,23 @@ failed it), the score (the bench's: the checker's times `min(1, words/floor)`), 
 fence instruction the first prompt ended with. An answer
 with no text to check (`empty`, `ambiguous`; ruling R41) gets a fixed format message instead: what
 was wrong, then the same fence instruction.
+
+A composite (spec D8, ruling R61) gets its own wrapper: a head line saying the text must meet
+every numbered constraint at once, each component's rendered template numbered in component
+order, the floor line when the composite has a floor, and the fence instruction. Its repair
+feedback gives the composite's lead and score, a missed floor, then each constraint by number,
+met or with its score and violations (capped per constraint as above). Both are versioned by
+`COMPOSITE_TEMPLATE_VERSION`; a composite's format message is the single row's.
 """
 
 import json
+import math
+from collections.abc import Sequence
 
 from denckring import Report, Violation
 from denckring.core.protocol import Lang
 
+from denckring_bench.composition import Composite
 from denckring_bench.extract import ExtractionStatus
 from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict
 from denckring_bench.mint import Instance
@@ -33,6 +43,10 @@ PROMPT_TEMPLATE_VERSION: str = "4"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
 FEEDBACK_TEMPLATE_VERSION: str = "5"
+
+#: Bump whenever the composite wrapper or the composite repair feedback text changes (ruling
+#: R61); recorded in a composite run's manifest. Single-row text is versioned above.
+COMPOSITE_TEMPLATE_VERSION: str = "1"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -64,6 +78,20 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
         "more": "... and {count} more",
         "floor_found": "{words} words",
         "floor_expected": "at least {floor} words",
+    },
+}
+
+#: A composite's wrapper and feedback lines (spec D8); the floor line, the violation lines and
+#: the fence instruction are the single row's.
+_COMPOSITE: dict[Lang, dict[str, str]] = {
+    "en": {
+        "head": "Write one text that meets every one of the following {k} constraints at once.",
+        "item": "{number}. {hint}",
+        "lead": "A checker found that your text does not meet every constraint. Revise it.",
+        "floor_lead": "Your text meets every constraint but is too short. Revise it.",
+        "score": "Score: {score:.3f} (1.000 means every constraint is met).",
+        "met": "Constraint {number}: met.",
+        "unmet": "Constraint {number}: not met, score {score:.3f}.",
     },
 }
 
@@ -103,9 +131,11 @@ def _fence_instruction(lang: Lang) -> str:
     return instruction
 
 
-def render_prompt(instance: Instance) -> str:
+def render_prompt(instance: Instance | Composite) -> str:
     """The row's template rendered with the instance's parameters, the word floor if the
-    instance has one, then the fence instruction."""
+    instance has one, then the fence instruction; a composite's wrapper for a composite."""
+    if isinstance(instance, Composite):
+        return _render_composite(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     if instance.word_floor is None:
@@ -116,6 +146,34 @@ def render_prompt(instance: Instance) -> str:
     return f"{hint}\n\n{floor.format(floor=instance.word_floor)}\n\n{instruction}"
 
 
+def _composite_text(lang: Lang) -> dict[str, str]:
+    text = _COMPOSITE.get(lang)
+    if text is None:
+        raise ValueError(f"no composite wrapper for language {lang!r}")
+    return text
+
+
+def _floor_line(lang: Lang, floor: int) -> str:
+    line = _WORD_FLOOR.get(lang)
+    if line is None:
+        raise ValueError(f"no word-floor wrapper for language {lang!r}")
+    return line.format(floor=floor)
+
+
+def _render_composite(composite: Composite) -> str:
+    lang = composite.lang
+    text = _composite_text(lang)
+    instruction = _fence_instruction(lang)
+    items = [
+        text["item"].format(number=number, hint=render_hint(c.procedure_id, lang, c.params))
+        for number, c in enumerate(composite.components, start=1)
+    ]
+    parts = [text["head"].format(k=composite.k), "\n".join(items)]
+    if composite.word_floor is not None:
+        parts.append(_floor_line(lang, composite.word_floor))
+    return "\n\n".join([*parts, instruction])
+
+
 def _quote(value: str) -> str:
     """One line whatever the value holds: newlines and quotes escaped, non-ASCII kept, and at
     most `MAX_FEEDBACK_VALUE_CHARS` characters of it."""
@@ -124,12 +182,14 @@ def _quote(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def _score(report: Report, length: LengthVerdict | None) -> float:
-    """The bench's score to print: the checker's, times `min(1, words/floor)` with a floor. An
-    unsatisfied score that would round to 1.000 prints as 0.999, so the feedback never tells
-    the model its failed text is perfect."""
-    score = report.score * (1.0 if length is None else length.factor)
-    satisfied = report.satisfied and (length is None or length.met)
+def _score(report: Report | Sequence[Report], length: LengthVerdict | None) -> float:
+    """The bench's score to print: the checker's (a composite's: the product of its
+    components'), times `min(1, words/floor)` with a floor. An unsatisfied score that would
+    round to 1.000 prints as 0.999, so the feedback never tells the model its failed text is
+    perfect."""
+    reports = [report] if isinstance(report, Report) else list(report)
+    score = math.prod(r.score for r in reports) * (1.0 if length is None else length.factor)
+    satisfied = all(r.satisfied for r in reports) and (length is None or length.met)
     if not satisfied and f"{score:.3f}" == "1.000":
         return 0.999
     return score
@@ -157,16 +217,53 @@ def render_feedback(report: Report, lang: Lang, length: LengthVerdict | None = N
     lead = text["lead"] if not report.satisfied else text["floor_lead"]
     lines = [lead, text["score"].format(score=_score(report, length))]
     if length is not None and not length.met:
-        floor = Violation(
-            rule=BELOW_WORD_FLOOR,
-            found=text["floor_found"].format(words=length.words),
-            expected=text["floor_expected"].format(floor=length.floor),
-        )
-        lines.append(_violation_line(floor, text))
+        lines.append(_floor_violation_line(length, text))
+    lines += _violation_lines(report, text)
+    return "\n".join(lines) + f"\n\n{instruction}"
+
+
+def _floor_violation_line(length: LengthVerdict, text: dict[str, str]) -> str:
+    floor = Violation(
+        rule=BELOW_WORD_FLOOR,
+        found=text["floor_found"].format(words=length.words),
+        expected=text["floor_expected"].format(floor=length.floor),
+    )
+    return _violation_line(floor, text)
+
+
+def _violation_lines(report: Report, text: dict[str, str]) -> list[str]:
+    """One line per violation, at most `MAX_FEEDBACK_VIOLATIONS`, then the rest counted."""
     shown = report.violations[:MAX_FEEDBACK_VIOLATIONS]
-    lines += [_violation_line(v, text) for v in shown]
+    lines = [_violation_line(v, text) for v in shown]
     if hidden := len(report.violations) - len(shown):
         lines.append(text["more"].format(count=hidden))
+    return lines
+
+
+def render_composite_feedback(
+    reports: Sequence[Report], lang: Lang, length: LengthVerdict | None = None
+) -> str:
+    """The repair prompt for a composite answer the bench failed, from its components'
+    `reports` (in component order) and its `length` verdict alone: the lead, the composite
+    score, a missed floor, then each constraint by number, met or with its score and
+    violations."""
+    text = _FEEDBACK.get(lang)
+    if text is None:
+        raise ValueError(f"no feedback template for language {lang!r}")
+    composite = _composite_text(lang)
+    instruction = _fence_instruction(lang)
+    satisfied = all(r.satisfied for r in reports)
+    lead = composite["floor_lead"] if satisfied else composite["lead"]
+    lines = [lead, composite["score"].format(score=_score(reports, length))]
+    if length is not None and not length.met:
+        lines.append(_floor_violation_line(length, text))
+    for number, report in enumerate(reports, start=1):
+        if report.satisfied:
+            lines.append(composite["met"].format(number=number))
+            continue
+        score = _score(report, None)
+        lines.append(composite["unmet"].format(number=number, score=score))
+        lines += _violation_lines(report, text)
     return "\n".join(lines) + f"\n\n{instruction}"
 
 
@@ -182,6 +279,10 @@ def render_format_feedback(status: ExtractionStatus, lang: Lang) -> str:
 
 def is_feedback(prompt: str) -> bool:
     """Whether `prompt` is a repair prompt `render_feedback` or `render_format_feedback` made."""
-    leads = [text[key] for text in _FEEDBACK.values() for key in ("lead", "floor_lead")]
+    leads = [
+        text[key]
+        for text in [*_FEEDBACK.values(), *_COMPOSITE.values()]
+        for key in ("lead", "floor_lead")
+    ]
     leads += [line for text in _FORMAT_FEEDBACK.values() for line in text.values()]
     return any(prompt.startswith(lead + "\n") for lead in leads)

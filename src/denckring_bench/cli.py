@@ -12,6 +12,7 @@ from denckring.core.protocol import Lang
 from denckring.lang import get_pack
 
 from denckring_bench import __version__
+from denckring_bench.composition import COMPOSE_SIZES
 from denckring_bench.fakes import golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.manifest import RunResult
@@ -197,6 +198,15 @@ def run_command(
             "another API call per instance still unsatisfied.",
         ),
     ] = 0,
+    compose: Annotated[
+        int,
+        typer.Option(
+            min=1,
+            max=max(COMPOSE_SIZES),
+            help="Rows per instance: 1 (default) is the single-row benchmark; 2 or 3 asks for one "
+            "text meeting that many constraints at once (composites, as many as a single run).",
+        ),
+    ] = 1,
     allow_unreleased_upstream: Annotated[
         bool,
         typer.Option(
@@ -235,6 +245,9 @@ def run_command(
     if fixture_params and n != 1:
         # A fixture plan is every fixture instance once; a larger `n` would silently do nothing.
         raise typer.BadParameter("a fixture run has no n; omit it", param_hint="--n")
+    if fixture_params and compose != 1:
+        # A fixture instance is one golden case's task; composites are minted.
+        raise typer.BadParameter("a fixture run does not compose", param_hint="--compose")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
@@ -244,7 +257,13 @@ def run_command(
     origin: Origin = "fixture" if fixture_params else "minted"
     rows, excluded = mintable_pool(checked_lang)
     plan = plan_instances(
-        rows, lang=checked_lang, seed=seed, n=n, origin=origin, level=checked_level
+        rows,
+        lang=checked_lang,
+        seed=seed,
+        n=n,
+        origin=origin,
+        level=checked_level,
+        compose=compose,
     )
     if limit is not None:
         plan = plan[:limit]
@@ -271,7 +290,9 @@ def run_command(
     most = len(plan) * (1 + repair_rounds)
     calls = f"{len(plan)}" if most == len(plan) else f"{len(plan)} to {most}"
     if fake:
-        client = golden_fake(plan) if checked_level == "easy" else witness_fake(plan)
+        # A composite has no golden text; its witness is the one it was proven by.
+        golden = checked_level == "easy" and compose == 1
+        client = golden_fake(plan) if golden else witness_fake(plan)
     elif local:
         assert model is not None  # checked above
         ollama = _connect_ollama(model, ollama_url or DEFAULT_OLLAMA_URL, think, context, num_gpu)
@@ -320,6 +341,7 @@ def run_command(
         journal=journal,
         repair_rounds=repair_rounds,
         level=checked_level,
+        compose=compose,
     )
     result.write(path)
     journal.unlink()
@@ -360,6 +382,14 @@ def _summary(result: RunResult, path: Path) -> None:
         )
         proofs = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_level_proof.items())
         typer.echo(f"pass@1 by level proof: {proofs}")
+    if (parts := agg.composite) is not None:
+        typer.echo(
+            f"compose={result.manifest.compose} joint pass@1={_pct(agg.pass_at_1)} "
+            f"mean component pass rate={_pct(parts.component_pass_rate)} "
+            f"draws={parts.attempts} redraws={parts.redraws}"
+        )
+        rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in parts.by_row.items())
+        typer.echo(f"component pass@1 by row (scored/pass@1): {rows}")
     shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
     typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
     classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())

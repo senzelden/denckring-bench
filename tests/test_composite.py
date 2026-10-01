@@ -1,0 +1,496 @@
+"""Composites through the pipeline (spec D8, plan Task K2): drawing, prompts, grading, repair,
+aggregates, manifest. `test_composition.py` covers the data and the witnesses (K1)."""
+
+import json
+from collections import Counter
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from denckring import Report, Violation, check
+
+from denckring_bench import composition as composition_module
+from denckring_bench.composition import (
+    MAX_COMPOSITE_ATTEMPTS,
+    Composite,
+    NoComposite,
+    Task,
+    allowed_shapes,
+    composite_floor,
+    composite_witness,
+    composition_version,
+    mint_composite,
+    role,
+)
+from denckring_bench.fakes import PLACEHOLDER, breaking_fake, witness_fake
+from denckring_bench.levels import LEVELS, LengthVerdict, Level, count_words
+from denckring_bench.manifest import InstanceRecord, Manifest, RunResult, bench_score, passed
+from denckring_bench.mint import Instance, mint, mintable_pool
+from denckring_bench.models import FakeModel, SamplingParams
+from denckring_bench.prompts import (
+    _COMPOSITE,
+    _FENCE_INSTRUCTION,
+    COMPOSITE_TEMPLATE_VERSION,
+    FEEDBACK_TEMPLATE_VERSION,
+    MAX_FEEDBACK_VIOLATIONS,
+    PROMPT_TEMPLATE_VERSION,
+    is_feedback,
+    render_composite_feedback,
+    render_prompt,
+)
+from denckring_bench.run import composite_seed, instance_seed, plan_instances, run
+from denckring_bench.templates import render_hint
+from denckring_bench.tiers import Row
+from denckring_bench.witnesses import NoWitness
+
+FENCE = _FENCE_INSTRUCTION["en"]
+PRE_REPAIR = Path(__file__).parent / "data" / "pre-repair-result.json"
+
+
+@pytest.fixture(scope="module")
+def rows() -> list[Row]:
+    rows, _ = mintable_pool("en")
+    return rows
+
+
+@pytest.fixture(scope="module")
+def few(rows: list[Row]) -> list[Row]:
+    """Three lexical and three frame rows, for short composite runs."""
+    lexical = [r for r in rows if role(r.procedure_id) == "lexical"][:3]
+    return lexical + [r for r in rows if role(r.procedure_id) == "frame"][:3]
+
+
+# --- the composite instance -----------------------------------------------------------------
+
+
+def _components(level: Level = "easy") -> tuple[Instance, ...]:
+    return (mint("lipogram", "en", 3, level), mint("tautogram", "en", 3, level))
+
+
+def test_a_composite_carries_its_components_seed_level_floor_and_attempts() -> None:
+    parts = _components("hard")
+    made = Composite(components=parts, lang="en", level="hard", seed=9, word_floor=300, attempts=2)
+    assert (made.k, made.procedure_ids) == (2, ("lipogram", "tautogram"))
+    assert made.name == "lipogram+tautogram"
+    assert Composite.model_validate_json(made.model_dump_json()) == made
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"components": _components()[:1]},
+        {"level": "medium"},
+        {"lang": "de"},
+        {"word_floor": 100},
+        {"attempts": 0},
+        {"components": (mint("lipogram", "en", 3), mint("lipogram", "en", 4))},
+    ],
+)
+def test_an_inconsistent_composite_is_refused(change: dict[str, object]) -> None:
+    fields: dict[str, object] = {
+        "components": _components(),
+        "lang": "en",
+        "level": "easy",
+        "seed": 1,
+        "word_floor": None,
+        "attempts": 1,
+    }
+    with pytest.raises(ValueError):
+        Composite.model_validate({**fields, **change})
+
+
+# --- drawing (ruling R67) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("k", [2, 3])
+def test_a_minted_composite_is_an_allowed_shape_with_a_witness(k: int, level: Level) -> None:
+    for seed in range(3):
+        made = mint_composite(k, "en", seed, level)
+        assert made.k == k and made.level == level and made.lang == "en"
+        assert tuple(sorted(made.procedure_ids)) in allowed_shapes(k, level)
+        assert sum(role(pid) == "frame" for pid in made.procedure_ids) <= 1
+        assert 1 <= made.attempts <= MAX_COMPOSITE_ATTEMPTS
+        assert made.word_floor == composite_floor(made.components)
+        text = composite_witness(made.components, "en")
+        for part in made.components:
+            assert check(part.procedure_id, text, lang="en", **part.params).satisfied
+        if made.word_floor is not None:
+            assert count_words(text, "en") >= made.word_floor
+
+
+def test_minting_a_composite_is_deterministic_and_seed_dependent() -> None:
+    first = [mint_composite(2, "en", seed, "medium") for seed in range(6)]
+    assert first == [mint_composite(2, "en", seed, "medium") for seed in range(6)]
+    assert len({c.procedure_ids for c in first}) > 1
+
+
+def test_components_are_minted_from_one_draw_seed_keyed_by_their_own_rows() -> None:
+    """Each component is `mint(row, lang, s, level)` for the draw's seed `s` (the frame's
+    parameters perhaps conditioned): every row's generator is keyed by its own id, so sharing
+    `s` does not correlate their draws."""
+    made = mint_composite(2, "en", 5, "hard")
+    seeds = {part.seed for part in made.components}
+    assert len(seeds) == 1
+    (seed,) = seeds
+    assert seed is not None
+    for part in made.components:
+        if role(part.procedure_id) == "lexical":
+            assert part == mint(part.procedure_id, "en", seed, "hard")
+
+
+class _Failing:
+    """Stands in for `compose`: raises `NoWitness` for the first `fail` calls."""
+
+    def __init__(self, fail: int) -> None:
+        self.fail = fail
+        self.calls = 0
+
+    def __call__(self, parts: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
+        self.calls += 1
+        if self.calls <= self.fail:
+            raise NoWitness("scripted")
+        return tuple(parts), "text"
+
+
+def test_a_draw_without_a_witness_is_redrawn_and_counted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(composition_module, "compose", _Failing(fail=3))
+    assert mint_composite(2, "en", 1, "easy").attempts == 4
+
+
+def test_exhausting_the_attempts_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    failing = _Failing(fail=MAX_COMPOSITE_ATTEMPTS)
+    monkeypatch.setattr(composition_module, "compose", failing)
+    with pytest.raises(NoComposite, match=str(MAX_COMPOSITE_ATTEMPTS)):
+        mint_composite(2, "en", 1, "easy")
+    assert failing.calls == MAX_COMPOSITE_ATTEMPTS
+
+
+@pytest.mark.parametrize("k", [0, 1, 4])
+def test_only_two_or_three_rows_compose(k: int) -> None:
+    with pytest.raises(ValueError):
+        mint_composite(k, "en", 1, "easy")
+
+
+def test_a_composite_draws_only_from_the_rows_it_is_given() -> None:
+    allowed = {"lipogram", "tautogram", "univocalic", "acrostic"}
+    for seed in range(5):
+        assert set(mint_composite(2, "en", seed, "easy", rows=allowed).procedure_ids) <= allowed
+    with pytest.raises(NoComposite):
+        mint_composite(2, "en", 1, "easy", rows={"lipogram"})
+
+
+# --- planning -------------------------------------------------------------------------------
+
+
+def test_composite_seeds_derive_from_the_run_seed_k_and_index() -> None:
+    seeds = {composite_seed(seed, k, i) for seed in (1, 2) for k in (2, 3) for i in range(20)}
+    assert len(seeds) == 2 * 2 * 20
+    assert composite_seed(1, 2, 0) == composite_seed(1, 2, 0)
+    assert composite_seed(1, 2, 0) != instance_seed(1, 0)
+
+
+@pytest.mark.parametrize("k", [2, 3])
+def test_a_composite_plan_draws_pool_rows_times_n_composites(rows: list[Row], k: int) -> None:
+    plan = plan_instances(rows, lang="en", seed=1, n=2, origin="minted", level="easy", compose=k)
+    assert len(plan) == len(rows) * 2
+    assert all(isinstance(c, Composite) and c.k == k for c in plan)
+    assert [c.seed for c in plan if isinstance(c, Composite)] == [
+        composite_seed(1, k, i) for i in range(len(plan))
+    ]
+
+
+def test_compose_1_is_the_single_row_plan(rows: list[Row]) -> None:
+    plain = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", level="hard")
+    assert (
+        plan_instances(rows, lang="en", seed=1, n=1, origin="minted", level="hard", compose=1)
+        == plain
+    )
+    assert all(isinstance(i, Instance) for i in plain)
+
+
+def test_a_fixture_plan_does_not_compose(rows: list[Row]) -> None:
+    with pytest.raises(ValueError, match="fixture"):
+        plan_instances(rows, lang="en", seed=1, n=1, origin="fixture", compose=2)
+
+
+# --- prompts and feedback (ruling R61) -------------------------------------------------------
+
+
+def test_composite_wrapper_and_feedback_text_are_pinned_to_their_version() -> None:
+    made = Composite(
+        components=(
+            Instance(procedure_id="lipogram", lang="en", params={"forbidden": "e"}, seed=1,
+                     origin="minted", level="hard", word_floor=300),
+            Instance(procedure_id="tautogram", lang="en", params={"initial": "s"}, seed=1,
+                     origin="minted", level="hard", word_floor=300),
+        ),
+        lang="en", level="hard", seed=1, word_floor=300, attempts=1,
+    )  # fmt: skip
+    lipogram = render_hint("lipogram", "en", {"forbidden": "e"})
+    tautogram = render_hint("tautogram", "en", {"initial": "s"})
+    reports = [
+        Report(procedure="lipogram", satisfied=True, score=1.0, violations=[]),
+        Report(
+            procedure="tautogram",
+            satisfied=False,
+            score=0.5,
+            violations=[Violation(rule="initial", found="the", expected="s", offset=4)],
+        ),
+    ]
+    length = LengthVerdict(words=150, floor=300, met=False)
+    assert (
+        COMPOSITE_TEMPLATE_VERSION,
+        render_prompt(made),
+        render_composite_feedback(reports, "en", length),
+    ) == (
+        "1",
+        "Write one text that meets every one of the following 2 constraints at once.\n\n"
+        f"1. {lipogram}\n2. {tautogram}\n\n"
+        "Write at least 300 words (numerals do not count).\n\n" + FENCE,
+        "A checker found that your text does not meet every constraint. Revise it.\n"
+        "Score: 0.250 (1.000 means every constraint is met).\n"
+        '- rule below_word_floor, found "150 words", expected "at least 300 words"\n'
+        "Constraint 1: met.\n"
+        "Constraint 2: not met, score 0.500.\n"
+        '- rule initial, found "the", expected "s", at character 4 of your text, counting from 0\n'
+        "\n" + FENCE,
+    ), "composite text changed: bump COMPOSITE_TEMPLATE_VERSION and update this pin"
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_a_composite_prompt_numbers_every_components_hint(level: Level) -> None:
+    made = mint_composite(3, "en", 2, level)
+    prompt = render_prompt(made)
+    for number, part in enumerate(made.components, start=1):
+        assert f"\n{number}. {render_hint(part.procedure_id, 'en', part.params)}\n" in prompt
+    assert prompt.endswith(FENCE)
+    assert ("Write at least" in prompt) == (made.word_floor is not None)
+
+
+def test_a_composite_has_a_floor_only_when_every_component_is_open() -> None:
+    open_rows = mint("lipogram", "en", 1, "hard"), mint("tautogram", "en", 1, "hard")
+    shaped = mint("acrostic", "en", 1, "hard")
+    assert shaped.word_floor is None and open_rows[0].word_floor == 300
+    with_shaped = Composite(
+        components=(shaped, open_rows[0]), lang="en", level="hard", seed=1, word_floor=None,
+        attempts=1,
+    )  # fmt: skip
+    assert "Write at least" not in render_prompt(with_shaped)
+    all_open = Composite(
+        components=open_rows, lang="en", level="hard", seed=1, word_floor=300, attempts=1
+    )
+    assert "Write at least 300 words" in render_prompt(all_open)
+
+
+def test_composite_feedback_caps_each_components_violations_and_is_feedback() -> None:
+    many = [Violation(rule="letter", found="e", expected="", offset=i) for i in range(30)]
+    reports = [
+        Report(procedure="lipogram", satisfied=False, score=0.1, violations=many),
+        Report(procedure="tautogram", satisfied=False, score=0.2, violations=many[:2]),
+    ]
+    text = render_composite_feedback(reports, "en", None)
+    first, second = text.split("Constraint 2:")
+    assert first.count("- rule letter") == MAX_FEEDBACK_VIOLATIONS
+    assert f"... and {30 - MAX_FEEDBACK_VIOLATIONS} more" in first
+    assert second.count("- rule letter") == 2
+    assert "Score: 0.020" in text and is_feedback(text) and text.endswith(FENCE)
+
+
+def test_a_composite_that_only_missed_its_floor_is_told_so() -> None:
+    reports = [Report(procedure=p, satisfied=True, score=1.0, violations=[]) for p in "ab"]
+    text = render_composite_feedback(reports, "en", LengthVerdict(words=99, floor=100, met=False))
+    assert text.startswith("Your text meets every constraint but is too short. Revise it.\n")
+    assert "Score: 0.990" in text and "Constraint 2: met." in text and is_feedback(text)
+
+
+def test_an_unsatisfied_composite_never_scores_a_printed_one() -> None:
+    reports = [
+        Report(procedure="a", satisfied=False, score=0.99999, violations=[]),
+        Report(procedure="b", satisfied=True, score=1.0, violations=[]),
+    ]
+    text = render_composite_feedback(reports, "en", None)
+    assert "Score: 0.999" in text and "Constraint 1: not met, score 0.999." in text
+
+
+# --- grading, records and aggregates through `run` ------------------------------------------
+
+PARAMS = SamplingParams(max_tokens=64)
+CLOCK = datetime(2026, 10, 1, tzinfo=UTC)
+
+
+def _run(
+    rows: list[Row],
+    fake: Callable[[Sequence[Task]], FakeModel],
+    k: int,
+    level: Level,
+    *,
+    repair_rounds: int = 0,
+    journal: Path | None = None,
+) -> RunResult:
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", level=level, compose=k)
+    return run(
+        rows, fake(plan), PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None,
+        excluded=[], clock=lambda: CLOCK, repair_rounds=repair_rounds, level=level, compose=k,
+        journal=journal,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize("level", ["easy", "hard"])
+@pytest.mark.parametrize("k", [2, 3])
+def test_the_witness_fake_passes_every_composite(rows: list[Row], k: int, level: Level) -> None:
+    result = _run(rows, witness_fake, k, level)
+    agg = result.aggregates
+    assert agg.instances == len(rows) and agg.pass_at_1 == 1.0 and agg.score_at_1 == 1.0
+    assert agg.composite is not None
+    assert agg.composite.component_pass_rate == 1.0
+    assert agg.composite.components_scored == k * len(rows)
+    assert set(agg.composite.by_k) == {str(k)} and agg.composite.by_k[str(k)].pass_at_1 == 1.0
+    composites = [r.instance for r in result.records if isinstance(r.instance, Composite)]
+    assert len(composites) == len(rows)
+    attempts = sum(c.attempts for c in composites)
+    assert (agg.composite.attempts, agg.composite.redraws) == (attempts, attempts - len(rows))
+    for record in result.records:
+        assert record.report is None and record.component_reports is not None
+        assert len(record.component_reports) == k
+
+
+@pytest.mark.parametrize("level", ["easy", "hard"])
+@pytest.mark.parametrize("k", [2, 3])
+def test_breaking_one_component_fails_the_composite_and_counts_the_rest(
+    rows: list[Row], k: int, level: Level
+) -> None:
+    result = _run(rows, breaking_fake, k, level)
+    agg = result.aggregates
+    assert agg.composite is not None
+    assert agg.scored == len(rows) and agg.pass_at_1 == 0.0
+    assert agg.composite.component_pass_rate == pytest.approx((k - 1) / k)
+    # The broken component's violations, and only they, are counted and classified.
+    rules = Counter(
+        v.rule
+        for r in result.records
+        for part in r.component_reports or []
+        if not part.satisfied
+        for v in part.violations
+    )
+    assert agg.violation_rules == dict(rules) and sum(agg.failure_classes.values()) >= len(rows)
+    # Per row: every draw of a row as a component, and its own verdicts there.
+    by_row = agg.composite.by_row
+    assert sum(b.instances for b in by_row.values()) == k * len(rows)
+    for pid, breakdown in by_row.items():
+        verdicts = [
+            part.satisfied
+            for r in result.records
+            if isinstance(r.instance, Composite) and r.component_reports is not None
+            for part_id, part in zip(r.instance.procedure_ids, r.component_reports, strict=True)
+            if part_id == pid
+        ]
+        assert breakdown.instances == breakdown.scored == len(verdicts)
+        assert breakdown.pass_at_1 == pytest.approx(sum(verdicts) / len(verdicts))
+
+
+def test_a_composite_passes_only_when_every_component_and_the_floor_do() -> None:
+    met = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
+    half = Report(procedure="tautogram", satisfied=False, score=0.5, violations=[])
+    assert passed([met, met], None) and not passed([met, half], None)
+    assert not passed([met, met], LengthVerdict(words=50, floor=100, met=False))
+    assert bench_score([half, half], LengthVerdict(words=50, floor=100, met=False)) == 0.125
+    assert bench_score([met, half], None) == 0.5
+
+
+def test_composite_repairs_are_numbered_by_component_and_recorded(few: list[Row]) -> None:
+    result = _run(few, breaking_fake, 2, "medium", repair_rounds=1)
+    assert result.manifest.feedback_template_version == FEEDBACK_TEMPLATE_VERSION
+    for record in result.records:
+        (repair,) = record.repairs
+        assert repair.prompt.startswith(_COMPOSITE["en"]["lead"] + "\n")
+        assert "Constraint 1: " in repair.prompt and "Constraint 2: " in repair.prompt
+        # The fake answers feedback with a placeholder, which is checked by every component.
+        assert repair.report is None and repair.component_reports is not None
+        assert len(repair.component_reports) == 2
+    assert result.aggregates.repair_at_k == [0.0, 0.0]
+
+
+def test_a_composite_run_records_compose_and_its_versions(few: list[Row], tmp_path: Path) -> None:
+    journal = tmp_path / "run.json.jsonl"
+    result = _run(few, witness_fake, 3, "medium", journal=journal)
+    m = result.manifest
+    assert (m.compose, m.composition_version, m.composite_template_version) == (
+        3,
+        composition_version(),
+        COMPOSITE_TEMPLATE_VERSION,
+    )
+    assert m.prompt_template_version == PROMPT_TEMPLATE_VERSION
+    assert RunResult.model_validate_json(result.model_dump_json()) == result
+    lines = journal.read_text(encoding="utf-8").splitlines()
+    assert Manifest.model_validate_json(lines[0]).compose == 3
+    assert [InstanceRecord.model_validate_json(line) for line in lines[1:]] == result.records
+
+
+def test_a_record_refuses_reports_that_do_not_fit_its_instance(few: list[Row]) -> None:
+    record = _run(few, witness_fake, 2, "easy").records[0]
+    single = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
+    with pytest.raises(ValueError):
+        InstanceRecord.model_validate({**record.model_dump(), "report": single.model_dump()})
+    reports = record.model_dump()["component_reports"]
+    with pytest.raises(ValueError):
+        InstanceRecord.model_validate({**record.model_dump(), "component_reports": reports[:1]})
+
+
+# --- k = 1 is today's benchmark, byte for byte -----------------------------------------------
+
+#: The keys a single-row record, manifest and aggregate had before composites (K2): a k = 1
+#: run must not gain one, set or unset.
+SINGLE_ROW_RECORD_KEYS = {
+    "instance", "row_external_proof", "family", "prompt", "completion", "error", "extraction",
+    "report", "repairs", "length", "row_shape", "level_proof",
+}  # fmt: skip
+SINGLE_ROW_REPAIR_KEYS = {"prompt", "completion", "error", "extraction", "report", "length"}
+SINGLE_ROW_MANIFEST_KEYS = {
+    "bench_version", "denckring_provenance", "model_id", "backend", "sampling", "call_seed_rule",
+    "seed", "n", "lang", "origin", "level", "word_floor", "levels_version",
+    "prompt_template_version", "repair_rounds", "feedback_template_version", "word_source",
+    "limit", "started_at", "python_version", "upstream_source", "bench_source",
+    "taxonomy_version",
+}  # fmt: skip
+SINGLE_ROW_AGGREGATE_KEYS = {
+    "instances", "scored", "extraction", "error", "extraction_failure_rate", "pass_at_1",
+    "score_at_1", "pass_at_1_strict", "by_family", "by_proof", "checker_pass_at_1",
+    "checker_score_at_1", "length_met_rate", "by_length", "by_shape", "by_level_proof",
+    "truncated", "tokens_in", "tokens_out", "latency_mean_s", "violation_rules",
+    "failure_classes", "repair_at_k", "repair_at_k_strict", "repairs", "repair_unscored",
+    "repair_truncated", "repair_tokens_in", "repair_tokens_out",
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_a_single_row_run_serialises_exactly_as_before_composites(
+    rows: list[Row], level: Level
+) -> None:
+    model = FakeModel(lambda prompt: PLACEHOLDER)
+    text = run(
+        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=8, excluded=[],
+        clock=lambda: CLOCK, repair_rounds=1, level=level,
+    ).model_dump_json()  # fmt: skip
+    explicit = run(
+        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=8, excluded=[],
+        clock=lambda: CLOCK, repair_rounds=1, level=level, compose=1,
+    ).model_dump_json()  # fmt: skip
+    assert explicit == text
+    data = json.loads(text)
+    assert set(data["manifest"]) == SINGLE_ROW_MANIFEST_KEYS
+    assert set(data["aggregates"]) == SINGLE_ROW_AGGREGATE_KEYS
+    for record in data["records"]:
+        assert set(record) == SINGLE_ROW_RECORD_KEYS
+        assert all(set(repair) == SINGLE_ROW_REPAIR_KEYS for repair in record["repairs"])
+    assert any(record["repairs"] for record in data["records"])
+
+
+def test_an_old_result_reserialises_without_composite_keys() -> None:
+    result = RunResult.load(PRE_REPAIR)
+    data = json.loads(result.model_dump_json())
+    assert set(data["manifest"]) <= SINGLE_ROW_MANIFEST_KEYS
+    assert set(data["aggregates"]) <= SINGLE_ROW_AGGREGATE_KEYS
+    assert all(set(r) <= SINGLE_ROW_RECORD_KEYS for r in data["records"])
+    assert RunResult.model_validate_json(result.model_dump_json()) == result

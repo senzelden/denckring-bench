@@ -10,15 +10,34 @@ It exists so the whole pipeline (render, complete, extract, check, aggregate) ca
 end for free, and so a fixture run has a known outcome: every golden text passes its own checker.
 It never improves on feedback: a repair prompt gets `PLACEHOLDER`, so a minted fake run with
 repair rounds exercises the whole repair chain and its repair@k stays flat.
+
+Composites (spec D8): `witness_fake` answers a composite with the witness its draw was proven
+by (`composition.composite_witness`), never cut, so a composite fake run passes everything at
+every level. `breaking_fake` answers each composite with a text that meets every component but
+one and the floor (`broken_witness`), so its joint pass rate is 0 and its component pass rate
+(k - 1) / k.
 """
 
 from collections import deque
+from collections.abc import Sequence
 
+from denckring import check
+
+from denckring_bench.composition import (
+    Composite,
+    Task,
+    admissible,
+    composite_witness,
+    construct,
+    role,
+    shared_vocabulary,
+)
+from denckring_bench.levels import count_words
 from denckring_bench.mint import Instance
 from denckring_bench.models import FakeModel
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
-from denckring_bench.witnesses import witness
+from denckring_bench.witnesses import DEFAULT_WORDS, NoWitness, witness
 
 #: What a minted instance (no golden text) gets: well formed, but expected to fail its checker.
 PLACEHOLDER = "```\nA plain little text.\n```"
@@ -42,16 +61,19 @@ def _golden_text(instance: Instance) -> str | None:
     return None
 
 
-def golden_fake(instances: list[Instance]) -> FakeModel:
+def golden_fake(instances: Sequence[Task]) -> FakeModel:
     """A `FakeModel` that answers each instance's prompt with its golden text in a fence.
 
-    Instances without a golden text (minted ones) get `PLACEHOLDER`, and so does every repair
+    Instances without a golden text (minted ones, composites) get `PLACEHOLDER`, and so does
+    every repair
     prompt. Any other prompt that is not one of `instances` raises `KeyError`, as any
     `FakeModel` mapping miss does.
     """
     responses: dict[str, str] = {}
     for index, instance in enumerate(instances, start=1):
-        text = _golden_text(instance) if instance.origin == "fixture" else None
+        text = None
+        if isinstance(instance, Instance) and instance.origin == "fixture":
+            text = _golden_text(instance)
         answer = PLACEHOLDER if text is None else f"```\n{text}\n```"
         if index % COMMENTARY_EVERY == 0:
             answer = f"Here is my attempt:\n\n{answer}\n\nI hope that fits the brief."
@@ -72,11 +94,12 @@ def _fenced(text: str, index: int) -> str:
     return answer
 
 
-def witness_fake(instances: list[Instance]) -> FakeModel:
+def witness_fake(instances: Sequence[Task]) -> FakeModel:
     """A `FakeModel` that answers each instance's prompt with its witness in a fence.
 
-    The 1st, 5th, 9th, ... instance with a word floor gets its witness cut to half the floor
-    (whitespace-separated pieces), so it misses the floor. An instance without a witness, and
+    The 1st, 5th, 9th, ... single-row instance with a word floor gets its witness cut to half
+    the floor (whitespace-separated pieces), so it misses the floor. A composite gets its full
+    composite witness. An instance without a witness, and
     every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
 
     Instances that render the same prompt (a parameterless row at n > 1) get their answers in
@@ -86,8 +109,11 @@ def witness_fake(instances: list[Instance]) -> FakeModel:
     responses: dict[str, deque[str]] = {}
     floored = 0
     for index, instance in enumerate(instances, start=1):
-        text = witness(instance)
-        if text is not None and instance.word_floor is not None:
+        if isinstance(instance, Composite):
+            text: str | None = composite_witness(instance.components, instance.lang)
+        else:
+            text = witness(instance)
+        if text is not None and isinstance(instance, Instance) and instance.word_floor is not None:
             if floored % MISS_EVERY == 0:
                 text = " ".join(text.split()[: instance.word_floor // 2])
             floored += 1
@@ -101,3 +127,52 @@ def witness_fake(instances: list[Instance]) -> FakeModel:
         return queue.popleft() if len(queue) > 1 else queue[0]
 
     return FakeModel(respond, id="witness-fake")
+
+
+def broken_witness(composite: Composite) -> tuple[int, str]:
+    """A text meeting every component of `composite` but one, and its floor, with the index of
+    the component it breaks; `NoWitness` if none is found.
+
+    The broken component is a lexical one, the first that works in component order. The text
+    is the other components' construction (`composition.construct`) from the words they all
+    admit, first from only those the broken component rejects, then from all of them with
+    those first; each candidate is checked, so the claim holds whatever the construction does.
+    """
+    lang, parts = composite.lang, composite.components
+    count = composite.word_floor or DEFAULT_WORDS
+    for index, target in enumerate(parts):
+        if role(target.procedure_id) != "lexical":
+            continue
+        others = [c for i, c in enumerate(parts) if i != index]
+        vocab = shared_vocabulary(others)
+        kept = admissible(target)
+        rejected = [w for w in vocab if w not in kept]
+        for words in (rejected, rejected + [w for w in vocab if w in kept]):
+            try:
+                text = construct(others, words, count)
+            except NoWitness:
+                continue
+            verdicts = [check(c.procedure_id, text, lang=lang, **c.params).satisfied for c in parts]
+            floor_met = composite.word_floor is None or count_words(text, lang) >= count
+            if floor_met and verdicts == [i != index for i in range(len(parts))]:
+                return index, text
+    raise NoWitness(f"{composite.name}: no text breaks exactly one component")
+
+
+def breaking_fake(instances: Sequence[Task]) -> FakeModel:
+    """A `FakeModel` that answers each composite's prompt with `broken_witness` in a fence: every
+    component met but one, the floor met. A single-row instance and every repair prompt get
+    `PLACEHOLDER`; any other prompt raises `KeyError`."""
+    responses: dict[str, str] = {}
+    for index, instance in enumerate(instances, start=1):
+        answer = PLACEHOLDER
+        if isinstance(instance, Composite):
+            answer = _fenced(broken_witness(instance)[1], index)
+        responses[render_prompt(instance)] = answer
+
+    def respond(prompt: str) -> str:
+        if prompt not in responses and is_feedback(prompt):
+            return PLACEHOLDER
+        return responses[prompt]
+
+    return FakeModel(respond, id="breaking-fake")

@@ -28,17 +28,24 @@ ruling R57) sends to the model and the others ignore; the manifest records the r
 import json
 import platform
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, overload
 
 import anthropic
 from denckring import Report, check
 from denckring.core.protocol import Lang
 
 from denckring_bench import __version__
+from denckring_bench.composition import (
+    COMPOSE_SIZES,
+    Composite,
+    Task,
+    composition_version,
+    mint_composite,
+)
 from denckring_bench.extract import Extraction, extract
 from denckring_bench.levels import (
     WORD_FLOORS,
@@ -62,10 +69,12 @@ from denckring_bench.manifest import (
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
 from denckring_bench.models import Completion, Model, ModelCallError, SamplingParams, Turn
 from denckring_bench.prompts import (
+    COMPOSITE_TEMPLATE_VERSION,
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
     FORMAT_REPAIR_STATUSES,
     PROMPT_TEMPLATE_VERSION,
+    render_composite_feedback,
     render_feedback,
     render_format_feedback,
     render_prompt,
@@ -81,7 +90,10 @@ __all__ = [
     "instance_seed",
     "plan_instances",
     "run",
+    "composite_seed",
+    "run_composite",
     "run_instance",
+    "run_task",
 ]
 
 Origin = Literal["minted", "fixture"]
@@ -104,11 +116,12 @@ CALL_SEED_RULE = (
 )
 
 
-def call_seed(instance: Instance) -> int:
+def call_seed(instance: Instance | Composite) -> int:
     """The sampling seed of every model call for `instance` (`CALL_SEED_RULE`).
 
-    A minted instance's own seed; a fixture instance has none, so a stand-in is derived from
-    what defines it, stable across processes (a string seed is hashed with SHA-512).
+    A minted instance's or a composite's own seed (`instance.seed` in the record either way); a
+    fixture instance has none, so a stand-in is derived from what defines it, stable across
+    processes (a string seed is hashed with SHA-512).
     """
     if instance.seed is not None:
         return instance.seed
@@ -118,15 +131,73 @@ def call_seed(instance: Instance) -> int:
     )
 
 
+def composite_seed(seed: int, k: int, index: int) -> int:
+    """The seed of a `--compose k` run's `index`-th composite (spec D8, ruling R67).
+
+    Derived as `instance_seed` is, from `"composite:{seed}:{k}:{index}"`, so a run's
+    composites, its k = 2 and k = 3 composites and its single-row instances never share one;
+    `composition.mint_composite` derives every draw and component seed from it.
+    """
+    return random.Random(f"composite:{seed}:{k}:{index}").getrandbits(63)
+
+
+@overload
 def plan_instances(
-    rows: list[Row], *, lang: Lang, seed: int, n: int, origin: Origin, level: Level = "easy"
-) -> list[Instance]:
+    rows: list[Row],
+    *,
+    lang: Lang,
+    seed: int,
+    n: int,
+    origin: Origin,
+    level: Level = "easy",
+    compose: Literal[1] = 1,
+) -> list[Instance]: ...
+
+
+@overload
+def plan_instances(
+    rows: list[Row],
+    *,
+    lang: Lang,
+    seed: int,
+    n: int,
+    origin: Origin,
+    level: Level = "easy",
+    compose: int,
+) -> Sequence[Task]: ...
+
+
+def plan_instances(
+    rows: list[Row],
+    *,
+    lang: Lang,
+    seed: int,
+    n: int,
+    origin: Origin,
+    level: Level = "easy",
+    compose: int = 1,
+) -> Sequence[Task]:
     """Rows in pool order, then index. A fixture plan is every fixture instance; `n` is unused,
-    and so is `level`, which must be easy: a fixture instance is its golden case's own task."""
+    and so is `level`, which must be easy: a fixture instance is its golden case's own task.
+
+    With `compose` k > 1, `len(rows) * n` composites of k rows drawn from `rows` (spec D8: as
+    many as a single run at that `n`), the i-th from `composite_seed(seed, k, i)`; at k = 1 the
+    plan is the single-row one, unchanged.
+    """
+    if compose != 1 and compose not in COMPOSE_SIZES:
+        raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
     if origin == "fixture":
         if level != "easy":
             raise ValueError(f"a fixture run is easy only, not {level!r}")
+        if compose != 1:
+            raise ValueError("a fixture run does not compose: fixtures are single rows")
         return [i for row in rows for i in from_fixture(row.procedure_id, lang)]
+    if compose != 1:
+        ids = {row.procedure_id for row in rows}
+        return [
+            mint_composite(compose, lang, composite_seed(seed, compose, index), level, rows=ids)
+            for index in range(len(rows) * n)
+        ]
     return [
         mint(row.procedure_id, lang, instance_seed(seed, index), level)
         for row in rows
@@ -134,75 +205,112 @@ def plan_instances(
     ]
 
 
-Attempt = tuple[Turn | None, str | None, Extraction | None, Report | None, LengthVerdict | None]
+Attempt = tuple[
+    Turn | None, str | None, Extraction | None, list[Report] | None, LengthVerdict | None
+]
+
+
+def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
+    """`text` checked by the row's checker, or by every component's in component order, and
+    measured against the task's floor."""
+    parts = task.components if isinstance(task, Composite) else (task,)
+    reports = [check(p.procedure_id, text, lang=p.lang, **p.params) for p in parts]
+    return reports, length_verdict(text, task.word_floor, task.lang)
 
 
 def _attempt(
-    instance: Instance, model: Model, history: list[Turn], prompt: str, params: SamplingParams
+    task: Task, model: Model, history: list[Turn], prompt: str, params: SamplingParams
 ) -> Attempt:
     """One model call on top of `history`, extracted, checked and measured against any floor."""
     turn: Turn | None = None
     error: str | None = None
     try:
-        turn = model.converse(tuple(history), prompt, params=params, seed=call_seed(instance))
+        turn = model.converse(tuple(history), prompt, params=params, seed=call_seed(task))
     except (anthropic.APIError, ModelCallError) as exc:  # rulings R22, R54: this instance's
         error = f"{type(exc).__name__}: {exc}"
     extraction = None
-    report = None
+    reports = None
     length = None
     if turn is not None:
         completion = turn.completion
         extraction = extract(completion.text, stop_reason=completion.stop_reason)
         if extraction.status in ("fenced", "bare") and extraction.text is not None:
-            report = check(
-                instance.procedure_id, extraction.text, lang=instance.lang, **instance.params
-            )
-            length = length_verdict(extraction.text, instance.word_floor, instance.lang)
-    return turn, error, extraction, report, length
+            reports, length = _grade(task, extraction.text)
+    return turn, error, extraction, reports, length
 
 
 def _completion(turn: Turn | None) -> Completion | None:
     return None if turn is None else turn.completion
 
 
-def run_instance(
-    instance: Instance, row: Row, model: Model, params: SamplingParams, *, repair_rounds: int = 0
-) -> InstanceRecord:
-    prompt = render_prompt(instance)
-    turn, error, extraction, report, length = _attempt(instance, model, [], prompt, params)
+def _feedback(task: Task, reports: list[Report], length: LengthVerdict | None) -> str:
+    if isinstance(task, Composite):
+        return render_composite_feedback(reports, task.lang, length)
+    return render_feedback(reports[0], task.lang, length)
+
+
+#: An answer's checker reports as a record stores them: `(report, component_reports)`.
+_Stored = tuple[Report | None, list[Report] | None]
+
+
+def _stored(task: Task, reports: list[Report] | None) -> _Stored:
+    if reports is None:
+        return None, None
+    return (None, reports) if isinstance(task, Composite) else (reports[0], None)
+
+
+Chain = tuple[str, Attempt, list[RepairAttempt]]
+
+
+def _chain(task: Task, model: Model, params: SamplingParams, repair_rounds: int) -> Chain:
+    """The first prompt, its attempt, and the repair rounds that followed (spec D5)."""
+    prompt = render_prompt(task)
+    first = _attempt(task, model, [], prompt, params)
+    turn, _, extraction, reports, length = first
     history = [] if turn is None else [turn]
     repairs: list[RepairAttempt] = []
-    last, last_length, last_extraction, last_turn = report, length, extraction, turn
+    last, last_length, last_extraction, last_turn = reports, length, extraction, turn
     while len(repairs) < repair_rounds:
         if last is not None:
             if passed(last, last_length):
                 break
-            feedback = render_feedback(last, instance.lang, last_length)
+            feedback = _feedback(task, last, last_length)
         elif (
             last_extraction is not None
             and last_extraction.status in FORMAT_REPAIR_STATUSES
             and last_turn is not None
             and last_turn.completion.stop_reason != "max_tokens"  # R44: not a format fault
         ):
-            feedback = render_format_feedback(last_extraction.status, instance.lang)
+            feedback = render_format_feedback(last_extraction.status, task.lang)
         else:  # refused, or the model call raised
             break
         r_turn, r_error, r_extraction, last, last_length = _attempt(
-            instance, model, history, feedback, params
+            task, model, history, feedback, params
         )
         last_extraction, last_turn = r_extraction, r_turn
+        report, parts = _stored(task, last)
         repairs.append(
             RepairAttempt(
                 prompt=feedback,
                 completion=_completion(r_turn),
                 error=r_error,
                 extraction=r_extraction,
-                report=last,
+                report=report,
                 length=last_length,
+                component_reports=parts,
             )
         )
         if r_turn is not None:
             history.append(r_turn)
+    return prompt, first, repairs
+
+
+def run_instance(
+    instance: Instance, row: Row, model: Model, params: SamplingParams, *, repair_rounds: int = 0
+) -> InstanceRecord:
+    prompt, (turn, error, extraction, reports, length), repairs = _chain(
+        instance, model, params, repair_rounds
+    )
     return InstanceRecord(
         instance=instance,
         row_external_proof=row.external_proof,
@@ -211,7 +319,7 @@ def run_instance(
         completion=_completion(turn),
         error=error,
         extraction=extraction,
-        report=report,
+        report=_stored(instance, reports)[0],
         repairs=repairs,
         length=length,
         row_shape=recorded_shape(row.procedure_id),
@@ -219,11 +327,56 @@ def run_instance(
     )
 
 
+def run_composite(
+    composite: Composite,
+    rows: Mapping[str, Row],
+    model: Model,
+    params: SamplingParams,
+    *,
+    repair_rounds: int = 0,
+) -> InstanceRecord:
+    """A composite's chain and record (spec D8): graded by every component's checker and the
+    composite floor; its row fields describe the composite (`InstanceRecord`)."""
+    prompt, (turn, error, extraction, reports, length), repairs = _chain(
+        composite, model, params, repair_rounds
+    )
+    shapes = [recorded_shape(pid) for pid in composite.procedure_ids]
+    return InstanceRecord(
+        instance=composite,
+        row_external_proof=False,
+        family="+".join(sorted({rows[pid].family for pid in composite.procedure_ids})),
+        prompt=prompt,
+        completion=_completion(turn),
+        error=error,
+        extraction=extraction,
+        report=None,
+        repairs=repairs,
+        length=length,
+        row_shape="open" if all(s == "open" for s in shapes) else "shaped",
+        level_proof=None if composite.level == "easy" else "construction",
+        component_reports=_stored(composite, reports)[1],
+    )
+
+
+def run_task(
+    task: Task,
+    rows: Mapping[str, Row],
+    model: Model,
+    params: SamplingParams,
+    *,
+    repair_rounds: int = 0,
+) -> InstanceRecord:
+    """`run_instance` or `run_composite`, by the task's kind."""
+    if isinstance(task, Composite):
+        return run_composite(task, rows, model, params, repair_rounds=repair_rounds)
+    return run_instance(task, rows[task.procedure_id], model, params, repair_rounds=repair_rounds)
+
+
 def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _fallback_provenance(plan: list[Instance]) -> dict[str, Any] | None:
+def _fallback_provenance(plan: Sequence[Task]) -> dict[str, Any] | None:
     """Run-level provenance when nothing was scored (every answer errored or was refused).
 
     A check of the empty string on the first planned row: its provenance does not depend on the
@@ -231,7 +384,7 @@ def _fallback_provenance(plan: list[Instance]) -> dict[str, Any] | None:
     """
     if not plan:
         return None
-    first = plan[0]
+    first = plan[0].components[0] if isinstance(plan[0], Composite) else plan[0]
     report = check(first.procedure_id, "", lang=first.lang, **first.params)
     return provenance_of(report)
 
@@ -251,6 +404,7 @@ def run(
     journal: Path | None = None,
     repair_rounds: int = 0,
     level: Level = "easy",
+    compose: int = 1,
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -258,7 +412,8 @@ def run(
     (an existing journal is never overwritten: it may hold paid completions, so this raises
     `FileExistsError`); on any exception the journal keeps what was done and the exception
     propagates. `repair_rounds` bounds the feedback rounds per instance (0: single-turn).
-    `level` is the difficulty (`levels`); a fixture run is easy only.
+    `level` is the difficulty (`levels`); a fixture run is easy only. `compose` k > 1 runs
+    composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged.
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -271,7 +426,9 @@ def run(
     if started.tzinfo is None:
         raise ValueError("the run clock must return a timezone-aware datetime")
     by_id = {row.procedure_id: row for row in rows}
-    plan = plan_instances(rows, lang=lang, seed=seed, n=n, origin=origin, level=level)
+    plan = plan_instances(
+        rows, lang=lang, seed=seed, n=n, origin=origin, level=level, compose=compose
+    )
     if limit is not None:
         plan = plan[:limit]
     if not plan:
@@ -280,6 +437,7 @@ def run(
     fallback_provenance = _fallback_provenance(plan)
     upstream = upstream_source()
     bench = bench_source()
+    composed = compose if compose != 1 else None
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -306,6 +464,9 @@ def run(
             upstream_source=upstream,
             bench_source=bench,
             taxonomy_version=taxonomy_version(),
+            compose=composed,
+            composition_version=composition_version() if composed else None,
+            composite_template_version=COMPOSITE_TEMPLATE_VERSION if composed else None,
         )
 
     records: list[InstanceRecord] = []
@@ -316,9 +477,7 @@ def run(
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
         for instance in plan:
-            record = run_instance(
-                instance, by_id[instance.procedure_id], model, params, repair_rounds=repair_rounds
-            )
+            record = run_task(instance, by_id, model, params, repair_rounds=repair_rounds)
             records.append(record)
             if sink is not None:
                 sink.write(record.model_dump_json() + "\n")
