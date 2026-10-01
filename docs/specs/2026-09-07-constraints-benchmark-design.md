@@ -839,3 +839,16 @@ unmintable, the same 44 in the pool):
   (`done: false`, no `done_reason`), on CPU as on GPU; these are the model's failures, which
   `pass@1 strict` counts. With thinking, gemma4's outputs are comparable in length to Sonnet's
   (median 635 tokens at easy); apertus answers short (median 53) and often outside a fence.
+- **Composition and transforms on local models, 2026-10-01.** Same setup as the entry above,
+  bench `b5d2d5c` (`runs/local-{gemma4,apertus}-{compose2-easy,compose3-easy,transforms-easy,
+  transforms-hard}-seed1-n3.json`, git-ignored). gemma4 (thinking): `--compose 2` `pass@1` 0.462
+  (Wilson 95% 0.379–0.547), mean component pass rate 0.667; `--compose 3` 0.432 (0.350–0.517),
+  component rate 0.727; against 0.573 for single rows. The joint rate is about the product of the
+  component rates, so constraints fail roughly independently, and k = 3 is no harder than k = 2
+  here because its shapes lean on lexical rows, which gemma4 meets more often than frames (D8's
+  stated cost of R68). apertus: 0.053 (0.023–0.117) and 0.062 (0.029–0.130), component rates
+  0.195 and 0.292, extraction failures 0.28, against 0.196 single. Transforms (18 instances per
+  run, six rows × 3): gemma4 0.444 easy (0.246–0.663) and 0.333 hard (0.163–0.563), passing
+  column reading and haikuization and failing slenderizing and boustrophedon at both levels;
+  apertus 0 of 18 and 0 of 12 scored (6 unscored at hard). At n = 3 a transform run is too small
+  to separate levels: a paid run should use n = 10 (60 instances).
