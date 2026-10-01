@@ -157,6 +157,14 @@ def run_command(
     limit: Annotated[
         int | None, typer.Option(min=1, help="Run only the first N instances.")
     ] = None,
+    num_gpu: Annotated[
+        int | None,
+        typer.Option(
+            min=0,
+            help="Ollama only: options.num_gpu, the layers offloaded to the GPU (default: the "
+            "model's own setting).",
+        ),
+    ] = None,
     # Ruling R27: an explicit default, because the API's own default is model-dependent and
     # the manifest should state the knob a number was measured at. Ollama has no effort.
     effort: Annotated[
@@ -210,6 +218,7 @@ def run_command(
             (ollama_url is not None, "--ollama-url"),
             (think, "--think"),
             (num_ctx is not None, "--num-ctx"),
+            (num_gpu is not None, "--num-gpu"),
         ):
             if given:
                 raise typer.BadParameter("only with --backend ollama", param_hint=hint)
@@ -265,9 +274,11 @@ def run_command(
         client = golden_fake(plan) if checked_level == "easy" else witness_fake(plan)
     elif local:
         assert model is not None  # checked above
-        ollama = _connect_ollama(model, ollama_url or DEFAULT_OLLAMA_URL, think, context)
+        ollama = _connect_ollama(model, ollama_url or DEFAULT_OLLAMA_URL, think, context, num_gpu)
         client, info = ollama, ollama.info
         thinking = {True: ", think on", False: ", think off", None: ""}[info.think]
+        if info.num_gpu is not None:
+            thinking += f", num_gpu {info.num_gpu}"
         typer.echo(
             f"planned: {len(plan)} instances against {info.model} ({info.digest[:12]}) on "
             f"Ollama {info.server_version} at {info.url}, num_ctx {info.num_ctx}{thinking} "
@@ -315,10 +326,14 @@ def run_command(
     _summary(result, path)
 
 
-def _connect_ollama(model: str, url: str, think: bool, num_ctx: int) -> OllamaModel:
+def _connect_ollama(
+    model: str, url: str, think: bool, num_ctx: int, num_gpu: int | None
+) -> OllamaModel:
     """The Ollama model, checked against the server before any instance runs."""
     try:
-        return OllamaModel.connect(model, client=OllamaClient(url), think=think, num_ctx=num_ctx)
+        return OllamaModel.connect(
+            model, client=OllamaClient(url), think=think, num_ctx=num_ctx, num_gpu=num_gpu
+        )
     except OllamaSetupError as error:
         raise typer.BadParameter(str(error), param_hint=error.option) from error
     except ModelCallError as error:

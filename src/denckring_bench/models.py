@@ -106,6 +106,12 @@ class OllamaInfo(BaseModel):
     think: bool | None
     #: `options.num_ctx` sent with every request.
     num_ctx: int
+    #: `options.num_gpu` (layers offloaded to the GPU) sent with every request; `None` when not
+    #: sent, so the model's own setting applies (ruling R59).
+    num_gpu: int | None = None
+    #: The Modelfile `parameters` as `/api/show` returns them (one `name value` per line, e.g.
+    #: `temperature 1`), i.e. the defaults the server applied; `None` if it reports none.
+    parameters: str | None = None
 
 
 class Backend(BaseModel):
@@ -341,6 +347,7 @@ class _Tags(_Strict):
 class _Show(_Strict):
     capabilities: list[str] = []
     model_info: dict[str, Any] = {}
+    parameters: str | None = None
 
 
 class _Version(_Strict):
@@ -379,16 +386,18 @@ class OllamaModel:
     """A model served by a local Ollama server, through its native `POST /api/chat`.
 
     Sampling (ruling R57): the bench sets no temperature, top_p or top_k, so the model's own
-    defaults apply; it sends `options.seed` (the call's seed), `options.num_predict`
-    (`max_tokens`, which bounds thinking and answer together) and `options.num_ctx`. Thinking
+    defaults apply (`info.parameters` records them); it sends `options.seed` (the call's seed),
+    `options.num_predict` (`max_tokens`, which bounds thinking and answer together),
+    `options.num_ctx` and, if set, `options.num_gpu` (R59). Thinking
     (R58): `think` is sent to a model with the `thinking` capability, as `info.think` says; its
     thinking text is neither graded nor replayed. Requests are not streamed.
 
     A `done_reason` other than `stop` or `length`, an unfinished answer, and an answer that
     filled `num_ctx` (Ollama would have shifted the context, dropping the conversation's start)
     are `ModelCallError`s. Tokens are Ollama's `prompt_eval_count` and `eval_count`: the latter
-    includes thinking; the former counts only the prompt tokens evaluated for this call, so a
-    repair turn whose conversation prefix was still cached reports fewer than it sent.
+    includes thinking (verified). Whether `prompt_eval_count` counts a conversation prefix
+    still cached from an earlier call is unverified, so a repair turn's input tokens may be
+    lower than it sent.
     """
 
     def __init__(self, info: OllamaInfo, *, client: OllamaClient) -> None:
@@ -405,6 +414,7 @@ class OllamaModel:
         client: OllamaClient,
         think: bool = False,
         num_ctx: int = DEFAULT_NUM_CTX,
+        num_gpu: int | None = None,
     ) -> OllamaModel:
         """Ask the server what `model_id` is and check it can serve the run as asked.
 
@@ -451,6 +461,8 @@ class OllamaModel:
             capabilities=show.capabilities,
             think=think if thinks else None,
             num_ctx=num_ctx,
+            num_gpu=num_gpu,
+            parameters=show.parameters,
         )
         return cls(info, client=client)
 
@@ -477,6 +489,8 @@ class OllamaModel:
         options: dict[str, int] = {"num_predict": params.max_tokens, "num_ctx": self.info.num_ctx}
         if seed is not None:
             options["seed"] = seed
+        if self.info.num_gpu is not None:
+            options["num_gpu"] = self.info.num_gpu
         body: dict[str, Any] = {
             "model": self.id,
             "messages": messages,

@@ -59,15 +59,26 @@ TAGS = {
         _tag(PLAIN, "apertus", "8.1B", "Q8_0"),
     ]
 }
+#: As the 0.24.0 server returns them for the two models (apertus's are `num_gpu 0` and stops).
+GEMMA_PARAMETERS = (
+    "temperature                    1\ntop_k                          64\n"
+    "top_p                          0.95"
+)
+APERTUS_PARAMETERS = (
+    'num_gpu                        0\nstop                           "<|assistant_end|>"'
+)
+
 SHOW = {
     THINKER: {
         "capabilities": ["completion", "vision", "audio", "tools", "thinking"],
         "model_info": {"general.architecture": "gemma4", "gemma4.context_length": 131072},
+        "parameters": GEMMA_PARAMETERS,
         "details": TAGS["models"][0]["details"],
     },
     PLAIN: {
         "capabilities": ["completion"],
         "model_info": {"general.architecture": "apertus", "apertus.context_length": 65536},
+        "parameters": APERTUS_PARAMETERS,
         "details": TAGS["models"][1]["details"],
     },
 }
@@ -142,9 +153,16 @@ class Server:
 
 
 def _model(
-    server: Server, model_id: str = THINKER, *, think: bool = False, num_ctx: int = 4096
+    server: Server,
+    model_id: str = THINKER,
+    *,
+    think: bool = False,
+    num_ctx: int = 4096,
+    num_gpu: int | None = None,
 ) -> OllamaModel:
-    return OllamaModel.connect(model_id, client=server.client(), think=think, num_ctx=num_ctx)
+    return OllamaModel.connect(
+        model_id, client=server.client(), think=think, num_ctx=num_ctx, num_gpu=num_gpu
+    )
 
 
 # --- connect: what the manifest records, and what the model can serve ----------------------
@@ -164,9 +182,20 @@ def test_connect_records_what_reproduces_a_local_run() -> None:
     )
     assert (info.context_length, info.think, info.num_ctx) == (131072, True, 32768)
     assert "thinking" in info.capabilities
+    assert info.parameters == GEMMA_PARAMETERS and info.num_gpu is None
     assert model.backend.name == "ollama" and model.backend.seeded
     assert model.backend.ollama == info
     assert server.chats == []  # connecting asks, it never generates
+
+
+def test_the_modelfile_parameters_are_recorded_as_returned_or_none() -> None:
+    assert _model(Server(), PLAIN).info.parameters == APERTUS_PARAMETERS
+    original = SHOW[PLAIN]
+    SHOW[PLAIN] = {k: v for k, v in original.items() if k != "parameters"}
+    try:
+        assert _model(Server(), PLAIN).info.parameters is None
+    finally:
+        SHOW[PLAIN] = original
 
 
 def test_think_is_refused_for_a_model_without_the_thinking_capability() -> None:
@@ -224,6 +253,17 @@ def test_request_shape_sets_only_seed_num_predict_and_num_ctx() -> None:
     # The model's own sampling defaults: no temperature, top_p, top_k or anything else.
     assert body["options"] == {"seed": 7, "num_predict": 123, "num_ctx": 8192}
     assert set(body) == {"model", "messages", "stream", "options", "think"}
+
+
+def test_num_gpu_is_sent_only_when_set() -> None:
+    server = Server()
+    model = _model(server, PLAIN, num_gpu=99)
+    assert model.info.num_gpu == 99
+    model.complete("p", params=SamplingParams(max_tokens=123), seed=7)
+    _model(server, PLAIN).complete("p", params=SamplingParams(max_tokens=123), seed=7)
+    with_gpu, without = (body["options"] for body in server.chats)
+    assert with_gpu == {"seed": 7, "num_predict": 123, "num_ctx": 4096, "num_gpu": 99}
+    assert without == {"seed": 7, "num_predict": 123, "num_ctx": 4096}
 
 
 def test_without_a_seed_none_is_sent() -> None:
@@ -480,6 +520,24 @@ def test_a_local_run_needs_no_upstream_flag_and_says_local_calls(
     assert manifest.upstream_source == _PATH_INSTALL
     assert local_server.urls == ["http://localhost:11434"]
     assert all(b["options"]["num_predict"] == 16000 for b in local_server.chats)
+    assert info.num_gpu is None and info.parameters == GEMMA_PARAMETERS
+    assert all("num_gpu" not in b["options"] for b in local_server.chats)
+
+
+def test_a_local_run_with_num_gpu_sends_and_records_it(
+    local_server: Server, tmp_path: Path
+) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--backend", "ollama", "--model", PLAIN, "--num-gpu", "99", "--seed", "1"]
+    result = CliRunner().invoke(app, [*args, "--limit", "2", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "num_gpu 99" in result.output
+    manifest = RunResult.load(out).manifest
+    assert manifest.backend is not None and manifest.backend.ollama is not None
+    assert manifest.backend.ollama.num_gpu == 99
+    assert manifest.backend.ollama.parameters == APERTUS_PARAMETERS
+    assert len(local_server.chats) == 2
+    assert all(b["options"]["num_gpu"] == 99 for b in local_server.chats)
 
 
 def test_the_cli_refuses_think_for_a_model_without_it(local_server: Server, tmp_path: Path) -> None:
@@ -521,6 +579,8 @@ def test_the_cli_reports_an_unreachable_server_without_a_traceback(
         (["--backend", "openai"], "--backend"),
         (["--think"], "--think"),
         (["--num-ctx", "8192"], "--num-ctx"),
+        (["--num-gpu", "99"], "--num-gpu"),
+        (["--backend", "anthropic", "--num-gpu", "0"], "--num-gpu"),
         (["--ollama-url", "http://x"], "--ollama-url"),
     ],
 )
