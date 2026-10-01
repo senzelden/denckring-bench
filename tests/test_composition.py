@@ -30,6 +30,7 @@ from denckring_bench.composition import (
     composition,
     composition_version,
     condition_frame,
+    inferred_params,
     measure,
     pair_share,
     parse_composition,
@@ -165,15 +166,72 @@ def test_a_well_formed_composition_file_parses() -> None:
 @pytest.mark.parametrize("pid", rows_with("lexical"))
 def test_lexical_rows_are_word_local(pid: str, level: Level) -> None:
     """The checker passes each admissible everyday word alone, rejects every other word alone,
-    and passes all the admissible words joined."""
+    and passes all the admissible words joined, on one line and a word per line."""
     for seed in LOCALITY_SEEDS:
         instance = mint(pid, "en", seed, level)
         words = admissible(instance)
         alone = _alone(pid, json.dumps(instance.params, sort_keys=True))
         assert words == alone, (instance.params, sorted(words ^ alone)[:5])
         assert words, f"{instance.params}: no everyday word passes alone"
-        joined = check(pid, " ".join(sorted(words)), lang="en", **instance.params)
-        assert joined.satisfied, (instance.params, joined.violations[:3])
+        for separator in (" ", "\n"):
+            joined = check(pid, separator.join(sorted(words)), lang="en", **instance.params)
+            assert joined.satisfied, (instance.params, repr(separator), joined.violations[:3])
+
+
+def _word_local_at(instance: Instance) -> bool:
+    """Whether the row passes the word-locality procedure at this draw: some everyday word
+    passes alone, and those words joined, on one line and a word per line, pass too."""
+    words = _alone(instance.procedure_id, json.dumps(instance.params, sort_keys=True))
+    return bool(words) and all(
+        check(
+            instance.procedure_id, sep.join(sorted(words)), lang="en", **instance.params
+        ).satisfied
+        for sep in (" ", "\n")
+    )
+
+
+#: Solo rows that pass the word-locality procedure at every draw checked, each with why it is
+#: still not composed: `fixed form` (one answer or square), `answer only` (a word or phrase and
+#: nothing else), `whole letter set` (must use every letter of a set somewhere), `one-word
+#: removal` (removes one word, so never a tenth), `too few words` (under 20 real everyday words).
+WORD_LOCAL_SOLO = {
+    "charade": "answer only",
+    "letter_bank": "whole letter set",
+    "liponym": "one-word removal",
+    "monoconsonantal": "too few words",
+    "sator_square": "fixed form",
+    "semordnilap": "too few words",
+    "word_square": "fixed form",
+}
+
+
+@pytest.mark.parametrize("pid", rows_with("solo"))
+def test_a_solo_row_fails_word_locality_somewhere_or_says_why_not(pid: str) -> None:
+    if pid in WORD_LOCAL_SOLO:
+        return
+    draws = (mint(pid, "en", seed, level) for level in LEVELS for seed in LOCALITY_SEEDS)
+    assert not all(_word_local_at(d) for d in draws), (
+        f"{pid} is word-local at every draw: classify it lexical or name it in WORD_LOCAL_SOLO"
+    )
+
+
+def test_the_word_local_solo_allowlist_is_solo_rows_only() -> None:
+    assert set(WORD_LOCAL_SOLO) <= set(rows_with("solo"))
+
+
+_INFERRED = [(pid, name) for pid in rows_with("lexical") for name in inferred_params(pid)]
+
+
+def test_the_inferring_parameters_are_found_mechanically() -> None:
+    assert {("tautogram", "initial"), ("univocalic", "vowel")} <= set(_INFERRED)
+
+
+@pytest.mark.parametrize(("pid", "param"), _INFERRED)
+def test_admissible_refuses_a_draw_that_leaves_the_checker_to_infer(pid: str, param: str) -> None:
+    """With the parameter unset the checker infers it from the whole text, so a check of the
+    lexicon would not be each word's verdict alone (review M3)."""
+    with pytest.raises(ValueError, match=f"{param}.*infer"):
+        admissible(_instance(pid))
 
 
 def test_admissible_refuses_a_row_that_is_not_lexical() -> None:
@@ -357,11 +415,26 @@ def test_compose_refuses_a_redundant_draw_and_conditions_the_frame() -> None:
     _meets(text, components)
 
 
-def test_an_excluded_pair_is_no_allowed_shape_at_its_levels() -> None:
-    pair = composition().excluded[0]
-    for level in LEVELS:
-        assert allowed_shape(pair.rows, level) == (level not in pair.shares)
-    assert all(not set(pair.rows) <= set(s) for s in allowed_shapes(3, next(iter(pair.shares))))
+def test_every_excluded_pair_is_in_no_allowed_shape_at_its_levels() -> None:
+    shapes = {level: allowed_shapes(3, level) for level in LEVELS}
+    for pair in composition().excluded:
+        for level in LEVELS:
+            excluded = level in pair.shares
+            assert allowed_shape(pair.rows, level) == (not excluded), (pair.rows, level)
+            if excluded:
+                assert not any(set(pair.rows) <= set(s) for s in shapes[level]), (pair.rows, level)
+
+
+def test_composed_instances_share_no_params_with_the_memo_or_the_caller() -> None:
+    def draw() -> list[Instance]:
+        return [_instance("lipogram", forbidden="e"), _instance("tautogram", initial="s")]
+
+    given = draw()
+    first, _ = compose(given)
+    first[0].params["forbidden"] = "z"
+    given[1].params["initial"] = "q"
+    again, _ = compose(draw())
+    assert again == tuple(draw())
 
 
 # --- the pair table (spec D8: every allowed shape yields a witness for most seeds) ----------

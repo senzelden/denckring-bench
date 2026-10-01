@@ -34,6 +34,7 @@ from typing import Literal
 
 from denckring import check
 from denckring.core.protocol import Lang
+from denckring.core.registry import get
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.levels import LEVELS, Level, count_words
@@ -183,9 +184,9 @@ def pair_share(a: str, b: str, level: Level) -> float | None:
 def composable_pairs() -> list[tuple[str, str]]:
     """Every (frame, lexical) and lexical pair, each sorted, whatever the exclusions."""
     frames, lexicals = rows_with("frame"), rows_with("lexical")
-    pairs = [tuple(sorted((f, x))) for f in frames for x in lexicals]
+    pairs = [(f, x) if f < x else (x, f) for f in frames for x in lexicals]
     pairs += list(combinations(lexicals, 2))
-    return sorted((a, b) for a, b in pairs)
+    return sorted(pairs)
 
 
 def allowed_shape(procedure_ids: Sequence[str], level: Level) -> bool:
@@ -241,11 +242,29 @@ def admissible(instance: Instance) -> frozenset[str]:
     Read from one check of the whole lexicon, a word per line, by the offsets of the
     violations: for a word-local checker that is the verdict on each word alone, which
     `tests/test_composition.py` confirms word by word for every lexical row at several draws
-    per level. A violation without an offset cannot be attributed, so it is refused.
+    per level. A violation without an offset cannot be attributed, so it is refused, and so is
+    a draw that leaves an `inferred_params` parameter unset: the checker would infer it from the
+    whole lexicon (the commonest initial, vowel or ending), not judge each word alone.
     """
     if role(instance.procedure_id) != "lexical":
         raise ValueError(f"{instance.procedure_id} is not a lexical row")
+    parsed = get(instance.procedure_id).parse_params(dict(instance.params))
+    unset = [
+        name for name in inferred_params(instance.procedure_id) if getattr(parsed, name) is None
+    ]
+    if unset:
+        raise ValueError(
+            f"{instance.procedure_id}: {unset} unset, so the checker would infer them from the "
+            "whole text, not judge each word alone"
+        )
     return _admissible(*_key(instance))
+
+
+def inferred_params(procedure_id: str) -> tuple[str, ...]:
+    """The row's parameters whose default is `None`: unset, the checker infers them from the
+    text (`tautogram.initial`, `univocalic.vowel`, ...), so the verdict is not word by word."""
+    fields = get(procedure_id).params_model().model_fields
+    return tuple(sorted(name for name, field in fields.items() if field.default is None))
 
 
 def _lexicals(components: Sequence[Instance]) -> list[Instance]:
@@ -435,13 +454,15 @@ def compose(components: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
         if len(_COMPOSED) >= _MEMO_SIZE:
             _COMPOSED.clear()
         try:
-            _COMPOSED[keys] = _compose(components)
+            _COMPOSED[keys] = _compose([c.model_copy(deep=True) for c in components])
         except NoWitness as error:
             _COMPOSED[keys] = error
     found = _COMPOSED[keys]
     if isinstance(found, NoWitness):
         raise found
-    return found
+    # Copies each time, so no caller shares a `params` dict with the memo or another caller.
+    components_found, text = found
+    return tuple(c.model_copy(deep=True) for c in components_found), text
 
 
 _Composed = tuple[tuple[Instance, ...], str]
