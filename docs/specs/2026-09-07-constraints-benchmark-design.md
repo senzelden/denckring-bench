@@ -455,8 +455,9 @@ its `compose` (a single row under k > 1, a composite under none, or a composite 
 is refused when it loads.
 
 A transform run (D9) records `suite` (`"transforms"`) and `transform_template_version` (the
-source label, `data/transforms.<lang>.toml` and the drawing constants, `"1"`; a test pins it to
-all three), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
+source label, the transform feedback, `data/transforms.<lang>.toml` and the drawing constants,
+pinned by a test, and the drawing code, held by a committed snapshot; `"2"` since N+7's fillers
+are no nouns, the slenderizing letter is weighted and the feedback is R73's), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
 constraints run omits both fields, so its manifest is unchanged byte for byte. A transform
 record's `instance` carries `suite: "transforms"` and its `source` among `params` (a constraints
 instance omits `suite`). A result whose records are of another suite than its manifest's is
@@ -672,19 +673,30 @@ words from the same everyday lexicon `mint` draws targets from (4 to 8 letters),
 eight, the last line holding the remainder (300 words leave a line of four, so a column past
 four skips it, as the template says). Each row is seeded with its own `rng_key`; the source is
 drawn first, then the parameters: `every_nth_word`'s n in 3 to 10, `column_reading`'s column in
-1 to 8, `n_plus_7`'s offset in 3 to 11, and `slenderizing`'s letter among the letters its
-source holds, so a copy never passes. N+7 first draws a sorted dictionary of 30 to 60 nouns
-(the pack's noun list within that lexicon), and each source line holds two of them; the
-template states the rule over "the word list", not nouns, since that is what the checker reads.
+1 to 8, `n_plus_7`'s offset in 3 to 11, and `slenderizing`'s letter from its source's letters
+weighted by occurrence, so a copy never passes and a near-copy (a letter met once or twice) is
+rare. N+7 first draws a sorted dictionary of 30 to 60 nouns (the pack's noun list within that
+lexicon); each source line holds two of them and its other words are no pack nouns at all, so
+every noun in the source is printed (a test holds it at 60 seeds per level). The template states
+the rule over "the word list", since that is what the checker reads.
 `source` is the suite's channel parameter (`mint.CHANNELS`): required, never a placeholder,
 shown by the wrapper as `Source text:` and a fenced block between the task and the fence
 instruction. D6's guards run on the transform templates (ruling R62): every placeholder names a
 parameter, every parameter is stated or listed in `prompt_omissions.toml` (`source`,
 `ambiguous_nouns` and `fold_diacritics` are house omissions), and no example a template offers
-passes an instance's checker on that instance's own source. Repair feedback is the single row's.
-A transform record's shape is `shaped` and its level proof `construction` above easy, as a
-composite's. Failure classes of transform violations are not mapped (`data/failure_classes.toml`
-covers the constraints pool), so they count as `unmapped`.
+passes an instance's checker on that instance's own source (transform omissions are `[house]`
+and `[transforms.<id>]` only, never the constraints hints' `[rows.<id>]`). Transform repair
+feedback (ruling R73) gives the rule and the checker's offset per violation, never an `expected`
+or `found` value, which for a transform is the answer itself; a violation the checker places
+nowhere (`wrong_word`, `wrong_letter`, `missing_part`) is counted per rule. A transform answer is
+graded with each line stripped of the whitespace at its edges (ruling R74; boustrophedon's checker
+would fail a correct line with a trailing space); the record keeps the raw extraction, from which
+`transforms.graded_text` reproduces the graded text. A transform record's shape is `shaped` and
+its level proof `construction` above easy, as a composite's. The rules only transform rows emit
+are the failure class `transcription` (ruling R71; a rule a pool row emits too, `wrong_letter`,
+keeps its class). A committed snapshot (`tests/data/transform-snapshot.json`: every row and level,
+two seeds, params and prompt) records the version it was written at, so any change to the source,
+the draws or the prompt fails the gate until the version is bumped with it.
 
 ## Risks, stated rather than discovered later
 
