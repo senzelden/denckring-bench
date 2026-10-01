@@ -30,6 +30,7 @@ uv run denckring-bench run --seed 1                          # live: SPENDS MONE
 uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with repair@k
 uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness answers
 uv run denckring-bench run --fake --seed 1 --compose 2       # offline, two constraints at once
+uv run denckring-bench run --fake --seed 1 --suite transforms # offline, rewrite a source text
 uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
                                                              # local: a model Ollama serves
 ```
@@ -67,3 +68,13 @@ component does (and its floor, when every component is open); the summary adds t
 component pass rate and each row's pass rate as a component. Roles and excluded pairs are in
 `src/denckring_bench/data/composition.toml`. It combines with `--level` and `--repair-rounds`,
 not with `--fixture-params`.
+
+`--suite transforms` (default `constraints`) runs the transform suite instead: the model rewrites
+a given source text by a mechanical rule (delete a letter, reverse every second line, keep every
+nth word, read a column, keep line ends, N+7 within a printed word list), graded by the row's
+checker against that source. The source is seeded lines of eight everyday words, 40, 120 or 300
+words at `--level easy|medium|hard`, shown in a labelled block after the task; each instance's
+answer is proven by `denckring.apply` when it is minted, and the fake answers with it. A
+transform run is its own headline (the summary adds pass@1 by row), never mixed into the
+constraints pass rate. It combines with `--level`, `--n` and `--repair-rounds`, not with
+`--compose` or `--fixture-params`. Templates: `src/denckring_bench/data/transforms.en.toml`.

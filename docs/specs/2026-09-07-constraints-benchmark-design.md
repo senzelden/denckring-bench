@@ -301,6 +301,11 @@ passes when its checker does; the floor is the composite's), `by_row` (each row 
 its draws, scored, pass and score) and the draws `mint_composite` made (`attempts`, `redraws`).
 Single-row aggregates are unchanged, and the field is omitted when no record is a composite.
 
+**Amended 2026-10-01: transforms (D9).** A transform run's aggregates are the single-row ones
+over its transform records (a transform is graded by its row's checker, with no floor), plus
+`by_row` (pass@1, score@1 and strict by row); `by_row` is omitted when no record is a transform.
+The run is its own suite, so nothing of it enters a constraints aggregate.
+
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
 alone: a lead line (its own, "meets the constraint but is too short", when only the floor was
@@ -448,6 +453,14 @@ pre-composite JSON byte for byte. A composite record's `instance` is the composi
 components, `lang`, `level`, `seed`, `word_floor` and `attempts`. A result whose records do not match
 its `compose` (a single row under k > 1, a composite under none, or a composite of another k)
 is refused when it loads.
+
+A transform run (D9) records `suite` (`"transforms"`) and `transform_template_version` (the
+source label, `data/transforms.<lang>.toml` and the drawing constants, `"1"`; a test pins it to
+all three), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
+constraints run omits both fields, so its manifest is unchanged byte for byte. A transform
+record's `instance` carries `suite: "transforms"` and its `source` among `params` (a constraints
+instance omits `suite`). A result whose records are of another suite than its manifest's is
+refused when it loads.
 
 `bench_source` is this repository's own `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty, `null` when the bench is not run from its own git
@@ -651,6 +664,27 @@ redraw.
 headline, never mixed into the constraints pass rate, and are not composed. Positional checkers
 compare index by index, so one dropped word lowers the rest of the score: pass@1 is the number to
 read, score@1 is reported but harsh.
+
+**Built 2026-10-01 (T1).** `transforms.py`, `data/transforms.en.toml`. All six rows are kept:
+at denckring 0.3.1, for 60 seeds per level, every minted instance's `apply` output passes its
+checker and a copied source fails it (a test holds both). The source is `SOURCE_WORDS[level]`
+words from the same everyday lexicon `mint` draws targets from (4 to 8 letters), in lines of
+eight, the last line holding the remainder (300 words leave a line of four, so a column past
+four skips it, as the template says). Each row is seeded with its own `rng_key`; the source is
+drawn first, then the parameters: `every_nth_word`'s n in 3 to 10, `column_reading`'s column in
+1 to 8, `n_plus_7`'s offset in 3 to 11, and `slenderizing`'s letter among the letters its
+source holds, so a copy never passes. N+7 first draws a sorted dictionary of 30 to 60 nouns
+(the pack's noun list within that lexicon), and each source line holds two of them; the
+template states the rule over "the word list", not nouns, since that is what the checker reads.
+`source` is the suite's channel parameter (`mint.CHANNELS`): required, never a placeholder,
+shown by the wrapper as `Source text:` and a fenced block between the task and the fence
+instruction. D6's guards run on the transform templates (ruling R62): every placeholder names a
+parameter, every parameter is stated or listed in `prompt_omissions.toml` (`source`,
+`ambiguous_nouns` and `fold_diacritics` are house omissions), and no example a template offers
+passes an instance's checker on that instance's own source. Repair feedback is the single row's.
+A transform record's shape is `shaped` and its level proof `construction` above easy, as a
+composite's. Failure classes of transform violations are not mapped (`data/failure_classes.toml`
+covers the constraints pool), so they count as `unmapped`.
 
 ## Risks, stated rather than discovered later
 
