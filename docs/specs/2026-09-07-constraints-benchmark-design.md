@@ -495,6 +495,100 @@ withdrawn or silently revised — so the time is part of what makes it citable.
 
 A published number that cannot be reproduced from its own metadata is an anecdote.
 
+### D8. Composition: one text, several constraints at once (added 2026-10-01)
+
+**Why.** Sonnet 5.5 passes 0.81 of single-constraint instances at easy and at hard, is
+saturated (3 of 3 at both levels) on 25 of the 44 rows, and its failures are slips, not
+misreadings: one to five stray letters in a fluent text, independent of length (median three
+violations per failing answer at both levels), all fixed by one or two repair rounds. A longer
+text or a bigger parameter asks for more of a skill it already has. What the literature and the
+library both offer is conjunction: the text must satisfy several checkers at once, so the
+constraints compete for the same words and positions.
+
+**Composition is the bench's, not upstream's `multiple_constraint`.** That row scores a pair 0,
+0.5 or 1, keys its parameters by procedure id (so a row cannot appear twice) and has one
+template sentence over the ids. The bench instead checks each component with its own checker
+and its own rendered template, which keeps D5's continuous score, the failure taxonomy and a
+per-component verdict, so a result says which constraint broke.
+
+**The axis.** `--compose k`, k in {1, 2, 3}, default 1. At k = 1 the benchmark is unchanged,
+byte for byte, as levels left easy (a test keeps the recorded live run's prompts). Composition
+is orthogonal to `--level`: a composite's components are drawn with the level's samplers. A
+composite run draws as many instances as a single run at the same `n` (pool rows × n), so
+costs compare.
+
+**What composes.** `data/composition.toml` gives every pool row a role, with a one-line reason:
+- `lexical`: the checker constrains each word alone (lipogram, univocalic, bivocalic,
+  consonantal lipogram, tautogram, homoteleuton, liponym, prisoner's constraint, …). The test
+  of word-locality is mechanical: the row's checker passes each admissible word alone, and
+  every text joined from admissible words.
+- `frame`: the checker constrains lines, sentences or positions and is built from a vocabulary
+  (acrostic, telestich, anaphora, epistrophe, sentence length, …).
+- `solo`: not composed (fixed forms, word-or-phrase answers, whole-alphabet rows such as
+  pangram or abecedarian, which contradict any letter exclusion).
+A composite is k distinct rows, at most one of them a frame, the rest lexical. Each lexical
+component must remove at least a tenth of the everyday words the other components admit;
+otherwise it is redundant (forbidding `a` beside a univocalic in `e`) and the draw is redrawn.
+
+**Every instance is proven, not a sample.** When it is minted, a composite builds its witness:
+the lexical components' admissible everyday words intersected (at least `MIN_USABLE_WORDS`,
+20, as for single open rows), handed to the frame's construction or joined as prose; the
+witness must pass every component's checker and the floor. A draw with no witness is redrawn
+from the same seeded generator (at most 100 attempts; the count is recorded per instance and
+summed in the aggregates). A test lists, for every allowed (frame, lexical) pair, the share of
+60 seeds per level that yield a witness; a pair under one half is excluded in the data file
+with that share as its reason, so no shape is quietly redrawn away. The proof is a construction,
+so it carries D4's caveat: reachable under the checkers' reading, with real vocabulary to spare.
+
+**Prompt, grade, repair.** The wrapper says the text must meet all the numbered constraints at
+once and lists each component's rendered template, then the fence instruction and, where a floor
+applies, the floor sentence (`COMPOSITE_TEMPLATE_VERSION`, separate from
+`PROMPT_TEMPLATE_VERSION`, which single-row prompts keep). A floor applies only when every
+component is an open row. A composite is satisfied when every component is and the floor is met;
+its score is the product of the components' scores times the length factor. Repair feedback
+lists violations under their constraint's number. The record keeps every component's `Report`
+untouched.
+
+**Aggregates.** pass@1 and score@1 by k, the mean component pass rate beside the joint pass rate
+(the gap is the cost of conjunction), pass rate per row as a component, failure classes over
+component violations, and redraw totals.
+
+**Cost.** A composite's difficulty is partly its rarest skill: a lipogram in `e` with anything is
+at least as hard as the lipogram. The per-component rates are what keep that visible.
+
+### D9. Transforms: rewrite a given text by a mechanical rule (added 2026-10-01)
+
+**Why.** A constrained-writing task lets the model choose its words; a transform does not. The
+answer to "delete every t from this passage" is unique, and it exercises character-level
+bookkeeping across a long input, which tokenisation makes hard and which no pool row asks for.
+
+**The source channel (D2's stated blocker).** A transform instance carries a source text,
+generated from the instance's seed as lines of eight everyday lexicon words: deterministic from
+the lock file, unmemorisable, and free of licensing. Source length is the level: 40 words at
+easy, 120 at medium, 300 at hard. The prompt shows it in a labelled block after the task;
+extraction reads only the model's reply.
+
+**Rows.** `slenderizing`, `boustrophedon`, `every_nth_word`, `column_reading`, `haikuization`
+and `n_plus_7`. N+7 prints its dictionary (a seeded list of 30 to 60 nouns, which the source
+draws its nouns from) and uses `ambiguous_nouns="strict"`, because upstream's default dictionary
+is invisible to the model and its default mode passes the source unchanged. A row whose
+`apply` output fails its own checker on synthetic sources is dropped, with the evidence. Rows
+whose checker passes a copied source (`anagram`, `transposal`, `homovocalism`, `cut_up`, …) or
+needs text the model cannot see (`definitional_*`) stay out.
+
+**Templates.** Bench-owned, in `data/transforms.en.toml`, each stating the rule exactly ("keep
+the 3rd, 6th, 9th, … words of the source and nothing else"), since the catalogue's prose is
+looser than the checkers (`haikuization`'s says rhyming words; its checker wants each line's last
+word). The template guards of D6 apply to them.
+
+**Proof.** `denckring.apply` is the witness, checked at minting; a mismatch is an error, never a
+redraw.
+
+**The suite.** `--suite constraints|transforms` (default `constraints`). Transforms are their own
+headline, never mixed into the constraints pass rate, and are not composed. Positional checkers
+compare index by index, so one dropped word lowers the rest of the score: pass@1 is the number to
+read, score@1 is reported but harsh.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
