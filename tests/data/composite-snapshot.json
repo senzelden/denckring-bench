@@ -1,0 +1,710 @@
+{
+ "composite_draw_version": "1",
+ "composite_template_version": "1",
+ "history": {
+  "composite_draw_version=1,composite_template_version=1": "61ebf881bcd7efae2f805718fafaf30c952d71e181257cec471d0022f47cf9ec"
+ },
+ "content": [
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alliterative_verse",
+      "lang": "en",
+      "params": {
+       "minimum": 4
+      },
+      "seed": 8301757811969036734,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "d"
+      },
+      "seed": 8301757811969036734,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "easy",
+    "seed": 7387299814460121431,
+    "word_floor": null,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Break each line at a caesura and alliterate the stressed syllables across the break, so that at least 4 words in every line share an initial.\n2. Write a passage that never uses the letter \"d\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alliterative_verse",
+      "lang": "en",
+      "params": {
+       "minimum": 3
+      },
+      "seed": 4644113753915293942,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "consonantal_lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "cgx"
+      },
+      "seed": 4644113753915293942,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "easy",
+    "seed": 5486503094116861545,
+    "word_floor": null,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Break each line at a caesura and alliterate the stressed syllables across the break, so that at least 3 words in every line share an initial.\n2. Write a passage avoiding every one of the consonants in \"cgx\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "prisoners_constraint",
+      "lang": "en",
+      "params": {},
+      "seed": 285155472607939566,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "snowball",
+      "lang": "en",
+      "params": {
+       "start": 1,
+       "step": 2
+      },
+      "seed": 285155472607939566,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "easy",
+    "seed": 1088624738794095934,
+    "word_floor": null,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Write using only letters that stay within the x-height — avoid b, d, f, g, h, j, k, l, p, q, t and y.\n2. Write a sentence whose first word has 1 letter(s) and each later word 2 letter(s) more than the one before.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "beau_present",
+      "lang": "en",
+      "params": {
+       "name": "scale"
+      },
+      "seed": 7436087780740107355,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "snowball",
+      "lang": "en",
+      "params": {
+       "start": 3,
+       "step": 2
+      },
+      "seed": 7436087780740107355,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "medium",
+    "seed": 7387299814460121431,
+    "word_floor": null,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Write a dedication to \"scale\" using only the letters that appear in that name.\n2. Write a sentence whose first word has 3 letter(s) and each later word 2 letter(s) more than the one before.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alphabetical_sentence",
+      "lang": "en",
+      "params": {},
+      "seed": 6287943984648681122,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "homoteleuton",
+      "lang": "en",
+      "params": {
+       "final": "d"
+      },
+      "seed": 6287943984648681122,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     }
+    ],
+    "lang": "en",
+    "level": "medium",
+    "seed": 5486503094116861545,
+    "word_floor": null,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Write a sentence whose words run in alphabetical order.\n2. Write a passage in which every word ends with the letter \"d\".\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "n"
+      },
+      "seed": 9074388390403431671,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "univocalic",
+      "lang": "en",
+      "params": {
+       "vowel": "u"
+      },
+      "seed": 9074388390403431671,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     }
+    ],
+    "lang": "en",
+    "level": "medium",
+    "seed": 1088624738794095934,
+    "word_floor": 100,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Write a passage that never uses the letter \"n\", in any case or accented form.\n2. Write a passage in which \"u\" is the only vowel that appears.\n\nWrite at least 100 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "a"
+      },
+      "seed": 8104093591462295407,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "reverse_snowball",
+      "lang": "en",
+      "params": {
+       "start": 12,
+       "step": -2
+      },
+      "seed": 8104093591462295407,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "hard",
+    "seed": 7387299814460121431,
+    "word_floor": null,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Write a passage that never uses the letter \"a\", in any case or accented form.\n2. Write a sentence whose first word has 12 letters and whose words then change length by -2 each, stopping before a word would need fewer than one letter.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "r"
+      },
+      "seed": 2575888031198362467,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "sentence_length_constraint",
+      "lang": "en",
+      "params": {
+       "words": 21
+      },
+      "seed": 2575888031198362467,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     }
+    ],
+    "lang": "en",
+    "level": "hard",
+    "seed": 5486503094116861545,
+    "word_floor": 300,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Write a passage that never uses the letter \"r\", in any case or accented form.\n2. Write so that every sentence contains exactly 21 words.\n\nWrite at least 300 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alliterative_verse",
+      "lang": "en",
+      "params": {
+       "minimum": 7
+      },
+      "seed": 1539808837882614963,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "tautogram",
+      "lang": "en",
+      "params": {
+       "initial": "k"
+      },
+      "seed": 1539808837882614963,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     }
+    ],
+    "lang": "en",
+    "level": "hard",
+    "seed": 1088624738794095934,
+    "word_floor": 300,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 2 constraints at once.\n\n1. Break each line at a caesura and alliterate the stressed syllables across the break, so that at least 7 words in every line share an initial.\n2. Write a passage in which every single word begins with the letter \"k\".\n\nWrite at least 300 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "bivocalic",
+      "lang": "en",
+      "params": {
+       "vowels": "eu"
+      },
+      "seed": 2725146225505021666,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "consonantal_lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "my"
+      },
+      "seed": 2725146225505021666,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "telestich",
+      "lang": "en",
+      "params": {
+       "target": "sends",
+       "unit": "word"
+      },
+      "seed": 2725146225505021666,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "easy",
+    "seed": 8828006787898614701,
+    "word_floor": null,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a passage using no vowels but the two in \"eu\".\n2. Write a passage avoiding every one of the consonants in \"my\".\n3. Write a poem of exactly one word per letter of \"sends\", whose words end with those letters, in order.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alliterative_verse",
+      "lang": "en",
+      "params": {
+       "minimum": 3
+      },
+      "seed": 7888889703918599455,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "bivocalic",
+      "lang": "en",
+      "params": {
+       "vowels": "eu"
+      },
+      "seed": 7888889703918599455,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "prisoners_constraint",
+      "lang": "en",
+      "params": {},
+      "seed": 7888889703918599455,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "easy",
+    "seed": 2467211521843359048,
+    "word_floor": null,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Break each line at a caesura and alliterate the stressed syllables across the break, so that at least 3 words in every line share an initial.\n2. Write a passage using no vowels but the two in \"eu\".\n3. Write using only letters that stay within the x-height — avoid b, d, f, g, h, j, k, l, p, q, t and y.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "e"
+      },
+      "seed": 4998448006893631481,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "prisoners_constraint",
+      "lang": "en",
+      "params": {},
+      "seed": 4998448006893631481,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "sentence_length_constraint",
+      "lang": "en",
+      "params": {
+       "words": 5
+      },
+      "seed": 4998448006893631481,
+      "origin": "minted",
+      "level": "easy",
+      "word_floor": null
+     }
+    ],
+    "lang": "en",
+    "level": "easy",
+    "seed": 4058003885617008256,
+    "word_floor": null,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a passage that never uses the letter \"e\", in any case or accented form.\n2. Write using only letters that stay within the x-height — avoid b, d, f, g, h, j, k, l, p, q, t and y.\n3. Write so that every sentence contains exactly 5 words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "consonantal_lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "cls"
+      },
+      "seed": 5490996582142845121,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "prisoners_constraint",
+      "lang": "en",
+      "params": {},
+      "seed": 5490996582142845121,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "sentence_length_constraint",
+      "lang": "en",
+      "params": {
+       "words": 9
+      },
+      "seed": 5490996582142845121,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     }
+    ],
+    "lang": "en",
+    "level": "medium",
+    "seed": 8828006787898614701,
+    "word_floor": 100,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a passage avoiding every one of the consonants in \"cls\".\n2. Write using only letters that stay within the x-height — avoid b, d, f, g, h, j, k, l, p, q, t and y.\n3. Write so that every sentence contains exactly 9 words.\n\nWrite at least 100 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "consonantal_lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "csy"
+      },
+      "seed": 7519158652952432851,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "double_acrostic",
+      "lang": "en",
+      "params": {
+       "first": "eating",
+       "last": "leader"
+      },
+      "seed": 7519158652952432851,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "p"
+      },
+      "seed": 7519158652952432851,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     }
+    ],
+    "lang": "en",
+    "level": "medium",
+    "seed": 2467211521843359048,
+    "word_floor": null,
+    "attempts": 2
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a passage avoiding every one of the consonants in \"csy\".\n2. Write lines whose initials spell \"eating\" and whose final letters spell \"leader\".\n3. Write a passage that never uses the letter \"p\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "bivocalic",
+      "lang": "en",
+      "params": {
+       "vowels": "ao"
+      },
+      "seed": 7532874101432701887,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "consonantal_lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "ltw"
+      },
+      "seed": 7532874101432701887,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     },
+     {
+      "procedure_id": "snowball_sentence",
+      "lang": "en",
+      "params": {
+       "start": 4,
+       "step": 1
+      },
+      "seed": 7532874101432701887,
+      "origin": "minted",
+      "level": "medium",
+      "word_floor": 100
+     }
+    ],
+    "lang": "en",
+    "level": "medium",
+    "seed": 4058003885617008256,
+    "word_floor": 100,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a passage using no vowels but the two in \"ao\".\n2. Write a passage avoiding every one of the consonants in \"ltw\".\n3. Write sentences of 4 word(s), then each one 1 word(s) longer than the one before.\n\nWrite at least 100 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "bivocalic",
+      "lang": "en",
+      "params": {
+       "vowels": "au"
+      },
+      "seed": 2763633780243450448,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "prisoners_constraint",
+      "lang": "en",
+      "params": {},
+      "seed": 2763633780243450448,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "single_sentence",
+      "lang": "en",
+      "params": {},
+      "seed": 2763633780243450448,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     }
+    ],
+    "lang": "en",
+    "level": "hard",
+    "seed": 8828006787898614701,
+    "word_floor": 300,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a passage using no vowels but the two in \"au\".\n2. Write using only letters that stay within the x-height — avoid b, d, f, g, h, j, k, l, p, q, t and y.\n3. Write the whole piece as one unbroken sentence.\n\nWrite at least 300 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alliterative_verse",
+      "lang": "en",
+      "params": {
+       "minimum": 7
+      },
+      "seed": 1668418281121099365,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "homoteleuton",
+      "lang": "en",
+      "params": {
+       "final": "k"
+      },
+      "seed": 1668418281121099365,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "s"
+      },
+      "seed": 1668418281121099365,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     }
+    ],
+    "lang": "en",
+    "level": "hard",
+    "seed": 2467211521843359048,
+    "word_floor": 300,
+    "attempts": 1
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Break each line at a caesura and alliterate the stressed syllables across the break, so that at least 7 words in every line share an initial.\n2. Write a passage in which every word ends with the letter \"k\".\n3. Write a passage that never uses the letter \"s\", in any case or accented form.\n\nWrite at least 300 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  },
+  {
+   "composite": {
+    "components": [
+     {
+      "procedure_id": "alphabetical_sentence",
+      "lang": "en",
+      "params": {},
+      "seed": 1762922032483143011,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": null
+     },
+     {
+      "procedure_id": "consonantal_lipogram",
+      "lang": "en",
+      "params": {
+       "forbidden": "dlrt"
+      },
+      "seed": 1762922032483143011,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     },
+     {
+      "procedure_id": "univocalic",
+      "lang": "en",
+      "params": {
+       "vowel": "u"
+      },
+      "seed": 1762922032483143011,
+      "origin": "minted",
+      "level": "hard",
+      "word_floor": 300
+     }
+    ],
+    "lang": "en",
+    "level": "hard",
+    "seed": 4058003885617008256,
+    "word_floor": null,
+    "attempts": 3
+   },
+   "prompt": "Write one text that meets every one of the following 3 constraints at once.\n\n1. Write a sentence whose words run in alphabetical order.\n2. Write a passage avoiding every one of the consonants in \"dlrt\".\n3. Write a passage in which \"u\" is the only vowel that appears.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+  }
+ ]
+}

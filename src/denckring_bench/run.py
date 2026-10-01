@@ -84,7 +84,7 @@ from denckring_bench.prompts import (
 from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.templates import Suite
 from denckring_bench.tiers import Exclusion, Row
-from denckring_bench.transforms import graded_text, mint_transform
+from denckring_bench.transforms import graded_text, mint_transform, raw_text_offset
 from denckring_bench.transforms import word_source as transform_word_source
 from denckring_bench.upstream import bench_source, upstream_source
 
@@ -265,12 +265,23 @@ def _completion(turn: Turn | None) -> Completion | None:
     return None if turn is None else turn.completion
 
 
-def _feedback(task: Task, reports: list[Report], length: LengthVerdict | None) -> str:
+def _feedback(task: Task, reports: list[Report], length: LengthVerdict | None, text: str) -> str:
+    """The repair prompt for an answer, `text` its extraction, that the checkers failed."""
     if isinstance(task, Composite):
         return render_composite_feedback(reports, task.lang, length)
     if task.suite == "transforms":
-        return render_transform_feedback(reports[0], task.lang)  # ruling R73
+        # Ruling R73; review M1: offsets point into the model's own text, not the graded one.
+        return render_transform_feedback(_raw_offsets(reports[0], text), task.lang)
     return render_feedback(reports[0], task.lang, length)
+
+
+def _raw_offsets(report: Report, text: str) -> Report:
+    """The report with each offset into `graded_text(text)` moved to its place in `text`."""
+    violations = [
+        v if v.offset is None else v.model_copy(update={"offset": raw_text_offset(text, v.offset)})
+        for v in report.violations
+    ]
+    return report.model_copy(update={"violations": violations})
 
 
 #: An answer's checker reports as a record stores them: `(report, component_reports)`.
@@ -298,7 +309,8 @@ def _chain(task: Task, model: Model, params: SamplingParams, repair_rounds: int)
         if last is not None:
             if passed(last, last_length):
                 break
-            feedback = _feedback(task, last, last_length)
+            assert last_extraction is not None and last_extraction.text is not None
+            feedback = _feedback(task, last, last_length, last_extraction.text)
         elif (
             last_extraction is not None
             and last_extraction.status in FORMAT_REPAIR_STATUSES

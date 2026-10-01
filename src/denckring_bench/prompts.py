@@ -60,11 +60,12 @@ FEEDBACK_TEMPLATE_VERSION: str = "5"
 COMPOSITE_TEMPLATE_VERSION: str = "1"
 
 #: "2": N+7 fillers are no nouns, the slenderizing letter is weighted, transform feedback (R73).
+#: "3": feedback offsets point into the model's own text, not the stripped one (review M1).
 #: Bump whenever the transform wrapper (`_SOURCE_LABEL`), its feedback, the transform template file
 #: (`data/transforms.<lang>.toml`) or the transform drawing constants
 #: (`transforms.drawing_constants`) change; recorded in a transform run's manifest. A test pins
 #: it to all three.
-TRANSFORM_TEMPLATE_VERSION: str = "2"
+TRANSFORM_TEMPLATE_VERSION: str = "3"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20

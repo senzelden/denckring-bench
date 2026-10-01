@@ -50,7 +50,7 @@ reason = "Each word's vowels must lie in the pair, a test of each word alone."
 
 [rows.charade]
 role = "solo"
-reason = "The answer is one word that splits into words: no text to share."
+reason = "Word-local, but the template asks for one line, which contradicts a frame's lines or a floor."
 
 [rows.chronogram]
 role = "solo"
@@ -134,7 +134,7 @@ reason = "A fixed square, and nothing else."
 
 [rows.semordnilap]
 role = "solo"
-reason = "Each word must reverse to another word: about 150 everyday words, mostly non-words reversed."
+reason = "Word-local, but the template asks for a list of words and nothing else: no text to share."
 
 [rows.sentence_length_constraint]
 role = "frame"

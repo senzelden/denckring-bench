@@ -238,12 +238,16 @@ class Manifest(BaseModel):
     #: `levels.levels_version()`, the hash of `data/levels.toml` (row shapes and satisfiability
     #: flags); `None` for results written before levels.
     levels_version: str | None = None
+    #: `prompts.PROMPT_TEMPLATE_VERSION`. In a transform run it covers only the fence
+    #: instruction, the one part of the constraints wrapper a transform prompt reads (review M3).
     prompt_template_version: str
     #: Rounds of violation feedback allowed per instance; 0 is a single-turn run. Defaults
     #: here and on the repair aggregates are the K = 0 values, so results written before repair@k
     #: existed still load.
     repair_rounds: int = 0
     #: `prompts.FEEDBACK_TEMPLATE_VERSION`; `None` when `repair_rounds` is 0 (no feedback sent).
+    #: In a transform run it covers only the format messages; the score feedback is
+    #: `transform_template_version`'s (ruling R73).
     feedback_template_version: str | None = None
     #: `mint.word_source(lang, level)`; `None` for a fixture run, which draws no words.
     word_source: str | None
@@ -505,10 +509,14 @@ class Aggregates(BaseModel):
     #: The bench's verdict per row of a transform run (spec D9); `None`, and omitted from the
     #: JSON, when no record is a transform.
     by_row: dict[str, Breakdown] | None = None
+    #: A transform run's pass@1 over its fenced answers alone (ruling R75): every word counts in
+    #: a transform, so a bare answer with any commentary fails for a reason that is not the
+    #: skill. `None`, and omitted from the JSON, in a constraints run or with no fenced answer.
+    pass_at_1_fenced: float | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), ("composite", "by_row"))
+        return _omit_none(handler(self), ("composite", "by_row", "pass_at_1_fenced"))
 
     @model_validator(mode="before")
     @classmethod
@@ -546,6 +554,10 @@ class Aggregates(BaseModel):
         rules = Counter(rule for r in records for rule in _failed_rules(r))
         checker = Breakdown.from_records(records, checker=True)
         floored = [r.length for r in records if r.length is not None]
+        transforms = any(_suite(r.instance) == "transforms" for r in records)
+        fenced = [
+            r for r in records if r.extraction is not None and r.extraction.status == "fenced"
+        ]
         return cls(
             instances=overall.instances,
             scored=overall.scored,
@@ -583,11 +595,8 @@ class Aggregates(BaseModel):
                 if any(isinstance(r.instance, Composite) for r in records)
                 else None
             ),
-            by_row=(
-                _group(records, lambda r: _name(r.instance))
-                if any(_suite(r.instance) == "transforms" for r in records)
-                else None
-            ),
+            by_row=_group(records, lambda r: _name(r.instance)) if transforms else None,
+            pass_at_1_fenced=Breakdown.from_records(fenced).pass_at_1 if transforms else None,
         )
 
 

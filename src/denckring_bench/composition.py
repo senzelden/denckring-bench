@@ -144,6 +144,7 @@ def drawing_constants() -> dict[str, object]:
     file they pin how composites are drawn, redrawn, conditioned and proven."""
     return {
         "COMPOSE_SIZES": list(COMPOSE_SIZES),
+        "COMPOSITE_DRAW_VERSION": COMPOSITE_DRAW_VERSION,
         "DEFAULT_WORDS": DEFAULT_WORDS,
         "FRAME_ATTEMPTS": FRAME_ATTEMPTS,
         "MAX_COMPOSITE_ATTEMPTS": MAX_COMPOSITE_ATTEMPTS,
@@ -156,8 +157,9 @@ def drawing_constants() -> dict[str, object]:
 def composition_version() -> str:
     """The SHA-256 of `data/composition.toml` and `drawing_constants()`, for a run manifest.
 
-    The code itself (the samplers, the constructions, the checkers) is pinned by the
-    manifest's `bench_source` and the denckring provenance, not by this hash."""
+    The drawing code (the samplers, the constructions) is covered through
+    `COMPOSITE_DRAW_VERSION`, which a committed snapshot of drawn composites holds to the code;
+    the checkers are pinned by the denckring provenance."""
     constants = json.dumps(drawing_constants(), sort_keys=True)
     return hashlib.sha256(f"{_composition_file()}\0{constants}".encode()).hexdigest()
 
@@ -490,6 +492,12 @@ MAX_COMPOSITE_ATTEMPTS = 100
 #: The composite sizes a run may ask for (`--compose`); 1 is the single-row benchmark.
 COMPOSE_SIZES = (2, 3)
 
+#: The version of the composite draw: what `mint_composite`, `compose`, `condition_frame` and the
+#: frame constructions (`witnesses.FRAMES`) make of a seed. `tests/data/composite-snapshot.json`
+#: records composites drawn at it; a change to what is drawn fails the gate until this is bumped
+#: and the snapshot rewritten, and `composition_version` moves with it (final review I1).
+COMPOSITE_DRAW_VERSION = "1"
+
 
 class Composite(BaseModel):
     """One composite task: a single text must meet every component at once (spec D8).
@@ -572,10 +580,15 @@ def first_row(
 ) -> str:
     """The row the composite of `seed` leads with: the generator's first draw, uniform over
     `eligible_rows` (ruling R68); `NoComposite` when no shape is allowed."""
-    eligible = eligible_rows(k, level, rows)
+    return _lead(_generator(k, lang, seed, level), _shapes(k, level, rows), k, level)
+
+
+def _lead(rng: random.Random, shapes: Sequence[tuple[str, ...]], k: int, level: Level) -> str:
+    """The generator's first draw: a row uniform over the rows of `shapes` (ruling R68)."""
+    eligible = sorted({pid for shape in shapes for pid in shape})
     if not eligible:
         raise NoComposite(f"no allowed shape of {k} rows at {level} among the given rows")
-    return _generator(k, lang, seed, level).choice(eligible)
+    return rng.choice(eligible)
 
 
 def mint_composite(
@@ -596,11 +609,8 @@ def mint_composite(
     `MAX_COMPOSITE_ATTEMPTS`, `NoComposite`, never a skip. Shape frequencies are not uniform.
     """
     shapes = _shapes(k, level, rows)
-    eligible = sorted({pid for shape in shapes for pid in shape})
-    if not eligible:
-        raise NoComposite(f"no allowed shape of {k} rows at {level} among the given rows")
     rng = _generator(k, lang, seed, level)
-    lead = rng.choice(eligible)
+    lead = _lead(rng, shapes, k, level)
     holding = [shape for shape in shapes if lead in shape]
     for attempt in range(1, MAX_COMPOSITE_ATTEMPTS + 1):
         shape = rng.choice(holding)

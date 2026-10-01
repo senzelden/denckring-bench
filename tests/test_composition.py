@@ -104,6 +104,7 @@ def test_the_composition_version_hashes_the_file_and_the_drawing_constants() -> 
         "MIN_PAIR_SHARE",
         "DEFAULT_WORDS",
         "COMPOSE_SIZES",
+        "COMPOSITE_DRAW_VERSION",
     ],
 )
 def test_changing_a_drawing_constant_changes_the_composition_version(
@@ -191,16 +192,17 @@ def _word_local_at(instance: Instance) -> bool:
 
 
 #: Solo rows that pass the word-locality procedure at every draw checked, each with why it is
-#: still not composed: `fixed form` (one answer or square), `answer only` (a word or phrase and
-#: nothing else), `whole letter set` (must use every letter of a set somewhere), `one-word
+#: still not composed: `fixed form` (one answer or square), `answer only` (a word, a phrase or a
+#: list of words and nothing else), `one-line form` (one line, which contradicts a frame's lines or
+#: a floor), `whole letter set` (must use every letter of a set somewhere), `one-word
 #: removal` (removes one word, so never a tenth), `too few words` (under 20 real everyday words).
 WORD_LOCAL_SOLO = {
-    "charade": "answer only",
+    "charade": "one-line form",
     "letter_bank": "whole letter set",
     "liponym": "one-word removal",
     "monoconsonantal": "too few words",
     "sator_square": "fixed form",
-    "semordnilap": "too few words",
+    "semordnilap": "answer only",
     "word_square": "fixed form",
 }
 

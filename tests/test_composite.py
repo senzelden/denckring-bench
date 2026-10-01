@@ -8,10 +8,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+import versioned_snapshot
 from denckring import Report, Violation, check
 
 from denckring_bench import composition as composition_module
 from denckring_bench.composition import (
+    COMPOSE_SIZES,
     MAX_COMPOSITE_ATTEMPTS,
     Composite,
     NoComposite,
@@ -267,6 +269,60 @@ def test_compose_1_is_the_single_row_plan(rows: list[Row]) -> None:
 def test_a_fixture_plan_does_not_compose(rows: list[Row]) -> None:
     with pytest.raises(ValueError, match="fixture"):
         plan_instances(rows, lang="en", seed=1, n=1, origin="fixture", compose=2)
+
+
+# --- the draw snapshot (final review I1) -----------------------------------------------------
+
+#: Composites of every size at every level from run seed 1, the first `SNAPSHOT_ENTRIES` of each
+#: plan: each composite's JSON and its prompt, as drawn at the versions the file records, with
+#: the digest of each version's content in an append-only history. A change to what a seed draws
+#: (the lead and shape logic, `compose`, `condition_frame`, a frame construction) fails here
+#: until COMPOSITE_DRAW_VERSION is bumped, which moves `composition_version`. Regenerate after a
+#: deliberate change, with the version bumped first:
+#: `uv run python -c "import test_composite as t; t.write_snapshot()"` from `tests/`.
+SNAPSHOT = Path(__file__).parent / "data" / "composite-snapshot.json"
+SNAPSHOT_ENTRIES = 3
+
+
+def _snapshot_versions() -> dict[str, str]:
+    return {
+        "composite_draw_version": composition_module.COMPOSITE_DRAW_VERSION,
+        "composite_template_version": COMPOSITE_TEMPLATE_VERSION,
+    }
+
+
+def _snapshot() -> list[dict[str, object]]:
+    return [
+        {"composite": json.loads(c.model_dump_json()), "prompt": render_prompt(c)}
+        for k in COMPOSE_SIZES
+        for level in LEVELS
+        for index in range(SNAPSHOT_ENTRIES)
+        for c in [mint_composite(k, "en", composite_seed(1, k, index), level)]
+    ]
+
+
+def write_snapshot() -> None:
+    versioned_snapshot.write(SNAPSHOT, _snapshot_versions(), _snapshot())
+
+
+def test_composites_and_their_prompts_match_their_snapshot() -> None:
+    """What run seed 1 draws at every size and level is what the snapshot records at the current
+    draw version; a changed draw without a bump fails, and so does a bump alone."""
+    versioned_snapshot.check(SNAPSHOT, _snapshot_versions(), _snapshot())
+
+
+def test_the_snapshot_entries_are_the_plan_a_run_makes(rows: list[Row]) -> None:
+    """The snapshot's composites are a run's: the plan over the whole pool draws them in order."""
+    for k in COMPOSE_SIZES:
+        plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", compose=k)
+        drawn = [mint_composite(k, "en", composite_seed(1, k, i), "easy") for i in range(2)]
+        assert list(plan[:2]) == drawn
+
+
+def test_the_composition_version_names_the_draw_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = composition_version()
+    monkeypatch.setattr(composition_module, "COMPOSITE_DRAW_VERSION", "bumped")
+    assert composition_version() != before
 
 
 # --- prompts and feedback (ruling R61) -------------------------------------------------------

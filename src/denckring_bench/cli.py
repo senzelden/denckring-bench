@@ -15,7 +15,7 @@ from denckring_bench import __version__
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
-from denckring_bench.manifest import RunResult
+from denckring_bench.manifest import Aggregates, RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import (
     DEFAULT_NUM_CTX,
@@ -397,6 +397,26 @@ def _connect_ollama(
         raise typer.Exit(2) from error
 
 
+#: The commonest violation rules a transform summary prints (review M9).
+SUMMARY_RULES = 8
+
+
+def _transform_summary(agg: Aggregates) -> None:
+    """A transform run's breakdowns: by row, pass@1 among fenced answers (ruling R75) and the
+    commonest rules, since its shape is always `shaped` and its classes mostly `transcription`
+    (review M9)."""
+    rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in (agg.by_row or {}).items())
+    typer.echo(f"pass@1 by row (scored/pass@1): {rows or 'n/a'}")
+    typer.echo(
+        f"pass@1 among fenced={_pct(agg.pass_at_1_fenced)} "
+        f"(fenced={agg.extraction.get('fenced', 0)} bare={agg.extraction.get('bare', 0)})"
+    )
+    top = list(agg.violation_rules.items())[:SUMMARY_RULES]
+    rules = " ".join(f"{k}={n}" for k, n in top)
+    more = len(agg.violation_rules) - len(top)
+    typer.echo(f"top rules: {rules or 'none'}" + (f" (+{more} more)" if more > 0 else ""))
+
+
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
     level = result.manifest.level
@@ -428,13 +448,13 @@ def _summary(result: RunResult, path: Path) -> None:
         )
         rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in parts.by_row.items())
         typer.echo(f"component pass@1 by row (scored/pass@1): {rows}")
-    if agg.by_row is not None:
-        rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_row.items())
-        typer.echo(f"pass@1 by row (scored/pass@1): {rows}")
-    shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
-    typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
-    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
-    typer.echo(f"failure classes: {classes or 'none'}")
+    if result.manifest.suite == "transforms":
+        _transform_summary(agg)
+    else:
+        shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
+        typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
+        classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+        typer.echo(f"failure classes: {classes or 'none'}")
     if result.manifest.repair_rounds:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
         strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))

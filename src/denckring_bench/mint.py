@@ -147,7 +147,8 @@ def _some_consonants(rng: random.Random, lang: Lang) -> str:
 
 
 @cache
-def _words(lang: Lang, low: int, high: int) -> tuple[str, ...]:
+def words_between(lang: Lang, low: int, high: int) -> tuple[str, ...]:
+    """The everyday lexicon's words of `low` to `high` letters, sorted (see `word_source`)."""
     table = get_pack(lang).graded_words()
     return tuple(
         sorted(
@@ -161,7 +162,7 @@ def _words(lang: Lang, low: int, high: int) -> tuple[str, ...]:
 
 def _word_of(low: int, high: int) -> Sampler:
     def draw(rng: random.Random, lang: Lang) -> str:
-        return rng.choice(_words(lang, low, high))
+        return rng.choice(words_between(lang, low, high))
 
     return draw
 
@@ -303,7 +304,7 @@ COMMON_WORDS: tuple[str, ...] = (
 
 def lexicon(lang: Lang) -> tuple[str, ...]:
     """Every word the samplers draw from, any length: band <= WORD_BAND, ASCII lower-case."""
-    return _words(lang, 1, 1_000)
+    return words_between(lang, 1, 1_000)
 
 
 @cache
@@ -448,7 +449,7 @@ def formable_counts(lang: Lang, low: int, high: int) -> dict[str, int]:
     """For each lexicon word of `low` to `high` letters, how many lexicon words use only its
     letters (itself included): what a letter bank or a beau présent leaves to write with."""
     sets = [frozenset(w) for w in lexicon(lang)]
-    return {w: sum(s <= frozenset(w) for s in sets) for w in _words(lang, low, high)}
+    return {w: sum(s <= frozenset(w) for s in sets) for w in words_between(lang, low, high)}
 
 
 def _formable_word(low: int, high: int, least: int) -> Sampler:
@@ -466,7 +467,7 @@ def _word_without_q(low: int, high: int) -> Sampler:
     target of final letters is met only by the bare letter or a proper name."""
 
     def draw(rng: random.Random, lang: Lang) -> str:
-        return rng.choice([w for w in _words(lang, low, high) if "q" not in w])
+        return rng.choice([w for w in words_between(lang, low, high) if "q" not in w])
 
     return draw
 
@@ -615,7 +616,7 @@ def mint(procedure_id: str, lang: Lang, seed: int, level: Level = "easy") -> Ins
 def draw_params(procedure_id: str, lang: Lang, rng: random.Random, level: Level) -> dict[str, Any]:
     """The row's placeholder parameters drawn from `rng` at `level`, in sorted name order (what
     `mint` draws from its seeded generator; `composition` redraws a frame's with its own)."""
-    names, properties = _placeholder_schemas(procedure_id, lang)
+    names, properties = placeholder_schemas(procedure_id, lang)
     return {
         name: _draw(procedure_id, name, lang, rng, properties.get(name), level) for name in names
     }
@@ -630,7 +631,7 @@ CHANNELS: dict[Suite, frozenset[str]] = {
 
 
 @cache
-def _placeholder_schemas(
+def placeholder_schemas(
     procedure_id: str, lang: Lang, suite: Suite = "constraints"
 ) -> tuple[tuple[str, ...], dict[str, Any]]:
     """The row's placeholder names in `suite`'s template, sorted, and its parameters' JSON

@@ -39,9 +39,9 @@ from denckring_bench.mint import (
     WORD_LENGTHS,
     Instance,
     Unmintable,
-    _placeholder_schemas,
-    _words,
+    placeholder_schemas,
     rng_key,
+    words_between,
 )
 from denckring_bench.mint import word_source as mint_word_source
 from denckring_bench.templates import NoPromptTemplate
@@ -107,7 +107,7 @@ def drawing_constants() -> dict[str, Any]:
 
 def source_vocabulary(lang: Lang) -> tuple[str, ...]:
     """The words a source is drawn from: everyday lexicon words of `WORD_LENGTHS` letters."""
-    return _words(lang, *WORD_LENGTHS)
+    return words_between(lang, *WORD_LENGTHS)
 
 
 @cache
@@ -169,7 +169,7 @@ def mint_transform(procedure_id: str, lang: Lang, seed: int, level: Level = "eas
     on its own key. The instance's parameters are exactly its template's placeholders, the
     channel and the row's fixed settings; anything else is a bench bug and raises.
     """
-    names, _ = _placeholder_schemas(procedure_id, lang, "transforms")
+    names, _ = placeholder_schemas(procedure_id, lang, "transforms")
     params = _draw(
         procedure_id, lang, random.Random(rng_key(procedure_id, lang, seed, level)), level
     )
@@ -216,6 +216,24 @@ def graded_text(text: str) -> str:
     return "\n".join(line.strip() for line in text.split("\n"))
 
 
+def raw_text_offset(text: str, offset: int) -> int:
+    """The offset in the raw extraction `text` of `offset` into `graded_text(text)` (review M1):
+    a character keeps its place within its line; a line's end (its newline, or the text's end)
+    maps to the raw line's end, after any trailing whitespace; an offset past the end maps to
+    the raw text's end. Repair feedback points into the model's own text with it."""
+    graded_start = raw_start = 0
+    for line in text.split("\n"):
+        stripped = line.strip()
+        into = offset - graded_start
+        if into < len(stripped):
+            return raw_start + len(line) - len(line.lstrip()) + into
+        if into == len(stripped):
+            return raw_start + len(line)
+        graded_start += len(stripped) + 1
+        raw_start += len(line) + 1
+    return len(text)
+
+
 def transform_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:
     """The suite's rows in `lang`, sorted, and the ones it cannot offer there, with why.
 
@@ -233,7 +251,7 @@ def transform_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:
             reason = f"missing_capability: pack lacks {', '.join(missing)}"
         else:
             try:
-                _placeholder_schemas(pid, lang, "transforms")
+                placeholder_schemas(pid, lang, "transforms")
             except NoPromptTemplate:
                 reason = f"no_prompt_hint: no {lang} transform template"
             except Unmintable as error:

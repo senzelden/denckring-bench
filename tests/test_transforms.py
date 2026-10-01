@@ -10,12 +10,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import versioned_snapshot
 from denckring import Report, check
 from denckring.core.registry import get
 from denckring.lang import get_pack
 from test_templates import template_examples
 from typer.testing import CliRunner
 
+import denckring_bench.cli as cli_module
 import denckring_bench.run as run_module
 from denckring_bench import transforms as transforms_module
 from denckring_bench.cli import app
@@ -23,7 +25,7 @@ from denckring_bench.composition import Task
 from denckring_bench.fakes import PLACEHOLDER, apply_fake, golden_fake
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.manifest import Manifest, RunResult
-from denckring_bench.mint import Instance, Unmintable, _placeholder_schemas, mint, mintable_pool
+from denckring_bench.mint import Instance, Unmintable, mint, mintable_pool, placeholder_schemas
 from denckring_bench.models import FakeModel, SamplingParams
 from denckring_bench.prompts import (
     _FENCE_INSTRUCTION,
@@ -61,6 +63,7 @@ from denckring_bench.transforms import (
     drawing_constants,
     graded_text,
     mint_transform,
+    raw_text_offset,
     source_vocabulary,
     transform_rows,
 )
@@ -237,9 +240,9 @@ def test_transform_rows_stay_out_of_the_constraints_pool() -> None:
 def test_the_channel_parameter_is_mintable_only_in_the_transform_suite() -> None:
     for pid in TRANSFORM_ROWS:
         with pytest.raises(Unmintable) as raised:
-            _placeholder_schemas(pid, "en", "constraints")
+            placeholder_schemas(pid, "en", "constraints")
         assert raised.value.param == "source"
-        names, _ = _placeholder_schemas(pid, "en", "transforms")
+        names, _ = placeholder_schemas(pid, "en", "transforms")
         assert "source" not in names
     assert frozenset({"source"}) == CHANNEL
 
@@ -248,20 +251,20 @@ def test_a_required_parameter_a_transform_template_omits_is_still_unmintable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The channel exempts `source` alone: slenderizing's `deleted` is required too."""
-    _placeholder_schemas.cache_clear()
+    placeholder_schemas.cache_clear()
     bare = {**transform_templates("en"), "slenderizing": "Copy the source text."}
     monkeypatch.setattr("denckring_bench.templates.transform_templates", lambda lang: bare)
     try:
         with pytest.raises(Unmintable) as raised:
-            _placeholder_schemas("slenderizing", "en", "transforms")
+            placeholder_schemas("slenderizing", "en", "transforms")
         assert raised.value.param == "deleted"
     finally:
-        _placeholder_schemas.cache_clear()
+        placeholder_schemas.cache_clear()
 
 
 @pytest.mark.parametrize("pid", ROWS)
 def test_an_instance_defines_exactly_its_placeholders_plus_channel_and_fixed(pid: str) -> None:
-    names, _ = _placeholder_schemas(pid, "en", "transforms")
+    names, _ = placeholder_schemas(pid, "en", "transforms")
     params = mint_transform(pid, "en", 0).params
     assert set(params) == set(names) | CHANNEL | set(FIXED_PARAMS.get(pid, {}))
 
@@ -411,7 +414,7 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
         _TRANSFORM_FEEDBACK,
         _transform_digest(),
     ) == (
-        "2",
+        "3",
         {"en": "Source text:"},
         {
             "en": {
@@ -427,12 +430,18 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
     ), "transform text or draws changed: bump TRANSFORM_TEMPLATE_VERSION and update this pin"
 
 
-#: Every row at every level, seeds `SNAPSHOT_SEEDS`: each instance's JSON and its prompt, as
-#: written at the version it records (review I2). Regenerate after a deliberate change, with the
-#: version bumped: `uv run python -c "import test_transforms as t; t.write_snapshot()"` from
+#: Every row at every level, seeds `SNAPSHOT_SEEDS`: each instance's JSON and its prompt, with
+#: the text the pin above covers, as written at the version it records (review I2), with the
+#: digest of each version's content in an append-only history (final review M2). Regenerate after
+#: a deliberate change, with the version bumped first (`write_snapshot` refuses new content under
+#: a recorded version): `uv run python -c "import test_transforms as t; t.write_snapshot()"` from
 #: `tests/`.
 SNAPSHOT = Path(__file__).parent / "data" / "transform-snapshot.json"
 SNAPSHOT_SEEDS = (1, 2)
+
+
+def _snapshot_versions() -> dict[str, str]:
+    return {"transform_template_version": TRANSFORM_TEMPLATE_VERSION}
 
 
 def _snapshot() -> dict[str, Any]:
@@ -443,24 +452,23 @@ def _snapshot() -> dict[str, Any]:
         for seed in SNAPSHOT_SEEDS
         for i in [mint_transform(pid, "en", seed, level)]
     ]
-    return {"transform_template_version": TRANSFORM_TEMPLATE_VERSION, "entries": entries}
+    text = {
+        "source_label": _SOURCE_LABEL,
+        "feedback": _TRANSFORM_FEEDBACK,
+        "templates_and_constants": _transform_digest(),
+    }
+    return {"text": text, "entries": entries}
 
 
 def write_snapshot() -> None:
-    SNAPSHOT.write_text(json.dumps(_snapshot(), indent=1, ensure_ascii=False) + "\n", "utf-8")
+    versioned_snapshot.write(SNAPSHOT, _snapshot_versions(), _snapshot())
 
 
 def test_transform_instances_and_prompts_match_their_snapshot() -> None:
-    """Any change to source generation, draw order, prompt layout or list rendering fails here
-    until TRANSFORM_TEMPLATE_VERSION is bumped and the snapshot rewritten with it."""
-    recorded = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-    assert recorded["transform_template_version"] == TRANSFORM_TEMPLATE_VERSION, (
-        "the snapshot was written at another version: rewrite it with the bumped version"
-    )
-    assert _snapshot() == recorded, (
-        "transform instances or prompts changed: bump TRANSFORM_TEMPLATE_VERSION and rewrite "
-        "the snapshot (see SNAPSHOT)"
-    )
+    """Any change to source generation, draw order, prompt layout, list rendering or the pinned
+    text fails here until TRANSFORM_TEMPLATE_VERSION is bumped and the snapshot rewritten with
+    it; a bump alone fails too."""
+    versioned_snapshot.check(SNAPSHOT, _snapshot_versions(), _snapshot())
 
 
 def test_the_constraints_template_files_ignore_the_transform_file() -> None:
@@ -633,6 +641,54 @@ def test_edge_spaces_on_a_line_do_not_fail_a_transform() -> None:
     assert result.aggregates.pass_at_1 == 1.0
 
 
+@pytest.mark.parametrize(
+    ("raw", "graded_offset", "raw_offset"),
+    [
+        ("ab\ncd", 4, 4),
+        ("  ab\n  cd", 0, 2),
+        ("  ab\n  cd", 3, 7),
+        ("  ab  \n\tcd", 2, 6),
+        ("  ab  \n\tcd", 4, 9),
+        ("  ab\n   \n  cd", 3, 8),
+        ("  ab\n   \n  cd", 4, 11),
+        ("  ab", 2, 4),
+        ("  ab", 9, 4),
+    ],
+)
+def test_an_offset_into_the_graded_text_maps_to_the_raw_extraction(
+    raw: str, graded_offset: int, raw_offset: int
+) -> None:
+    graded = graded_text(raw)
+    assert raw_text_offset(raw, graded_offset) == raw_offset
+    if graded_offset < len(graded) and graded[graded_offset] != "\n":
+        assert raw[raw_offset] == graded[graded_offset]
+
+
+def test_transform_feedback_offsets_point_into_the_models_own_text() -> None:
+    """Review M1: a model that indents inside the fence is shown offsets into its own text, not
+    into the stripped text the checker saw."""
+    rows = [r for r in transform_rows("en")[0] if r.procedure_id == "boustrophedon"]
+    (instance,) = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
+    lines = answer(instance).split("\n")
+    lines[1] = lines[0]  # line 2 copied forwards, not reversed
+    indented = "\n".join(f"  {line}" for line in lines)
+    graded = check("boustrophedon", graded_text(indented), lang="en", **instance.params)
+    placed = [v.offset for v in graded.violations if v.offset is not None]
+    assert placed, "the checker places no violation: the test checks nothing"
+    model = FakeModel(lambda p: f"```\n{indented}\n```", id="indented")
+    result = run(
+        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None, excluded=[],
+        clock=lambda: CLOCK, suite="transforms", repair_rounds=1,
+    )  # fmt: skip
+    (record,) = result.records
+    feedback = record.repairs[0].prompt
+    shown = [int(m) for m in re.findall(r"at character (\d+)", feedback)]
+    assert shown == [raw_text_offset(indented, o) for o in placed][: len(shown)]
+    assert shown[0] == placed[0] + 4  # two lines of two leading spaces each come before it
+    assert record.report is not None  # the record keeps the checker's own offsets
+    assert [v.offset for v in record.report.violations if v.offset is not None] == placed
+
+
 def test_constraints_grading_does_not_strip_lines() -> None:
     """Only transforms strip: a constraints checker sees the extraction as it is."""
     rows = [r for r in mintable_pool("en")[0] if r.procedure_id == "lipogram"]
@@ -661,8 +717,53 @@ def test_a_constraints_run_has_no_by_row_and_no_suite() -> None:
     )  # fmt: skip
     data = json.loads(result.model_dump_json())
     assert "suite" not in data["manifest"] and "transform_template_version" not in data["manifest"]
-    assert "by_row" not in data["aggregates"]
+    assert "by_row" not in data["aggregates"] and "pass_at_1_fenced" not in data["aggregates"]
     assert all("suite" not in r["instance"] for r in data["records"])
+
+
+def _commenting_fake(plan: Sequence[Task]) -> FakeModel:
+    """Every other instance answered right in a fence, the rest right but bare and with a line
+    of commentary before it."""
+    responses: dict[str, str] = {}
+    for i, task in enumerate(plan):
+        assert isinstance(task, Instance)
+        text = answer(task)
+        responses[render_prompt(task)] = (
+            f"```\n{text}\n```" if i % 2 == 0 else f"Here is the rewritten text:\n{text}"
+        )
+    return FakeModel(lambda p: responses[p], id="commenting")
+
+
+def test_transform_aggregates_report_pass_at_1_among_fenced_answers() -> None:
+    """Ruling R75: every word counts in a transform, so a bare answer with commentary always
+    fails for a reason that is not the skill; pass@1 among fenced answers sits beside the
+    headline."""
+    result = _run(_commenting_fake, "easy")
+    agg = result.aggregates
+    assert agg.extraction["fenced"] == 3 and agg.extraction["bare"] == 3
+    assert agg.pass_at_1 == 0.5 and agg.pass_at_1_fenced == 1.0
+    data = json.loads(result.model_dump_json())
+    assert data["aggregates"]["pass_at_1_fenced"] == 1.0
+    assert RunResult.model_validate(data).aggregates == agg
+
+
+def test_the_transform_summary_prints_the_fenced_rate_and_the_top_rules(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ruling R75 and review M9, on a run with failures: the rules, not the classes."""
+    result = _run(_commenting_fake, "easy")
+    cli_module._summary(result, tmp_path / "result.json")
+    out = capsys.readouterr().out
+    assert "pass@1 among fenced=1.000 (fenced=3 bare=3)" in out
+    top = " ".join(f"{k}={n}" for k, n in list(result.aggregates.violation_rules.items())[:8])
+    assert top and f"top rules: {top}" in out
+    assert "failure classes" not in out and "pass@1 by shape" not in out
+
+
+def test_a_transform_run_with_no_fenced_answer_has_no_fenced_rate() -> None:
+    result = _run(lambda plan: FakeModel(lambda p: "no fence here", id="bare"), "easy")
+    assert result.aggregates.pass_at_1_fenced is None
+    assert "pass_at_1_fenced" not in json.loads(result.model_dump_json())["aggregates"]
 
 
 def test_a_result_refuses_records_of_the_other_suite() -> None:
@@ -732,6 +833,10 @@ def test_a_fake_transform_run_passes_and_says_so(tmp_path: Path, level: Level) -
     assert result.exit_code == 0, result.output
     assert f"suite=transforms level={level} source words={SOURCE_WORDS[level]}" in result.output
     assert "pass@1=1.000" in result.output and "pass@1 by row" in result.output
+    assert "pass@1 among fenced=1.000 (fenced=" in result.output  # ruling R75
+    # Review M9: shapes and classes say nothing for transforms; the rules do.
+    assert "pass@1 by shape" not in result.output and "failure classes" not in result.output
+    assert "top rules: none" in result.output
     loaded = RunResult.load(out)
     assert loaded.manifest.suite == "transforms"
     assert {r.instance.procedure_id for r in loaded.records} == set(TRANSFORM_ROWS)  # type: ignore[union-attr]

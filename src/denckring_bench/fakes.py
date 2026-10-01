@@ -66,6 +66,18 @@ def _golden_text(instance: Instance) -> str | None:
     return None
 
 
+def _mapped_fake(responses: dict[str, str], model_id: str) -> FakeModel:
+    """A `FakeModel` answering each prompt in `responses` with its answer and every repair
+    prompt with `PLACEHOLDER`; any other prompt raises `KeyError`."""
+
+    def respond(prompt: str) -> str:
+        if prompt not in responses and is_feedback(prompt):
+            return PLACEHOLDER
+        return responses[prompt]
+
+    return FakeModel(respond, id=model_id)
+
+
 def golden_fake(instances: Sequence[Task]) -> FakeModel:
     """A `FakeModel` that answers each instance's prompt with its golden text in a fence.
 
@@ -84,12 +96,7 @@ def golden_fake(instances: Sequence[Task]) -> FakeModel:
             answer = f"Here is my attempt:\n\n{answer}\n\nI hope that fits the brief."
         responses[render_prompt(instance)] = answer
 
-    def respond(prompt: str) -> str:
-        if prompt not in responses and is_feedback(prompt):
-            return PLACEHOLDER
-        return responses[prompt]
-
-    return FakeModel(respond, id="golden-fake")
+    return _mapped_fake(responses, "golden-fake")
 
 
 def _fenced(text: str, index: int) -> str:
@@ -176,12 +183,7 @@ def breaking_fake(instances: Sequence[Task]) -> FakeModel:
             answer = _fenced(broken_witness(instance)[1], index)
         responses[render_prompt(instance)] = answer
 
-    def respond(prompt: str) -> str:
-        if prompt not in responses and is_feedback(prompt):
-            return PLACEHOLDER
-        return responses[prompt]
-
-    return FakeModel(respond, id="breaking-fake")
+    return _mapped_fake(responses, "breaking-fake")
 
 
 def apply_fake(instances: Sequence[Task]) -> FakeModel:
@@ -196,9 +198,4 @@ def apply_fake(instances: Sequence[Task]) -> FakeModel:
             answer_text = _fenced(answer(instance), index)
         responses[render_prompt(instance)] = answer_text
 
-    def respond(prompt: str) -> str:
-        if prompt not in responses and is_feedback(prompt):
-            return PLACEHOLDER
-        return responses[prompt]
-
-    return FakeModel(respond, id="apply-fake")
+    return _mapped_fake(responses, "apply-fake")
