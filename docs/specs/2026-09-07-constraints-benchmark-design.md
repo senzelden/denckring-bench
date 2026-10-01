@@ -289,7 +289,19 @@ floor), `by_length` (the checker's verdict split `met` / `missed` / `no_floor` /
 length miss and a constraint miss stay apart, and `by_shape`. Results written before levels load
 as easy with these recomputed from their records.
 
-`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
+**Amended 2026-10-01: composites (D8).** A composite answer is graded by every component's
+checker and the composite floor: it passes when all pass and the floor is met, and scores the
+product of the components' scores times the length factor. The record keeps each component's
+`Report` untouched (`component_reports`, `report` null). Every rate above reads a composite as
+one answer (the joint verdict); `violation_rules` counts its components' violations and
+`failure_classes` counts a failed composite once per class its components' violations (and a
+missed floor) show. `aggregates.composite` adds `by_k` (pass@1 and score@1 by k),
+`component_pass_rate` and `component_score` over scored composites' components (a component
+passes when its checker does; the floor is the composite's), `by_row` (each row as a component:
+its draws, scored, pass and score) and the draws `mint_composite` made (`attempts`, `redraws`).
+Single-row aggregates are unchanged, and the field is omitted when no record is a composite.
+
+ (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
 alone: a lead line (its own, "meets the constraint but is too short", when only the floor was
 missed), the
@@ -427,7 +439,13 @@ or a Ctrl-C does not discard completions already paid for,
 lands, to `<out>.jsonl`; the CLI removes that journal once `<out>` is written. A record is
 journalled when its repair chain ends, so a crash mid-chain loses that one instance's attempts.
 
-`bench_source` is this repository's own `git rev-parse HEAD` and whether
+A composite run (D8) records `compose` (k), `composition_version` (the hash of
+`data/composition.toml`) and `composite_template_version` (the composite wrapper and feedback,
+ruling R61, `"1"`); a single-row run omits all three, so its manifest, like its records, is the
+pre-composite JSON byte for byte. A composite record's `instance` is the composite: its
+components, `lang`, `level`, `seed`, `word_floor` and `attempts`.
+
+ `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty, `null` when the bench is not run from its own git
 checkout (an installed copy inside another repository's tree records nothing rather than that
 repository's commit). Together with `upstream_source` it says which code measured a number;
@@ -580,6 +598,16 @@ denckring_bench.composition`), each with its commonest cause as the reason. With
 draw, 63 of the 132 (frame, lexical) and lexical pairs are excluded at one level or more, leaving
 86, 97 and 79 allowed pairs and 96, 134 and 89 allowed three-row shapes at easy, medium and hard;
 every frame row appears in some allowed pair at every level.
+
+**Built 2026-10-01 (K2: the pipeline).** `composition.mint_composite(k, lang, seed, level)` draws
+a shape uniformly from the allowed shapes, then one draw seed from which each component is
+minted (each row's generator is keyed by its own id), and `compose`s it; a refused draw is
+redrawn from the same generator, at most 100 times, then the run fails. The i-th composite's
+seed is `run.composite_seed(seed, k, i)`. A composite's components are numbered in shape order
+(row ids sorted). Its record's row fields describe the composite: family the components'
+families joined by `+`, `row_external_proof` false, shape `open` only when every component is,
+and level proof `construction` above easy. The witness fake answers each composite with its
+witness, uncut; `fakes.breaking_fake` breaks exactly one lexical component.
 
 ### D9. Transforms: rewrite a given text by a mechanical rule (added 2026-10-01)
 

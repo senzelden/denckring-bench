@@ -29,6 +29,7 @@ uv run denckring-bench run --fake --fixture-params --seed 1  # offline, golden c
 uv run denckring-bench run --seed 1                          # live: SPENDS MONEY
 uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with repair@k
 uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness answers
+uv run denckring-bench run --fake --seed 1 --compose 2       # offline, two constraints at once
 uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
                                                              # local: a model Ollama serves
 ```
@@ -58,3 +59,11 @@ run can make up to `(1 + K)` times as many calls; the live run prints that range
 gives each open row (the model chooses the length) a word floor of 100 or 300 words, stated in
 the prompt; an answer under it fails and scores `checker score * words / floor`. Row shapes and
 the evidence each harder setting is satisfiable are in `src/denckring_bench/data/levels.toml`.
+
+`--compose 1|2|3` (default 1, the single-row benchmark) asks for one text meeting 2 or 3
+constraints at once: composites of distinct rows drawn with the level's samplers, each proven by
+a witness when it is drawn, as many as a single run plans. A composite passes only if every
+component does (and its floor, when every component is open); the summary adds the mean
+component pass rate and each row's pass rate as a component. Roles and excluded pairs are in
+`src/denckring_bench/data/composition.toml`. It combines with `--level` and `--repair-rounds`,
+not with `--fixture-params`.
