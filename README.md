@@ -75,6 +75,7 @@ nth word, read a column, keep line ends, N+7 within a printed word list), graded
 checker against that source. The source is seeded lines of eight everyday words, 40, 120 or 300
 words at `--level easy|medium|hard`, shown in a labelled block after the task; each instance's
 answer is proven by `denckring.apply` when it is minted, and the fake answers with it. A
-transform run is its own headline (the summary adds pass@1 by row), never mixed into the
+transform run is its own headline (the summary adds pass@1 by row, pass@1 among fenced
+answers and the commonest violation rules), never mixed into the
 constraints pass rate. It combines with `--level`, `--n` and `--repair-rounds`, not with
 `--compose` or `--fixture-params`. Templates: `src/denckring_bench/data/transforms.en.toml`.
