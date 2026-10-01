@@ -852,3 +852,21 @@ unmintable, the same 44 in the pool):
   column reading and haikuization and failing slenderizing and boustrophedon at both levels;
   apertus 0 of 18 and 0 of 12 scored (6 unscored at hard). At n = 3 a transform run is too small
   to separate levels: a paid run should use n = 10 (60 instances).
+- **Composition and transforms on Sonnet, 2026-10-01: neither adds headroom as built.**
+  `claude-sonnet-5-5`, effort high, seed 1, no repair, `--max-tokens 32000`, bench `955ed22`
+  (`runs/sonnet-{compose2-easy-seed1-n3,compose3-easy-seed1-n3,transforms-easy-seed1-n10,
+  transforms-hard-seed1-n10}.json`, git-ignored). `--compose 2`: 126 of 132 scored, `pass@1`
+  0.770 (Wilson 95% 0.689–0.835), mean component pass rate 0.877; `--compose 3`: 129 scored,
+  0.791 (0.713–0.852), component rate 0.925; single rows were 0.811 (0.734–0.870). Every frame
+  passes at 0.9 to 1.0; failures are again almost all `excluded_letter` (24 of 31 and 24 of 28
+  failure-class counts), so conjunction does not compound for this model: it meets the frame and
+  slips on the letters as it does alone. Transforms are unmeasurable on the Anthropic API as
+  built: the API refused 29 of 60 easy instances and all 60 hard ones (`stop_reason` `refusal`,
+  categories `bio` 66 and `general_harms` 22, cut off after a few characters), every
+  boustrophedon and N+7 instance included. The rewrites whose output reads as scrambled text
+  (reversed lines, shifted nouns, deleted letters) of word-salad sources are refused; column
+  reading and haikuization were not. The 31 scored easy answers pass 0.935 (0.793–0.982). The
+  refusals are the platform's classifiers, not the model's skill, and the bench records them as
+  refusals (unscored), as D5 requires; but a transform suite whose hard level is entirely refused
+  measures nothing for this provider. Sources that read as ordinary prose are the obvious next
+  test.
