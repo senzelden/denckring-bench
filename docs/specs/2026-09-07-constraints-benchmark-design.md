@@ -593,3 +593,18 @@ unmintable, the same 44 in the pool):
   fail at any length, and the rest pass at any length. Length and harder draws, as built, add no
   measurable difficulty for this model; the levels stay, but the headroom has to come from
   elsewhere.
+- **Local models, 2026-10-01: the benchmark separates models, and hard separates weaker
+  ones.** Ollama 0.24.0 on one RTX 5070 Ti, seed 1, `n=3`, no repair, `--max-tokens 16000`,
+  `num_ctx` 32768, each model's own sampling, bench `280c97d` (`runs/local-*-seed1-n3.json`,
+  git-ignored). `gemma4:e4b-it-q4_K_M` with thinking: easy 131 of 132 scored, `pass@1` 0.573
+  (Wilson 95% 0.487–0.654), `score@1` 0.823; hard 131 scored, `pass@1` 0.275 (0.206–0.357),
+  `score@1` 0.689, length met 0.846, open rows 0.600 → 0.169. `apertus-8b:latest` with
+  `--num-gpu 99` (R59; its Modelfile forces the CPU): easy 107 scored, `pass@1` 0.196
+  (0.132–0.281), strict 0.159, extraction failures 0.189; hard 104 scored, `pass@1` 0.067
+  (0.033–0.132), strict 0.053, length met 0.635. Against Sonnet's 0.811/0.815 the three models
+  do not overlap at either level, and failures spread over every class instead of
+  `excluded_letter` alone. Seven apertus calls (3 easy, 4 hard) are errors: the model
+  degenerates into a repeated token (`k k k …`) and Ollama returns an unfinished answer
+  (`done: false`, no `done_reason`), on CPU as on GPU; these are the model's failures, which
+  `pass@1 strict` counts. With thinking, gemma4's outputs are comparable in length to Sonnet's
+  (median 635 tokens at easy); apertus answers short (median 53) and often outside a fence.
