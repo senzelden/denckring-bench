@@ -265,7 +265,9 @@ choice, position, structure, form and count, length); `failure_classes` counts f
 reports once per class they show, beside the raw `violation_rules`. A rule the file lacks counts
 as `unmapped`, a failed report with no violations as `unclassified`. The manifest records the
 file's hash (`taxonomy_version`; `null` before it existed), and class counts compare only
-across runs of one version. Rule strings are not a published upstream API, so a test scans the
+across runs of one version. One exception is stated rather than left to the reader:
+`98afdd9f2d379f4f` (2026-10-01) adds only the `transcription` class for the transform rows (R71)
+to `4813065184fb4b68`, so the class counts of a constraints run compare across the two. Rule strings are not a published upstream API, so a test scans the
 installed checkers' source for every rule a pool row can emit, fails on an unmapped rule or a
 stale entry, and cross-checks the scan against the golden cases' reports. The scan resolves
 literals, f-strings, conditionals, locals bound by assignment or a literal loop, module
@@ -446,8 +448,12 @@ journalled when its repair chain ends, so a crash mid-chain loses that one insta
 
 A composite run (D8) records `compose` (k), `composition_version` (the hash of
 `data/composition.toml` together with the drawing constants, `composition.drawing_constants()`:
-attempts, redundancy share, usable words, frame draws, pair share, witness length, sizes; the code
-itself is pinned by `bench_source`) and `composite_template_version` (the composite wrapper and feedback,
+attempts, redundancy share, usable words, frame draws, pair share, witness length, sizes, and
+`COMPOSITE_DRAW_VERSION`, the version of what the drawing code makes of a seed: a committed
+snapshot, `tests/data/composite-snapshot.json`, records the first composites of seed 1 at each
+size and level, JSON and prompt, so a change to the draw, `compose`, `condition_frame` or a frame
+construction fails the gate until that version is bumped, and the hash moves with it; the
+checkers are pinned by the denckring provenance) and `composite_template_version` (the composite wrapper and feedback,
 ruling R61, `"1"`); a single-row run omits all three, so its manifest, like its records, is the
 pre-composite JSON byte for byte. A composite record's `instance` is the composite: its
 components, `lang`, `level`, `seed`, `word_floor` and `attempts`. A result whose records do not match
@@ -457,11 +463,15 @@ is refused when it loads.
 A transform run (D9) records `suite` (`"transforms"`) and `transform_template_version` (the
 source label, the transform feedback, `data/transforms.<lang>.toml` and the drawing constants,
 pinned by a test, and the drawing code, held by a committed snapshot; `"2"` since N+7's fillers
-are no nouns, the slenderizing letter is weighted and the feedback is R73's), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
+are no nouns, the slenderizing letter is weighted and the feedback is R73's, `"3"` since the
+feedback's offsets point into the model's own text), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
 constraints run omits both fields, so its manifest is unchanged byte for byte. A transform
 record's `instance` carries `suite: "transforms"` and its `source` among `params` (a constraints
 instance omits `suite`). A result whose records are of another suite than its manifest's is
-refused when it loads.
+refused when it loads. In a transform run `prompt_template_version` covers only the fence
+instruction, the one part of the constraints wrapper a transform prompt reads, and
+`feedback_template_version` only the format messages; the rest of a transform's prompt and its
+score feedback are `transform_template_version`'s.
 
 `bench_source` is this repository's own `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty, `null` when the bench is not run from its own git
@@ -607,7 +617,9 @@ at least as hard as the lipogram. The per-component rates are what keep that vis
 **Built 2026-10-01 (K1: data and witnesses).** `data/composition.toml` and `composition.py`. Of
 the 44 pool rows 8 are lexical, 13 frame (`witnesses.FRAMES`, which build the single-row witness
 unchanged when given no vocabulary) and 23 solo; monoconsonantal is solo because its ten or so
-words per consonant are under 20 alone. A row's admissible words are read from one check of the
+words per consonant are under 20 alone. Charade and semordnilap are word-local too and stay solo
+for their forms (ruling R70): charade's template asks for one line, which contradicts a frame's
+lines or a floor; semordnilap's asks for a list of words and nothing else. A row's admissible words are read from one check of the
 lexicon, a word per line, by the violations' offsets; the word-locality test confirms that equals
 the word-by-word verdict at three draws per level. `compose` refuses a redundant draw, conditions
 the frame and builds the witness; a pair's share counts a seed as yielding when it succeeds. The
@@ -688,15 +700,31 @@ passes an instance's checker on that instance's own source (transform omissions 
 and `[transforms.<id>]` only, never the constraints hints' `[rows.<id>]`). Transform repair
 feedback (ruling R73) gives the rule and the checker's offset per violation, never an `expected`
 or `found` value, which for a transform is the answer itself; a violation the checker places
-nowhere (`wrong_word`, `wrong_letter`, `missing_part`) is counted per rule. A transform answer is
+nowhere (`wrong_word`, `wrong_letter`, `missing_part`) is counted per rule. The checker's offsets
+are into the graded text (below); the feedback maps each back to the model's own text, so a model
+that indents inside the fence is pointed at the right place (`transforms.raw_text_offset`; the
+record keeps the checker's offsets). A transform answer is
 graded with each line stripped of the whitespace at its edges (ruling R74; boustrophedon's checker
 would fail a correct line with a trailing space); the record keeps the raw extraction, from which
 `transforms.graded_text` reproduces the graded text. A transform record's shape is `shaped` and
 its level proof `construction` above easy, as a composite's. The rules only transform rows emit
 are the failure class `transcription` (ruling R71; a rule a pool row emits too, `wrong_letter`,
 keeps its class). A committed snapshot (`tests/data/transform-snapshot.json`: every row and level,
-two seeds, params and prompt) records the version it was written at, so any change to the source,
-the draws or the prompt fails the gate until the version is bumped with it.
+two seeds, params and prompt, with the text the version pin covers) records the version it was
+written at and an append-only history of its content's digest per version. Any change to the
+source, the draws, the prompt or the pinned text fails the gate; the snapshot's writer refuses
+new content under a version the history records, so it cannot be rewritten without the bump, and
+a bump alone fails too. The composite snapshot (D7) works the same way.
+
+**Unfenced answers (ruling R75).** Every word counts in a transform, so a bare (unfenced) answer
+with any commentary always fails, and is counted as scored, not as a format failure, so no format
+repair is offered. That is a failure of following the format, not of the skill, and it may hit
+local models more often than Sonnet. **Risk:** it deflates a model's transform pass@1 for a
+reason that is not the skill. **Mitigation:** a transform run's aggregates carry
+`pass_at_1_fenced`, pass@1 over the fenced answers alone, beside the headline, and the summary
+prints it with the fenced and bare counts. The summary also prints the commonest violation rules
+instead of the failure classes and the shape line, since a transform's shape is always `shaped`
+and its classes almost all `transcription`.
 
 ## Risks, stated rather than discovered later
 
