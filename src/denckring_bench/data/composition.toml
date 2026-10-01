@@ -1,0 +1,682 @@
+# Composition (spec D8): each pool row's role, and the pairs excluded at a level. Owned by the
+# bench; read by `composition.py`.
+#
+# role: "lexical" when the checker constrains each word alone (a test checks it: the checker
+# passes each admissible everyday word alone and all of them joined, at several draws per
+# level); "frame" when it constrains lines, sentences or positions and `witnesses.FRAMES`
+# builds it from any vocabulary; "solo" when the row is not composed. `reason` says why, in one
+# line. A test fails on any pool row missing here and on any entry for a row not in the pool.
+#
+# [[excluded]]: a (frame, lexical) or lexical pair, rows sorted, with `shares`: at each level
+# where it is excluded, the share of seeds 0-59 whose draw yields a usable composite (no
+# redundant component, and a witness passing every checker and the floor). A test measures every
+# pair at every level: under 0.5 it must be listed here with that share; listed at 0.5 or above,
+# it is stale. A run records this file's hash as `composition_version`.
+
+[rows.abecedarian]
+role = "solo"
+reason = "Every initial of the alphabet in turn, which contradicts any letter exclusion."
+
+[rows.acrostic]
+role = "frame"
+reason = "Fixes each line's initial by the target's letters; the rest of each line is free."
+
+[rows.alliterative_verse]
+role = "frame"
+reason = "Fixes how many words of each line share an initial; built from any vocabulary with one."
+
+[rows.alphabetical_sentence]
+role = "frame"
+reason = "Fixes the order of the words, not which: any vocabulary sorted."
+
+[rows.anaphora]
+role = "frame"
+reason = "Fixes the first word of each line or clause; the rest is free."
+
+[rows.beau_present]
+role = "lexical"
+reason = "Each word must use only the name's letters, a test of each word alone."
+
+[rows.belle_absente]
+role = "solo"
+reason = "Each line must hold 25 letters of the alphabet, which contradicts any letter exclusion."
+
+[rows.bivocalic]
+role = "lexical"
+reason = "Each word's vowels must lie in the pair, a test of each word alone."
+
+[rows.charade]
+role = "solo"
+reason = "The answer is one word that splits into words: no text to share."
+
+[rows.chronogram]
+role = "solo"
+reason = "A phrase whose numeral letters the year fixes: no room for another constraint."
+
+[rows.consonantal_lipogram]
+role = "lexical"
+reason = "Each word must avoid the consonants, a test of each word alone."
+
+[rows.double_acrostic]
+role = "frame"
+reason = "Fixes each line's first and last letters; the middle is free."
+
+[rows.eodermdrome]
+role = "solo"
+reason = "A word or phrase tracing a graph, and nothing else."
+
+[rows.epistrophe]
+role = "frame"
+reason = "Fixes the last word of each line or clause; the rest is free."
+
+[rows.heterogram]
+role = "solo"
+reason = "A word or phrase with no letter twice, and nothing else."
+
+[rows.homoteleuton]
+role = "lexical"
+reason = "Each word must end in the letter, a test of each word alone."
+
+[rows.letter_bank]
+role = "solo"
+reason = "Must use every letter of the bank somewhere, which no word alone shows, so it is not lexical."
+
+[rows.lipogram]
+role = "lexical"
+reason = "Each word must avoid the letter, a test of each word alone."
+
+[rows.liponym]
+role = "lexical"
+reason = "Each word must not be the forbidden word, a test of each word alone."
+
+[rows.monoconsonantal]
+role = "solo"
+reason = "About ten everyday words per consonant: fewer than 20 alone, so no composite shares 20."
+
+[rows.palindrome]
+role = "solo"
+reason = "The whole text must read the same backwards: a form, not a vocabulary."
+
+[rows.pangram]
+role = "solo"
+reason = "Every letter of the alphabet, which contradicts any letter exclusion."
+
+[rows.pangrammatic_lipogram]
+role = "solo"
+reason = "Every letter but one, which contradicts any other letter exclusion."
+
+[rows.pangrammatic_window]
+role = "solo"
+reason = "Every letter within a window, which contradicts any letter exclusion."
+
+[rows.pantoum]
+role = "frame"
+reason = "Fixes which lines repeat where; the lines' words are free."
+
+[rows.paragram]
+role = "solo"
+reason = "Needs pairs of words one letter apart, built from the lexicon, not from a vocabulary."
+
+[rows.prisoners_constraint]
+role = "lexical"
+reason = "Each word must keep within the x-height, a test of each word alone."
+
+[rows.reverse_snowball]
+role = "frame"
+reason = "Fixes each word's length by its position; the words are free."
+
+[rows.sator_square]
+role = "solo"
+reason = "A fixed square, and nothing else."
+
+[rows.semordnilap]
+role = "solo"
+reason = "Each word must reverse to another word: about 150 everyday words, mostly non-words reversed."
+
+[rows.sentence_length_constraint]
+role = "frame"
+reason = "Fixes each sentence's word count; the words are free."
+
+[rows.serial_lipogram]
+role = "solo"
+reason = "Forbids each letter of the alphabet in turn, so every letter is needed somewhere."
+
+[rows.sestina]
+role = "solo"
+reason = "A fixed form of 39 lines with rotating end words."
+
+[rows.single_sentence]
+role = "frame"
+reason = "Fixes the text to one sentence; the words are free."
+
+[rows.snowball]
+role = "frame"
+reason = "Fixes each word's length by its position; the words are free."
+
+[rows.snowball_sentence]
+role = "frame"
+reason = "Fixes each sentence's word count by its position; the words are free."
+
+[rows.supervocalic]
+role = "solo"
+reason = "A word or phrase with each vowel once, and nothing else."
+
+[rows.tautogram]
+role = "lexical"
+reason = "Each word must begin with the letter, a test of each word alone."
+
+[rows.tautonym]
+role = "solo"
+reason = "Each word must be a doubled half: a handful of everyday words."
+
+[rows.telestich]
+role = "frame"
+reason = "Fixes each line's last letter by the target's letters; the rest of each line is free."
+
+[rows.tmesis]
+role = "solo"
+reason = "Needs a word split by an inserted word, from a golden case, not from a vocabulary."
+
+[rows.univocalic]
+role = "lexical"
+reason = "Each word may use only the one vowel, a test of each word alone."
+
+[rows.word_ladder]
+role = "solo"
+reason = "Each word one letter from the last: a chain, not a vocabulary."
+
+[rows.word_square]
+role = "solo"
+reason = "A fixed square, and nothing else."
+
+# --- excluded pairs (measured; regenerate the shares from tests/test_composition.py) --------
+
+[[excluded]]
+rows = ["acrostic", "beau_present"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "bivocalic"]
+shares = { easy = 0.18, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "consonantal_lipogram"]
+shares = { medium = 0.2, hard = 0.02 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "homoteleuton"]
+shares = { easy = 0.32, hard = 0.23 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "lipogram"]
+shares = { easy = 0.33, medium = 0.37, hard = 0.43 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["acrostic", "prisoners_constraint"]
+shares = { easy = 0.07, medium = 0.03, hard = 0.02 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "tautogram"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["acrostic", "univocalic"]
+shares = { easy = 0.02, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["alliterative_verse", "beau_present"]
+shares = { easy = 0.37 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["alliterative_verse", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["alphabetical_sentence", "beau_present"]
+shares = { easy = 0.37 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["alphabetical_sentence", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["anaphora", "beau_present"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The drawn opening word mostly breaks the beau_present."
+
+[[excluded]]
+rows = ["anaphora", "bivocalic"]
+shares = { easy = 0.17, medium = 0.13, hard = 0.07 }
+reason = "The drawn opening word mostly breaks the bivocalic."
+
+[[excluded]]
+rows = ["anaphora", "consonantal_lipogram"]
+shares = { medium = 0.38, hard = 0.17 }
+reason = "The drawn opening word mostly breaks the consonantal_lipogram."
+
+[[excluded]]
+rows = ["anaphora", "homoteleuton"]
+shares = { easy = 0.1, medium = 0.07, hard = 0.02 }
+reason = "The drawn opening word mostly breaks the homoteleuton."
+
+[[excluded]]
+rows = ["anaphora", "lipogram"]
+shares = { easy = 0.43 }
+reason = "lipogram mostly removes under a tenth of the lexicon here, and the frame admits every word: redundant."
+
+[[excluded]]
+rows = ["anaphora", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["anaphora", "prisoners_constraint"]
+shares = { easy = 0.03, medium = 0.02, hard = 0.02 }
+reason = "The drawn opening word mostly breaks the prisoners_constraint."
+
+[[excluded]]
+rows = ["anaphora", "tautogram"]
+shares = { easy = 0.07, medium = 0.05, hard = 0.03 }
+reason = "The drawn opening word mostly breaks the tautogram."
+
+[[excluded]]
+rows = ["anaphora", "univocalic"]
+shares = { easy = 0.07, medium = 0.03, hard = 0.05 }
+reason = "The drawn opening word mostly breaks the univocalic."
+
+[[excluded]]
+rows = ["beau_present", "bivocalic"]
+shares = { easy = 0.0, medium = 0.03, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "consonantal_lipogram"]
+shares = { easy = 0.07, medium = 0.03, hard = 0.12 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "double_acrostic"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["beau_present", "epistrophe"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.05 }
+reason = "The drawn closing word mostly breaks the beau_present."
+
+[[excluded]]
+rows = ["beau_present", "homoteleuton"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "lipogram"]
+shares = { easy = 0.02, medium = 0.0, hard = 0.2 }
+reason = "One mostly removes under a tenth of the words the other admits: redundant."
+
+[[excluded]]
+rows = ["beau_present", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["beau_present", "pantoum"]
+shares = { easy = 0.37 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "prisoners_constraint"]
+shares = { easy = 0.0, medium = 0.05, hard = 0.2 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "reverse_snowball"]
+shares = { easy = 0.1, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["beau_present", "sentence_length_constraint"]
+shares = { easy = 0.37 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "single_sentence"]
+shares = { easy = 0.37 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "snowball"]
+shares = { easy = 0.3 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "snowball_sentence"]
+shares = { easy = 0.37 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "tautogram"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["beau_present", "telestich"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["beau_present", "univocalic"]
+shares = { easy = 0.02, medium = 0.03, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["bivocalic", "double_acrostic"]
+shares = { easy = 0.03, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["bivocalic", "epistrophe"]
+shares = { easy = 0.22, medium = 0.05, hard = 0.1 }
+reason = "The drawn closing word mostly breaks the bivocalic."
+
+[[excluded]]
+rows = ["bivocalic", "homoteleuton"]
+shares = { easy = 0.3, medium = 0.35, hard = 0.12 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["bivocalic", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["bivocalic", "reverse_snowball"]
+shares = { medium = 0.28, hard = 0.08 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["bivocalic", "tautogram"]
+shares = { easy = 0.4, medium = 0.35, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["bivocalic", "telestich"]
+shares = { easy = 0.12, medium = 0.05, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["bivocalic", "univocalic"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "double_acrostic"]
+shares = { easy = 0.32, medium = 0.17, hard = 0.02 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "epistrophe"]
+shares = { medium = 0.37, hard = 0.22 }
+reason = "The drawn closing word mostly breaks the consonantal_lipogram."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "homoteleuton"]
+shares = { easy = 0.43, hard = 0.32 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "reverse_snowball"]
+shares = { hard = 0.08 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "tautogram"]
+shares = { hard = 0.15 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["consonantal_lipogram", "telestich"]
+shares = { medium = 0.2, hard = 0.03 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["double_acrostic", "homoteleuton"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["double_acrostic", "lipogram"]
+shares = { easy = 0.32, medium = 0.3, hard = 0.22 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["double_acrostic", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["double_acrostic", "prisoners_constraint"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["double_acrostic", "tautogram"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["double_acrostic", "univocalic"]
+shares = { easy = 0.02, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["epistrophe", "homoteleuton"]
+shares = { easy = 0.07, medium = 0.05, hard = 0.0 }
+reason = "The drawn closing word mostly breaks the homoteleuton."
+
+[[excluded]]
+rows = ["epistrophe", "lipogram"]
+shares = { easy = 0.45 }
+reason = "lipogram mostly removes under a tenth of the lexicon here, and the frame admits every word: redundant."
+
+[[excluded]]
+rows = ["epistrophe", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["epistrophe", "prisoners_constraint"]
+shares = { easy = 0.07, medium = 0.08, hard = 0.12 }
+reason = "The drawn closing word mostly breaks the prisoners_constraint."
+
+[[excluded]]
+rows = ["epistrophe", "tautogram"]
+shares = { easy = 0.05, medium = 0.03, hard = 0.0 }
+reason = "The drawn closing word mostly breaks the tautogram."
+
+[[excluded]]
+rows = ["epistrophe", "univocalic"]
+shares = { easy = 0.1, medium = 0.02, hard = 0.07 }
+reason = "The drawn closing word mostly breaks the univocalic."
+
+[[excluded]]
+rows = ["homoteleuton", "lipogram"]
+shares = { easy = 0.28 }
+reason = "One mostly removes under a tenth of the words the other admits: redundant."
+
+[[excluded]]
+rows = ["homoteleuton", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["homoteleuton", "prisoners_constraint"]
+shares = { easy = 0.18, medium = 0.33, hard = 0.08 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["homoteleuton", "reverse_snowball"]
+shares = { easy = 0.08, medium = 0.1, hard = 0.0 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["homoteleuton", "snowball"]
+shares = { easy = 0.27, medium = 0.42, hard = 0.33 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["homoteleuton", "tautogram"]
+shares = { easy = 0.1, medium = 0.15, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["homoteleuton", "telestich"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["homoteleuton", "univocalic"]
+shares = { easy = 0.15, medium = 0.18, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["lipogram", "liponym"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["lipogram", "tautogram"]
+shares = { easy = 0.37 }
+reason = "One mostly removes under a tenth of the words the other admits: redundant."
+
+[[excluded]]
+rows = ["lipogram", "telestich"]
+shares = { easy = 0.4, medium = 0.4, hard = 0.3 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["lipogram", "univocalic"]
+shares = { easy = 0.4 }
+reason = "One mostly removes under a tenth of the words the other admits: redundant."
+
+[[excluded]]
+rows = ["liponym", "pantoum"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "prisoners_constraint"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "reverse_snowball"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "sentence_length_constraint"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "single_sentence"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "snowball"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "snowball_sentence"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "tautogram"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "telestich"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["liponym", "univocalic"]
+shares = { easy = 0.0, medium = 0.0, hard = 0.0 }
+reason = "liponym forbids one word, under a tenth of what the other admits: always redundant."
+
+[[excluded]]
+rows = ["prisoners_constraint", "reverse_snowball"]
+shares = { hard = 0.0 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["prisoners_constraint", "tautogram"]
+shares = { easy = 0.13, medium = 0.32, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["prisoners_constraint", "telestich"]
+shares = { easy = 0.03, medium = 0.0, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["prisoners_constraint", "univocalic"]
+shares = { easy = 0.4, medium = 0.47, hard = 0.3 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["reverse_snowball", "tautogram"]
+shares = { easy = 0.15, medium = 0.25, hard = 0.1 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["reverse_snowball", "univocalic"]
+shares = { easy = 0.4, medium = 0.22, hard = 0.0 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["snowball", "tautogram"]
+shares = { easy = 0.42, hard = 0.47 }
+reason = "The shared words mostly lack a word of some length the progression needs."
+
+[[excluded]]
+rows = ["tautogram", "telestich"]
+shares = { easy = 0.08, medium = 0.13, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."
+
+[[excluded]]
+rows = ["tautogram", "univocalic"]
+shares = { easy = 0.12, medium = 0.05, hard = 0.0 }
+reason = "Fewer than 20 everyday words meet both in most draws."
+
+[[excluded]]
+rows = ["telestich", "univocalic"]
+shares = { easy = 0.07, medium = 0.02, hard = 0.0 }
+reason = "The shared words mostly lack a word for some letter of the target."

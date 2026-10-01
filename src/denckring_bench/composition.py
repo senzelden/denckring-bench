@@ -1,0 +1,343 @@
+"""Composition: one text, several constraints at once (spec D8).
+
+`data/composition.toml` gives every pool row a role:
+
+- `lexical`: its checker constrains each word alone, so the words it admits can be listed: a
+  lipogram, a univocalic, a tautogram. `admissible` lists them from the checker.
+- `frame`: its checker constrains lines, sentences or positions, and its construction
+  (`witnesses.FRAMES`) builds from any vocabulary: an acrostic, an anaphora, a sentence length.
+- `solo`: not composed.
+
+A composite is k distinct rows, at most one a frame, the rest lexical (`allowed_shape`). The
+file also lists the (frame, lexical) and lexical pairs excluded at a level, each with the share
+of 60 seeds at that level that yields a usable composite (`tests/test_composition.py` measures
+it: a pair under one half is excluded, and an excluded pair at or above it is stale).
+
+Each lexical component must remove at least `REDUNDANCY_SHARE` of the everyday words the
+others admit (`redundant`); a frame admits every word, so beside a frame alone a lexical
+component must remove a tenth of the lexicon. `composite_witness` builds a text meeting every
+component and the floor from the lexical components' shared vocabulary (at least
+`MIN_USABLE_WORDS` words), handed to the frame's construction or joined as prose, and checks
+it with every component's checker. Drawing and redrawing composites is the caller's (K2).
+"""
+
+import hashlib
+import json
+import tomllib
+from bisect import bisect_right
+from collections.abc import Sequence
+from functools import cache
+from itertools import combinations, cycle, islice
+from typing import Literal
+
+from denckring import check
+from denckring.core.protocol import Lang
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from denckring_bench.levels import Level, count_words
+from denckring_bench.mint import MIN_USABLE_WORDS, Instance, lexicon
+from denckring_bench.templates import MalformedTemplateFile, data_dir
+from denckring_bench.witnesses import DEFAULT_WORDS, FRAMES, NoWitness
+
+Role = Literal["lexical", "frame", "solo"]
+
+#: Each lexical component must remove at least this share of the words the others admit.
+REDUNDANCY_SHARE = 0.1
+
+#: A pair whose share of seeds yielding a usable composite is under this is excluded.
+MIN_PAIR_SHARE = 0.5
+
+
+class RowRole(BaseModel):
+    """One pool row's entry in `data/composition.toml`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    role: Role
+    #: One line: why the row has its role.
+    reason: str
+
+
+class ExcludedPair(BaseModel):
+    """A (frame, lexical) or lexical pair excluded at the levels its shares name."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    rows: tuple[str, str]
+    #: The measured share of seeds yielding a usable composite, at each level it is excluded.
+    shares: dict[Level, float]
+    #: One line: why so few draws compose.
+    reason: str
+
+    @model_validator(mode="after")
+    def _sorted_and_measured(self) -> "ExcludedPair":
+        if self.rows[0] >= self.rows[1]:
+            raise ValueError(f"rows must be two distinct ids in sorted order: {self.rows}")
+        if not self.shares:
+            raise ValueError("an excluded pair names at least one level")
+        for level, share in self.shares.items():
+            if not 0 <= share < MIN_PAIR_SHARE:
+                raise ValueError(f"{level}: a share of {share} is no reason to exclude")
+        return self
+
+
+class Composition(BaseModel):
+    """The parsed `data/composition.toml`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    roles: dict[str, RowRole]
+    excluded: tuple[ExcludedPair, ...]
+
+
+def _one_line(text: str) -> bool:
+    return "\n" not in text and bool(text.strip())
+
+
+def parse_composition(text: str, where: str) -> Composition:
+    """A composition file's text: `[rows.<id>]` tables and `[[excluded]]` entries only."""
+    data = tomllib.loads(text)
+    if not set(data) <= {"rows", "excluded"} or not isinstance(data.get("rows"), dict):
+        raise MalformedTemplateFile(f"{where}: expected [rows.<id>] tables and [[excluded]]")
+    roles: dict[str, RowRole] = {}
+    for pid, table in data["rows"].items():
+        try:
+            roles[pid] = RowRole.model_validate(table)
+        except ValueError as error:
+            raise MalformedTemplateFile(f"{where}: rows.{pid}: {error}") from error
+        if not _one_line(roles[pid].reason):
+            raise MalformedTemplateFile(f"{where}: rows.{pid}.reason: expected one line")
+    excluded: list[ExcludedPair] = []
+    seen: set[tuple[str, str]] = set()
+    for i, table in enumerate(data.get("excluded", [])):
+        try:
+            pair = ExcludedPair.model_validate(table)
+        except ValueError as error:
+            raise MalformedTemplateFile(f"{where}: excluded[{i}]: {error}") from error
+        if not _one_line(pair.reason):
+            raise MalformedTemplateFile(f"{where}: excluded[{i}].reason: expected one line")
+        if pair.rows in seen:
+            raise MalformedTemplateFile(f"{where}: excluded[{i}]: {pair.rows} listed twice")
+        seen.add(pair.rows)
+        kinds = sorted(roles[r].role if r in roles else "unclassified" for r in pair.rows)
+        if kinds not in (["frame", "lexical"], ["lexical", "lexical"]):
+            raise MalformedTemplateFile(f"{where}: excluded[{i}]: {pair.rows} are {kinds}")
+        excluded.append(pair)
+    return Composition(roles=roles, excluded=tuple(excluded))
+
+
+def _composition_file() -> str:
+    return data_dir().joinpath("composition.toml").read_text(encoding="utf-8")
+
+
+@cache
+def composition() -> Composition:
+    """The packaged composition data."""
+    return parse_composition(_composition_file(), "composition.toml")
+
+
+def composition_version() -> str:
+    """The SHA-256 of `data/composition.toml`, for a run manifest."""
+    return hashlib.sha256(_composition_file().encode("utf-8")).hexdigest()
+
+
+def role(procedure_id: str) -> Role:
+    """The row's role; `KeyError` for a row the file does not classify."""
+    return composition().roles[procedure_id].role
+
+
+def rows_with(wanted: Role) -> list[str]:
+    """Every row of the role, sorted."""
+    return sorted(pid for pid, entry in composition().roles.items() if entry.role == wanted)
+
+
+def pair_share(a: str, b: str, level: Level) -> float | None:
+    """The recorded share of an excluded pair at `level`; `None` if the pair is allowed."""
+    rows = (a, b) if a < b else (b, a)
+    for pair in composition().excluded:
+        if pair.rows == rows:
+            return pair.shares.get(level)
+    return None
+
+
+def composable_pairs() -> list[tuple[str, str]]:
+    """Every (frame, lexical) and lexical pair, each sorted, whatever the exclusions."""
+    frames, lexicals = rows_with("frame"), rows_with("lexical")
+    pairs = [tuple(sorted((f, x))) for f in frames for x in lexicals]
+    pairs += list(combinations(lexicals, 2))
+    return sorted((a, b) for a, b in pairs)
+
+
+def allowed_shape(procedure_ids: Sequence[str], level: Level) -> bool:
+    """Whether these rows may compose at `level`: at least two, distinct, none solo, at most
+    one frame, and no pair among them excluded at the level."""
+    if len(procedure_ids) < 2 or len(set(procedure_ids)) != len(procedure_ids):
+        return False
+    roles = [role(pid) for pid in procedure_ids]
+    if "solo" in roles or roles.count("frame") > 1:
+        return False
+    return all(pair_share(a, b, level) is None for a, b in combinations(procedure_ids, 2))
+
+
+def allowed_shapes(k: int, level: Level) -> list[tuple[str, ...]]:
+    """Every allowed set of k rows at `level`, each sorted, in sorted order."""
+    composable = rows_with("frame") + rows_with("lexical")
+    return [s for s in combinations(sorted(composable), k) if allowed_shape(s, level)]
+
+
+# --- vocabulary -----------------------------------------------------------------------------
+
+
+def _key(instance: Instance) -> tuple[str, Lang, str]:
+    return instance.procedure_id, instance.lang, json.dumps(instance.params, sort_keys=True)
+
+
+@cache
+def _admissible(procedure_id: str, lang: Lang, params_json: str) -> frozenset[str]:
+    words = lexicon(lang)
+    # One line per word; a word's offsets are [starts[i], starts[i] + len(word)).
+    starts = [0]
+    for word in words[:-1]:
+        starts.append(starts[-1] + len(word) + 1)
+    report = check(procedure_id, "\n".join(words), lang=lang, **json.loads(params_json))
+    if not report.satisfied and not report.violations:
+        raise ValueError(f"{procedure_id}: unsatisfied with no violation: not word-local")
+    rejected: set[int] = set()
+    for violation in report.violations:
+        if violation.offset is None:
+            raise ValueError(f"{procedure_id}: {violation.rule} has no offset: not word-local")
+        rejected.add(bisect_right(starts, violation.offset) - 1)
+    return frozenset(w for i, w in enumerate(words) if i not in rejected)
+
+
+def admissible(instance: Instance) -> frozenset[str]:
+    """The everyday words (`mint.lexicon`) a lexical component's checker passes alone.
+
+    Read from one check of the whole lexicon, a word per line, by the offsets of the
+    violations: for a word-local checker that is the verdict on each word alone, which
+    `tests/test_composition.py` confirms word by word for every lexical row at several draws
+    per level. A violation without an offset cannot be attributed, so it is refused.
+    """
+    if role(instance.procedure_id) != "lexical":
+        raise ValueError(f"{instance.procedure_id} is not a lexical row")
+    return _admissible(*_key(instance))
+
+
+def _lexicals(components: Sequence[Instance]) -> list[Instance]:
+    return [c for c in components if role(c.procedure_id) == "lexical"]
+
+
+@cache
+def _order(lang: Lang) -> dict[str, int]:
+    return {w: i for i, w in enumerate(lexicon(lang))}
+
+
+def _shared(components: Sequence[Instance]) -> frozenset[str]:
+    sets = [admissible(c) for c in _lexicals(components)]
+    if not sets:
+        return frozenset(lexicon(components[0].lang))
+    return frozenset.intersection(*sets)
+
+
+def shared_vocabulary(components: Sequence[Instance]) -> tuple[str, ...]:
+    """The everyday words every lexical component admits, in lexicon order (all of the
+    lexicon if none is lexical: a frame admits every word)."""
+    if not components:
+        raise ValueError("no components")
+    return tuple(sorted(_shared(components), key=_order(components[0].lang).__getitem__))
+
+
+def removed_share(component: Instance, others: Sequence[Instance]) -> float:
+    """The share of the words `others` admit that the lexical `component` rejects; 0 when the
+    others admit none."""
+    if not others:
+        raise ValueError("no other components")
+    theirs = _shared(others)
+    if not theirs:
+        return 0.0
+    return len(theirs - admissible(component)) / len(theirs)
+
+
+def redundant(components: Sequence[Instance]) -> list[Instance]:
+    """The lexical components that remove under `REDUNDANCY_SHARE` of the everyday words the
+    other components admit (spec D8); a draw with any is redrawn."""
+    out = []
+    for i, component in enumerate(components):
+        if role(component.procedure_id) != "lexical":
+            continue
+        others = [*components[:i], *components[i + 1 :]]
+        if removed_share(component, others) < REDUNDANCY_SHARE:
+            out.append(component)
+    return out
+
+
+# --- the witness ----------------------------------------------------------------------------
+
+
+def composite_floor(components: Sequence[Instance]) -> int | None:
+    """The composite's word floor: the components' common floor when every one carries one
+    (each is an open row above easy), else none (spec D8: a floor only when every component is
+    open)."""
+    floors = [c.word_floor for c in components]
+    if None in floors:
+        return None
+    if len(set(floors)) != 1:
+        raise ValueError(f"components minted at different floors: {floors}")
+    return floors[0]
+
+
+def _check_shape(components: Sequence[Instance], lang: Lang) -> None:
+    if not components:
+        raise ValueError("no components")
+    if any(c.lang != lang for c in components) or len({c.level for c in components}) != 1:
+        raise ValueError("components must share the language and the level")
+    pids = [c.procedure_id for c in components]
+    roles = [role(pid) for pid in pids]
+    if len(set(pids)) != len(pids) or "solo" in roles or roles.count("frame") > 1:
+        raise ValueError(f"not a composite shape: {list(zip(pids, roles, strict=True))}")
+    if "lexical" not in roles:
+        raise ValueError("a composite needs a lexical component")
+
+
+def _prose(vocab: Sequence[str], count: int) -> str:
+    return " ".join(islice(cycle(vocab), count)) + "."
+
+
+def composite_witness(components: Sequence[Instance], lang: Lang) -> str:
+    """A text meeting every component's checker and the composite floor, or `NoWitness`.
+
+    The lexical components' shared vocabulary must hold at least `MIN_USABLE_WORDS` everyday
+    words; it is handed to the frame's construction or, with no frame, joined as prose, to the
+    floor (`composite_floor`) or `witnesses.DEFAULT_WORDS`. Redundancy is not judged here
+    (`redundant`). `ValueError` for components that are no composite shape.
+    """
+    _check_shape(components, lang)
+    vocab = shared_vocabulary(components)
+    if len(vocab) < MIN_USABLE_WORDS:
+        raise NoWitness(f"{len(vocab)} shared everyday words, {MIN_USABLE_WORDS} needed")
+    floor = composite_floor(components)
+    count = floor or DEFAULT_WORDS
+    frames = [c for c in components if role(c.procedure_id) == "frame"]
+    if frames:
+        text = FRAMES[frames[0].procedure_id](frames[0], vocab, count)
+    else:
+        text = _prose(vocab, count)
+    for component in components:
+        report = check(component.procedure_id, text, lang=lang, **component.params)
+        if not report.satisfied:
+            rules = sorted({v.rule for v in report.violations})
+            raise NoWitness(f"{component.procedure_id} rejects the construction: {rules}")
+    if floor is not None and count_words(text, lang) < floor:
+        raise NoWitness(f"the construction is under the floor of {floor}")
+    return text
+
+
+def usable(components: Sequence[Instance], lang: Lang) -> bool:
+    """Whether a draw yields a composite: no component redundant, and a witness."""
+    if redundant(components):
+        return False
+    try:
+        composite_witness(components, lang)
+    except NoWitness:
+        return False
+    return True

@@ -556,6 +556,20 @@ component violations, and redraw totals.
 **Cost.** A composite's difficulty is partly its rarest skill: a lipogram in `e` with anything is
 at least as hard as the lipogram. The per-component rates are what keep that visible.
 
+**Built 2026-10-01 (K1: data and witnesses).** `data/composition.toml` and `composition.py`. Of
+the 44 pool rows 9 are lexical, 13 frame (`witnesses.FRAMES`, which build the single-row witness
+unchanged when given no vocabulary) and 22 solo; monoconsonantal is solo because its ten or so
+words per consonant are under 20 alone. A row's admissible words are read from one check of the
+lexicon, a word per line, by the violations' offsets; the word-locality test confirms that equals
+the word-by-word verdict at three draws per level. A frame admits every word, so beside a frame
+alone a lexical component must remove a tenth of the lexicon; liponym therefore never composes
+(it removes one word) and every pair with it is excluded at share 0. A pair's share counts a seed
+as yielding when no component is redundant and the witness passes. 98 of the 153 (frame,
+lexical) and lexical pairs are excluded at one level or more, leaving 63, 73 and 67 allowed pairs
+and 65, 92 and 73 allowed three-row shapes at easy, medium and hard. The positional frames
+(acrostic, telestich, double acrostic, anaphora, epistrophe) survive with almost no lexical row,
+since their target or fixed word is drawn without regard to the other constraint.
+
 ### D9. Transforms: rewrite a given text by a mechanical rule (added 2026-10-01)
 
 **Why.** A constrained-writing task lets the model choose its words; a transform does not. The
