@@ -22,6 +22,11 @@ order, the floor line when the composite has a floor, and the fence instruction.
 feedback gives the composite's lead and score, a missed floor, then each constraint by number,
 met or with its score and violations (capped per constraint as above). Both are versioned by
 `COMPOSITE_TEMPLATE_VERSION`; a composite's format message is the single row's.
+
+A transform instance (spec D9) is its row's transform template (`data/transforms.<lang>.toml`)
+rendered with its parameters, then its source text in a fenced block under a label, then the
+fence instruction; it never has a floor. Its repair feedback is the single row's. The transform
+text, with the drawing constants, is versioned by `TRANSFORM_TEMPLATE_VERSION`.
 """
 
 import json
@@ -48,6 +53,12 @@ FEEDBACK_TEMPLATE_VERSION: str = "5"
 #: R61); recorded in a composite run's manifest. Single-row text is versioned above.
 COMPOSITE_TEMPLATE_VERSION: str = "1"
 
+#: Bump whenever the transform wrapper (`_SOURCE_LABEL`), the transform template file
+#: (`data/transforms.<lang>.toml`) or the transform drawing constants
+#: (`transforms.drawing_constants`) change; recorded in a transform run's manifest. A test pins
+#: it to all three.
+TRANSFORM_TEMPLATE_VERSION: str = "1"
+
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
 
@@ -61,6 +72,9 @@ _FENCE_INSTRUCTION: dict[Lang, str] = {
         "with nothing else inside the block."
     ),
 }
+
+#: The label over a transform's source block (spec D9).
+_SOURCE_LABEL: dict[Lang, str] = {"en": "Source text:"}
 
 #: The wrapper line stating an instance's word floor (`levels`).
 #: Numerals are named because they are the one plausible thing `levels.count_words` skips.
@@ -136,6 +150,8 @@ def render_prompt(instance: Instance | Composite) -> str:
     instance has one, then the fence instruction; a composite's wrapper for a composite."""
     if isinstance(instance, Composite):
         return _render_composite(instance)
+    if instance.suite == "transforms":
+        return _render_transform(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     if instance.word_floor is None:
@@ -144,6 +160,16 @@ def render_prompt(instance: Instance | Composite) -> str:
     if floor is None:
         raise ValueError(f"no word-floor wrapper for language {instance.lang!r}")
     return f"{hint}\n\n{floor.format(floor=instance.word_floor)}\n\n{instruction}"
+
+
+def _render_transform(instance: Instance) -> str:
+    lang = instance.lang
+    label = _SOURCE_LABEL.get(lang)
+    if label is None:
+        raise ValueError(f"no transform wrapper for language {lang!r}")
+    task = render_hint(instance.procedure_id, lang, instance.params, suite="transforms")
+    source = instance.params["source"]
+    return f"{task}\n\n{label}\n```\n{source}\n```\n\n{_fence_instruction(lang)}"
 
 
 def _composite_text(lang: Lang) -> dict[str, str]:

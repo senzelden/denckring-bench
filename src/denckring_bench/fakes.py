@@ -16,6 +16,10 @@ by (`composition.composite_witness`), never cut, so a composite fake run passes 
 every level. `breaking_fake` answers each composite with a text that meets every component but
 one and the floor (`broken_witness`), so its joint pass rate is 0 and its component pass rate
 (k - 1) / k.
+
+Transforms (spec D9): `apply_fake` answers each transform instance with `denckring.apply`'s
+output on its source (`transforms.answer`, proven when it was minted), so a transform fake run
+passes everything at every level.
 """
 
 from collections import deque
@@ -37,6 +41,7 @@ from denckring_bench.mint import Instance
 from denckring_bench.models import FakeModel
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
+from denckring_bench.transforms import answer
 from denckring_bench.witnesses import DEFAULT_WORDS, NoWitness, witness
 
 #: What a minted instance (no golden text) gets: well formed, but expected to fail its checker.
@@ -177,3 +182,23 @@ def breaking_fake(instances: Sequence[Task]) -> FakeModel:
         return responses[prompt]
 
     return FakeModel(respond, id="breaking-fake")
+
+
+def apply_fake(instances: Sequence[Task]) -> FakeModel:
+    """A `FakeModel` that answers each transform instance's prompt with `transforms.answer`, its
+    `denckring.apply` output, in a fence (every third with commentary around it). Any other
+    instance, and every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
+    """
+    responses: dict[str, str] = {}
+    for index, instance in enumerate(instances, start=1):
+        answer_text = PLACEHOLDER
+        if isinstance(instance, Instance) and instance.suite == "transforms":
+            answer_text = _fenced(answer(instance), index)
+        responses[render_prompt(instance)] = answer_text
+
+    def respond(prompt: str) -> str:
+        if prompt not in responses and is_feedback(prompt):
+            return PLACEHOLDER
+        return responses[prompt]
+
+    return FakeModel(respond, id="apply-fake")

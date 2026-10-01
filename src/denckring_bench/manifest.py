@@ -35,6 +35,11 @@ the mean component pass rate, the pass rate per row as a component and the redra
 composite-only fields are left out of the JSON when unset, so a single-row record, manifest and
 aggregate serialise exactly as before composites.
 
+**Transforms** (spec D9, `transforms`). A transform run is its own suite: its records are
+transform instances only, graded by their row's checker as single rows are, and its aggregates
+are the single-row ones over them, plus `by_row`. Its manifest records `suite` and
+`transform_template_version`; a constraints run omits both, and `by_row`, from the JSON.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -267,6 +272,12 @@ class Manifest(BaseModel):
     #: `prompts.COMPOSITE_TEMPLATE_VERSION`, the composite wrapper and feedback (ruling R61);
     #: with `compose` only.
     composite_template_version: str | None = None
+    #: `"transforms"` for a transform run (spec D9); `None`, and omitted from the JSON, for a
+    #: constraints run (and every result written before transforms).
+    suite: Literal["transforms"] | None = None
+    #: `prompts.TRANSFORM_TEMPLATE_VERSION`: the transform wrapper, templates and drawing
+    #: constants; with `suite` only.
+    transform_template_version: str | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -277,14 +288,24 @@ class Manifest(BaseModel):
             )
         if self.compose is not None and self.compose < 2:
             raise ValueError(f"a composite run composes at least 2 rows, not {self.compose}")
+        if (self.suite is None) != (self.transform_template_version is None):
+            raise ValueError("suite and transform_template_version go together")
+        if self.suite is not None and self.compose is not None:
+            raise ValueError("transforms are not composed (spec D9)")
         return self
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), _COMPOSITE_MANIFEST_FIELDS)
+        return _omit_none(handler(self), _OPTIONAL_MANIFEST_FIELDS)
 
 
-_COMPOSITE_MANIFEST_FIELDS = ("compose", "composition_version", "composite_template_version")
+_OPTIONAL_MANIFEST_FIELDS = (
+    "compose",
+    "composition_version",
+    "composite_template_version",
+    "suite",
+    "transform_template_version",
+)
 
 
 def _rate(numerator: float, denominator: int) -> float | None:
@@ -481,10 +502,13 @@ class Aggregates(BaseModel):
     #: A composite run's own aggregates (spec D8); `None`, and omitted from the JSON, when no
     #: record is a composite.
     composite: CompositeAggregates | None = None
+    #: The bench's verdict per row of a transform run (spec D9); `None`, and omitted from the
+    #: JSON, when no record is a transform.
+    by_row: dict[str, Breakdown] | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), ("composite",))
+        return _omit_none(handler(self), ("composite", "by_row"))
 
     @model_validator(mode="before")
     @classmethod
@@ -559,6 +583,11 @@ class Aggregates(BaseModel):
                 if any(isinstance(r.instance, Composite) for r in records)
                 else None
             ),
+            by_row=(
+                _group(records, lambda r: _name(r.instance))
+                if any(_suite(r.instance) == "transforms" for r in records)
+                else None
+            ),
         )
 
 
@@ -593,6 +622,11 @@ def _rounds_to_satisfy(record: InstanceRecord) -> int | None:
 
 def _name(instance: Instance | Composite) -> str:
     return instance.name if isinstance(instance, Composite) else instance.procedure_id
+
+
+def _suite(instance: Instance | Composite) -> str | None:
+    """`"transforms"` for a transform instance; `None` for a constraints one or a composite."""
+    return None if isinstance(instance, Composite) else instance.suite
 
 
 def _repair_at_k(
@@ -701,6 +735,20 @@ class RunResult(BaseModel):
                 raise ValueError(
                     f"{_name(record.instance)}: a record of k = {found or 1} in a run of "
                     f"compose = {k or 1}"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _records_match_suite(self) -> "RunResult":
+        """Every record is of the manifest's suite (spec D9): transforms in a transform run, and
+        none in a constraints run (`suite` unset)."""
+        suite = self.manifest.suite
+        for record in self.records:
+            found = _suite(record.instance)
+            if found != suite:
+                raise ValueError(
+                    f"{_name(record.instance)}: a {found or 'constraints'} record in a "
+                    f"{suite or 'constraints'} suite run"
                 )
         return self
 

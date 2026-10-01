@@ -20,6 +20,10 @@ looked up.
 Parameters a template deliberately leaves unstated are listed, each with its reason, in
 `data/prompt_omissions.toml` (`omissions()`); a test holds every row's parameters to "stated or
 listed".
+
+The transform suite (spec D9) has its own templates, `data/transforms.<lang>.toml`, one per
+transform row, rendered by the same rule (`render_hint(..., suite="transforms")`). They live
+apart so the constraints templates, and the version pinned to their hash, never move with them.
 """
 
 import tomllib
@@ -28,10 +32,14 @@ from functools import cache
 from importlib.resources import files
 from importlib.resources.abc import Traversable
 from string import Formatter
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple, get_args
 
 from denckring.core.protocol import Lang
 from denckring.core.registry import get
+
+#: The benchmark's suites (spec D9): constrained writing, and rewriting a given source text.
+Suite = Literal["constraints", "transforms"]
+SUITES: tuple[Suite, ...] = get_args(Suite)
 
 #: Rows whose prompt cannot be one template: `multiple_constraint` would need each named
 #: constraint's own hint rendered from its `constraint_params`.
@@ -98,13 +106,27 @@ def parse_templates(text: str, lang: str, where: str) -> dict[str, str]:
     return _strings(data[lang], f"{where}: {lang}")
 
 
-@cache
-def templates(lang: Lang) -> Mapping[str, str]:
-    """Every template in `lang`, by procedure id; empty for a language with no file."""
-    path = template_path(lang)
+def _load(path: Traversable, lang: Lang) -> Mapping[str, str]:
     if not path.is_file():
         return {}
     return parse_templates(path.read_text(encoding="utf-8"), lang, path.name)
+
+
+@cache
+def templates(lang: Lang) -> Mapping[str, str]:
+    """Every template in `lang`, by procedure id; empty for a language with no file."""
+    return _load(template_path(lang), lang)
+
+
+def transform_template_path(lang: Lang) -> Traversable:
+    """The packaged transform template file for `lang` (spec D9)."""
+    return data_dir().joinpath(f"transforms.{lang}.toml")
+
+
+@cache
+def transform_templates(lang: Lang) -> Mapping[str, str]:
+    """Every transform template in `lang`, by procedure id; empty for a language with no file."""
+    return _load(transform_template_path(lang), lang)
 
 
 class Omissions(NamedTuple):
@@ -137,9 +159,11 @@ def omissions() -> Omissions:
     return parse_omissions(path.read_text(encoding="utf-8"), path.name)
 
 
-def template(procedure_id: str, lang: Lang) -> str | None:
-    """The row's template in `lang`, or `None` if it has none (an empty one counts as none)."""
-    return templates(lang).get(procedure_id) or None
+def template(procedure_id: str, lang: Lang, suite: Suite = "constraints") -> str | None:
+    """The row's template in `lang` for `suite`, or `None` if it has none (an empty one counts
+    as none)."""
+    table = templates(lang) if suite == "constraints" else transform_templates(lang)
+    return table.get(procedure_id) or None
 
 
 def placeholders(text: str) -> list[str]:
@@ -154,12 +178,15 @@ def show(value: Any) -> str:
     return str(value)
 
 
-def render_hint(procedure_id: str, lang: Lang, params: Mapping[str, Any]) -> str:
-    """The row's template in `lang` filled from `params` validated as `check` would."""
+def render_hint(
+    procedure_id: str, lang: Lang, params: Mapping[str, Any], suite: Suite = "constraints"
+) -> str:
+    """The row's template in `lang` for `suite` filled from `params` validated as `check`
+    would."""
     procedure = get(procedure_id)  # an unknown id raises `UnknownProcedure`, as `check` does
     if procedure_id in COMPOSITES:
         raise CompositeTemplate(procedure_id)
-    text = template(procedure_id, lang)
+    text = template(procedure_id, lang, suite)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
     values = dict(procedure.parse_params(dict(params)))

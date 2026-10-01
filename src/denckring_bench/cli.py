@@ -13,7 +13,7 @@ from denckring.lang import get_pack
 
 from denckring_bench import __version__
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
-from denckring_bench.fakes import golden_fake, witness_fake
+from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import mintable_pool
@@ -31,6 +31,8 @@ from denckring_bench.models import (
 )
 from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.run import Origin, plan_instances, run
+from denckring_bench.templates import SUITES, Suite
+from denckring_bench.transforms import SOURCE_WORDS, transform_rows
 from denckring_bench.upstream import upstream_source
 
 #: Tokens `--num-ctx` must hold beyond `--max-tokens`: the prompt, and a repair chain's earlier
@@ -72,6 +74,12 @@ def _lang(value: str, *, prompts_only: bool = False) -> Lang:
 def _level(value: str) -> Level:
     if value not in LEVELS:
         raise typer.BadParameter(f"must be one of {', '.join(LEVELS)}", param_hint="--level")
+    return value
+
+
+def _suite(value: str) -> Suite:
+    if value not in SUITES:
+        raise typer.BadParameter(f"must be one of {', '.join(SUITES)}", param_hint="--suite")
     return value
 
 
@@ -207,6 +215,14 @@ def run_command(
             "text meeting that many constraints at once (composites, as many as a single run).",
         ),
     ] = 1,
+    suite: Annotated[
+        str,
+        typer.Option(
+            help="constraints (default): write a text under a constraint; transforms: rewrite a "
+            "given source text by a mechanical rule (its own headline; --level sets the source "
+            "length: 40, 120 or 300 words)."
+        ),
+    ] = "constraints",
     allow_unreleased_upstream: Annotated[
         bool,
         typer.Option(
@@ -220,6 +236,8 @@ def run_command(
     """
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
+    checked_suite = _suite(suite)
+    transforms = checked_suite == "transforms"
     local = _backend(backend) == "ollama"
     if fake and local:
         raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
@@ -248,6 +266,12 @@ def run_command(
     if fixture_params and compose != 1:
         # A fixture instance is one golden case's task; composites are minted.
         raise typer.BadParameter("a fixture run does not compose", param_hint="--compose")
+    if transforms and compose != 1:
+        # Spec D9: transforms are their own suite and are not composed.
+        raise typer.BadParameter("transforms are not composed", param_hint="--compose")
+    if transforms and fixture_params:
+        # A transform is minted with its source; no golden case carries one to the prompt.
+        raise typer.BadParameter("transforms are minted only", param_hint="--fixture-params")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
@@ -255,7 +279,7 @@ def run_command(
         max_tokens=max_tokens, effort=None if local else _effort(effort or "high")
     )
     origin: Origin = "fixture" if fixture_params else "minted"
-    rows, excluded = mintable_pool(checked_lang)
+    rows, excluded = transform_rows(checked_lang) if transforms else mintable_pool(checked_lang)
     try:
         plan = plan_instances(
             rows,
@@ -265,6 +289,7 @@ def run_command(
             origin=origin,
             level=checked_level,
             compose=compose,
+            suite=checked_suite,
         )
     except NoComposite as error:
         # Before any model call: an error, never a silent skip (spec D8).
@@ -294,7 +319,10 @@ def run_command(
     # Each repair round is one more call for every instance still unsatisfied.
     most = len(plan) * (1 + repair_rounds)
     calls = f"{len(plan)}" if most == len(plan) else f"{len(plan)} to {most}"
-    if fake:
+    if fake and transforms:
+        # A transform's answer is `apply`'s, proven when it was minted.
+        client = apply_fake(plan)
+    elif fake:
         # A composite has no golden text; its witness is the one it was proven by.
         golden = checked_level == "easy" and compose == 1
         client = golden_fake(plan) if golden else witness_fake(plan)
@@ -347,6 +375,7 @@ def run_command(
         repair_rounds=repair_rounds,
         level=checked_level,
         compose=compose,
+        suite=checked_suite,
     )
     result.write(path)
     journal.unlink()
@@ -370,7 +399,11 @@ def _connect_ollama(
 
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
-    typer.echo(f"level={result.manifest.level} word floor={result.manifest.word_floor}")
+    level = result.manifest.level
+    if result.manifest.suite == "transforms":
+        typer.echo(f"suite=transforms level={level} source words={SOURCE_WORDS[level]}")
+    else:
+        typer.echo(f"level={level} word floor={result.manifest.word_floor}")
     typer.echo(
         f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
@@ -395,6 +428,9 @@ def _summary(result: RunResult, path: Path) -> None:
         )
         rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in parts.by_row.items())
         typer.echo(f"component pass@1 by row (scored/pass@1): {rows}")
+    if agg.by_row is not None:
+        rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_row.items())
+        typer.echo(f"pass@1 by row (scored/pass@1): {rows}")
     shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
     typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
     classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())

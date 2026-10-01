@@ -13,6 +13,9 @@ the row's default applies. Each placeholder is drawn, in sorted name order, by
 
 A row with a required parameter its hint does not state (a `source` text, a data blob) is
 `Unmintable` too: without the value there is no task to check, and the prompt cannot carry it.
+The transform suite (spec D9, `transforms`) is the one exception: its prompts carry a source
+text beside the task, so there `source` is the channel parameter (`CHANNELS`), drawn by the
+suite rather than stated by a placeholder.
 
 Levels (`levels`): easy is the draw above, unchanged. At medium and hard a row's generator is
 seeded with the level too (`"{seed}:{procedure_id}:{lang}:{level}"`), so levels draw
@@ -36,10 +39,16 @@ from denckring.core.errors import MissingCapability
 from denckring.core.protocol import Lang
 from denckring.core.registry import get
 from denckring.lang import get_pack
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from denckring_bench.levels import Level, word_floor
-from denckring_bench.templates import NoPromptTemplate, placeholders, template
+from denckring_bench.templates import NoPromptTemplate, Suite, placeholders, template
 from denckring_bench.tiers import Exclusion, Row, met_cases, phase1_pool
 
 #: The most common SCOWL band: everyday words, so a drawn target is a fair thing to ask for.
@@ -70,6 +79,9 @@ class Instance(BaseModel):
     #: The word floor the prompt states and the grade enforces (`levels`); `None` at easy and
     #: for a shaped row.
     word_floor: int | None = None
+    #: `"transforms"` for a transform instance (spec D9: `params` carry its `source` text); `None`,
+    #: and omitted from the JSON, for a constraints instance, so its JSON is what it always was.
+    suite: Literal["transforms"] | None = None
 
     @model_validator(mode="after")
     def _floor_fits_level(self) -> "Instance":
@@ -77,7 +89,20 @@ class Instance(BaseModel):
             raise ValueError(f"an easy instance has no floor, and a floor is positive: {self!r}")
         if self.origin == "fixture" and self.level != "easy":
             raise ValueError("a fixture instance is the golden case's task: easy only")
+        if self.suite == "transforms" and (
+            self.origin != "minted"
+            or self.word_floor is not None
+            or not isinstance(self.params.get("source"), str)
+        ):
+            raise ValueError("a transform instance is minted, has a source text and no floor")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_suite(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and data.get("suite") is None:
+            data.pop("suite", None)
+        return data
 
 
 class Unmintable(Exception):
@@ -596,18 +621,30 @@ def draw_params(procedure_id: str, lang: Lang, rng: random.Random, level: Level)
     }
 
 
+#: Parameters a suite's prompt carries beside its template rather than in a placeholder: the
+#: transform suite's source text (spec D9), shown in its own block after the task.
+CHANNELS: dict[Suite, frozenset[str]] = {
+    "constraints": frozenset(),
+    "transforms": frozenset({"source"}),
+}
+
+
 @cache
-def _placeholder_schemas(procedure_id: str, lang: Lang) -> tuple[tuple[str, ...], dict[str, Any]]:
-    """The row's placeholder names, sorted, and its parameters' JSON schemas (read only)."""
+def _placeholder_schemas(
+    procedure_id: str, lang: Lang, suite: Suite = "constraints"
+) -> tuple[tuple[str, ...], dict[str, Any]]:
+    """The row's placeholder names in `suite`'s template, sorted, and its parameters' JSON
+    schemas (read only)."""
     procedure = get(procedure_id)
-    text = template(procedure_id, lang)
+    text = template(procedure_id, lang, suite)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
     names = sorted(set(placeholders(text)))
     schema = procedure.params_schema()
-    for name in sorted(set(schema.get("required", ())) - set(names)):
+    for name in sorted(set(schema.get("required", ())) - set(names) - CHANNELS[suite]):
         # Ledger R18: a required value the hint cannot state (a `source` text, a data blob)
-        # would make an unanswerable prompt, so the row cannot be minted in Phase 1.
+        # would make an unanswerable prompt, so the row cannot be minted in Phase 1. The
+        # suite's channel (a transform's source) is carried beside the template instead.
         raise Unmintable(procedure_id, name, "required but not stated in the hint")
     return tuple(names), schema.get("properties", {})
 

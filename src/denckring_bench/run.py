@@ -74,13 +74,17 @@ from denckring_bench.prompts import (
     FEEDBACK_TEMPLATE_VERSION,
     FORMAT_REPAIR_STATUSES,
     PROMPT_TEMPLATE_VERSION,
+    TRANSFORM_TEMPLATE_VERSION,
     render_composite_feedback,
     render_feedback,
     render_format_feedback,
     render_prompt,
 )
 from denckring_bench.taxonomy import taxonomy_version
+from denckring_bench.templates import Suite
 from denckring_bench.tiers import Exclusion, Row
+from denckring_bench.transforms import mint_transform
+from denckring_bench.transforms import word_source as transform_word_source
 from denckring_bench.upstream import bench_source, upstream_source
 
 __all__ = [
@@ -151,6 +155,7 @@ def plan_instances(
     origin: Origin,
     level: Level = "easy",
     compose: Literal[1] = 1,
+    suite: Suite = "constraints",
 ) -> list[Instance]: ...
 
 
@@ -164,6 +169,7 @@ def plan_instances(
     origin: Origin,
     level: Level = "easy",
     compose: int,
+    suite: Suite = "constraints",
 ) -> Sequence[Task]: ...
 
 
@@ -176,6 +182,7 @@ def plan_instances(
     origin: Origin,
     level: Level = "easy",
     compose: int = 1,
+    suite: Suite = "constraints",
 ) -> Sequence[Task]:
     """Rows in pool order, then index. A fixture plan is every fixture instance; `n` is unused,
     and so is `level`, which must be easy: a fixture instance is its golden case's own task.
@@ -183,9 +190,21 @@ def plan_instances(
     With `compose` k > 1, `len(rows) * n` composites of k rows drawn from `rows` (spec D8: as
     many as a single run at that `n`), the i-th from `composite_seed(seed, k, i)`; at k = 1 the
     plan is the single-row one, unchanged.
+
+    With `suite="transforms"` (spec D9), `rows` are transform rows and each instance is minted
+    by `transforms.mint_transform` from the same instance seeds; transforms are minted, never
+    from fixtures, and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
+    if suite == "transforms":
+        if origin != "minted" or compose != 1:
+            raise ValueError("transforms are minted and not composed (spec D9)")
+        return [
+            mint_transform(row.procedure_id, lang, instance_seed(seed, index), level)
+            for row in rows
+            for index in range(n)
+        ]
     if origin == "fixture":
         if level != "easy":
             raise ValueError(f"a fixture run is easy only, not {level!r}")
@@ -311,6 +330,7 @@ def run_instance(
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
         instance, model, params, repair_rounds
     )
+    transform = instance.suite == "transforms"
     return InstanceRecord(
         instance=instance,
         row_external_proof=row.external_proof,
@@ -322,8 +342,13 @@ def run_instance(
         report=_stored(instance, reports)[0],
         repairs=repairs,
         length=length,
-        row_shape=recorded_shape(row.procedure_id),
-        level_proof=level_proof(row.procedure_id, instance.level),
+        # A transform's length is its rule's (spec D9), and its proof `apply`, checked at minting.
+        row_shape="shaped" if transform else recorded_shape(row.procedure_id),
+        level_proof=(
+            (None if instance.level == "easy" else "construction")
+            if transform
+            else level_proof(row.procedure_id, instance.level)
+        ),
     )
 
 
@@ -405,6 +430,7 @@ def run(
     repair_rounds: int = 0,
     level: Level = "easy",
     compose: int = 1,
+    suite: Suite = "constraints",
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -413,7 +439,8 @@ def run(
     `FileExistsError`); on any exception the journal keeps what was done and the exception
     propagates. `repair_rounds` bounds the feedback rounds per instance (0: single-turn).
     `level` is the difficulty (`levels`); a fixture run is easy only. `compose` k > 1 runs
-    composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged.
+    composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged. `suite`
+    `"transforms"` runs the transform suite over transform `rows` (spec D9).
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -427,7 +454,7 @@ def run(
         raise ValueError("the run clock must return a timezone-aware datetime")
     by_id = {row.procedure_id: row for row in rows}
     plan = plan_instances(
-        rows, lang=lang, seed=seed, n=n, origin=origin, level=level, compose=compose
+        rows, lang=lang, seed=seed, n=n, origin=origin, level=level, compose=compose, suite=suite
     )
     if limit is not None:
         plan = plan[:limit]
@@ -438,6 +465,8 @@ def run(
     upstream = upstream_source()
     bench = bench_source()
     composed = compose if compose != 1 else None
+    transforms = suite == "transforms"
+    words = transform_word_source(lang) if transforms else word_source(lang, level)
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -452,12 +481,12 @@ def run(
             lang=lang,
             origin=origin,
             level=level,
-            word_floor=WORD_FLOORS[level],
+            word_floor=None if transforms else WORD_FLOORS[level],
             levels_version=levels_version(),
             prompt_template_version=PROMPT_TEMPLATE_VERSION,
             repair_rounds=repair_rounds,
             feedback_template_version=FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
-            word_source=word_source(lang, level) if origin == "minted" else None,
+            word_source=words if origin == "minted" else None,
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
             python_version=platform.python_version(),
@@ -467,6 +496,8 @@ def run(
             compose=composed,
             composition_version=composition_version() if composed else None,
             composite_template_version=COMPOSITE_TEMPLATE_VERSION if composed else None,
+            suite="transforms" if transforms else None,
+            transform_template_version=TRANSFORM_TEMPLATE_VERSION if transforms else None,
         )
 
     records: list[InstanceRecord] = []
