@@ -129,11 +129,12 @@ def witness_fake(instances: Sequence[Task]) -> FakeModel:
     return FakeModel(respond, id="witness-fake")
 
 
-def broken_witness(composite: Composite) -> tuple[int, str]:
+def broken_witness(composite: Composite, only: int | None = None) -> tuple[int, str]:
     """A text meeting every component of `composite` but one, and its floor, with the index of
     the component it breaks; `NoWitness` if none is found.
 
-    The broken component is a lexical one, the first that works in component order. The text
+    The broken component is a lexical one: the first that works in component order, or with
+    `only` the component at that index. The text
     is the other components' construction (`composition.construct`) from the words they all
     admit, first from only those the broken component rejects, then from all of them with
     those first; each candidate is checked, so the claim holds whatever the construction does.
@@ -141,7 +142,7 @@ def broken_witness(composite: Composite) -> tuple[int, str]:
     lang, parts = composite.lang, composite.components
     count = composite.word_floor or DEFAULT_WORDS
     for index, target in enumerate(parts):
-        if role(target.procedure_id) != "lexical":
+        if role(target.procedure_id) != "lexical" or only not in (None, index):
             continue
         others = [c for i, c in enumerate(parts) if i != index]
         vocab = shared_vocabulary(others)

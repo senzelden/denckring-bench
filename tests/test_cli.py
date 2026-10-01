@@ -8,6 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from denckring_bench import cli as cli_module
+from denckring_bench import composition as composition_module
 from denckring_bench import run as run_module
 from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
@@ -23,6 +24,7 @@ from denckring_bench.models import (
 )
 from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_LANGS, render_prompt
 from denckring_bench.upstream import UpstreamSource
+from denckring_bench.witnesses import NoWitness
 
 PARAMS = SamplingParams(max_tokens=64)
 
@@ -506,3 +508,18 @@ def test_compose_combines_with_repair_rounds(tmp_path: Path) -> None:
         "medium",
         1,
     )
+
+
+def test_a_plan_that_cannot_compose_is_a_clean_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def never(parts: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
+        raise NoWitness("scripted")
+
+    monkeypatch.setattr(composition_module, "compose", never)
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--compose", "2", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2, result.output  # an uncaught exception exits 1
+    assert "error: cannot plan --compose 2" in result.output and "Traceback" not in result.output
+    assert not out.exists()

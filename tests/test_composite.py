@@ -17,15 +17,25 @@ from denckring_bench.composition import (
     NoComposite,
     Task,
     allowed_shapes,
+    compose,
     composite_floor,
     composite_witness,
     composition_version,
+    eligible_rows,
+    first_row,
     mint_composite,
     role,
 )
-from denckring_bench.fakes import PLACEHOLDER, breaking_fake, witness_fake
+from denckring_bench.fakes import PLACEHOLDER, breaking_fake, broken_witness, witness_fake
 from denckring_bench.levels import LEVELS, LengthVerdict, Level, count_words
-from denckring_bench.manifest import InstanceRecord, Manifest, RunResult, bench_score, passed
+from denckring_bench.manifest import (
+    Aggregates,
+    InstanceRecord,
+    Manifest,
+    RunResult,
+    bench_score,
+    passed,
+)
 from denckring_bench.mint import Instance, mint, mintable_pool
 from denckring_bench.models import FakeModel, SamplingParams
 from denckring_bench.prompts import (
@@ -39,7 +49,7 @@ from denckring_bench.prompts import (
     render_composite_feedback,
     render_prompt,
 )
-from denckring_bench.run import composite_seed, instance_seed, plan_instances, run
+from denckring_bench.run import composite_seed, instance_seed, plan_instances, run, run_composite
 from denckring_bench.templates import render_hint
 from denckring_bench.tiers import Row
 from denckring_bench.witnesses import NoWitness
@@ -118,6 +128,50 @@ def test_a_minted_composite_is_an_allowed_shape_with_a_witness(k: int, level: Le
             assert check(part.procedure_id, text, lang="en", **part.params).satisfied
         if made.word_floor is not None:
             assert count_words(text, "en") >= made.word_floor
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_a_composite_leads_with_a_row_drawn_uniformly_from_every_eligible_row(
+    level: Level,
+) -> None:
+    """Ruling R68: the first row is drawn uniformly among the rows of some allowed shape (the
+    documented generator, `first_row`); every composite holds its first row."""
+    eligible = eligible_rows(3, level)
+    assert eligible == sorted({pid for shape in allowed_shapes(3, level) for pid in shape})
+    seeds = range(200 * len(eligible))
+    counts = Counter(first_row(3, "en", seed, level) for seed in seeds)
+    assert set(counts) == set(eligible)
+    expected = len(seeds) / len(eligible)
+    # Binomial sd at 200 draws per row is about 14; 5 sd either side.
+    assert all(abs(n - expected) < 5 * (expected**0.5) for n in counts.values()), counts
+    for seed in range(20):
+        assert first_row(3, "en", seed, level) in mint_composite(3, "en", seed, level).procedure_ids
+
+
+def test_a_redraw_keeps_the_first_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ruling R69: a refused draw redraws the shape and the seed, not the first row."""
+    seen: list[tuple[str, ...]] = []
+    failing = _Failing(fail=30)
+
+    def recording(parts: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
+        seen.append(tuple(p.procedure_id for p in parts))
+        return failing(parts)
+
+    monkeypatch.setattr(composition_module, "compose", recording)
+    made = mint_composite(3, "en", 4, "easy")
+    lead = first_row(3, "en", 4, "easy")
+    assert made.attempts == 31 and len(seen) == 31
+    assert all(lead in shape for shape in seen) and len(set(seen)) > 1
+
+
+def test_a_composite_plan_leads_every_composite_with_its_drawn_first_row(rows: list[Row]) -> None:
+    plan = plan_instances(rows, lang="en", seed=2, n=3, origin="minted", level="easy", compose=3)
+    ids = {r.procedure_id for r in rows}
+    eligible = eligible_rows(3, "easy", ids)
+    for made in plan:
+        assert isinstance(made, Composite)
+        lead = first_row(3, "en", made.seed, "easy", rows=ids)
+        assert lead in eligible and lead in made.procedure_ids
 
 
 def test_minting_a_composite_is_deterministic_and_seed_dependent() -> None:
@@ -494,3 +548,66 @@ def test_an_old_result_reserialises_without_composite_keys() -> None:
     assert set(data["aggregates"]) <= SINGLE_ROW_AGGREGATE_KEYS
     assert all(set(r) <= SINGLE_ROW_RECORD_KEYS for r in data["records"])
     assert RunResult.model_validate_json(result.model_dump_json()) == result
+
+
+# --- the floor and repairs, through the run (review I1, I2) --------------------------------
+
+
+def _two_lexical(level: Level) -> Composite:
+    """A lipogram + tautogram composite at `level` that composes and can have either component
+    broken alone."""
+    for seed in range(50):
+        parts = (mint("lipogram", "en", seed, level), mint("tautogram", "en", seed, level))
+        try:
+            components, _ = compose(parts)
+        except NoWitness:
+            continue
+        made = Composite(
+            components=components, lang="en", level=level, seed=seed,
+            word_floor=composite_floor(components), attempts=1,
+        )  # fmt: skip
+        try:
+            broken_witness(made, 0), broken_witness(made, 1)
+        except NoWitness:
+            continue
+        return made
+    raise AssertionError("no lipogram + tautogram composite to test with")
+
+
+def _row_map(rows: list[Row]) -> dict[str, Row]:
+    return {r.procedure_id: r for r in rows}
+
+
+def test_an_open_composite_answered_below_its_floor_fails_and_scores_by_length(
+    rows: list[Row],
+) -> None:
+    made = _two_lexical("hard")
+    assert made.word_floor == 300
+    witness = composite_witness(made.components, "en")
+    half = " ".join(witness.split()[:150])
+    model = FakeModel(lambda prompt: PLACEHOLDER if is_feedback(prompt) else f"```\n{half}\n```")
+    record = run_composite(made, _row_map(rows), model, PARAMS, repair_rounds=1)
+    assert record.component_reports is not None
+    assert all(part.satisfied for part in record.component_reports)
+    assert record.length is not None and not record.length.met
+    assert not passed(record.reports, record.length)
+    assert bench_score(record.component_reports, record.length) == record.length.factor < 1
+    agg = Aggregates.from_records([record], repair_rounds=1)
+    assert agg.pass_at_1 == 0.0 and agg.checker_pass_at_1 == 1.0
+    assert agg.failure_classes == {"length": 1}
+    assert record.repairs[0].prompt.startswith(_COMPOSITE["en"]["floor_lead"] + "\n")
+
+
+def test_a_repair_that_fixes_one_constraint_and_breaks_another_fails(rows: list[Row]) -> None:
+    made = _two_lexical("medium")
+    first, then = broken_witness(made, 0)[1], broken_witness(made, 1)[1]
+    model = FakeModel(lambda prompt: f"```\n{then if is_feedback(prompt) else first}\n```")
+    record = run_composite(made, _row_map(rows), model, PARAMS, repair_rounds=2)
+    assert record.component_reports is not None
+    assert [p.satisfied for p in record.component_reports] == [False, True]
+    assert len(record.repairs) == 2
+    for repair in record.repairs:
+        assert repair.component_reports is not None
+        assert [p.satisfied for p in repair.component_reports] == [True, False]
+        assert not passed(repair.reports, repair.length)
+    assert Aggregates.from_records([record], repair_rounds=2).repair_at_k == [0.0, 0.0, 0.0]

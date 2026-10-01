@@ -12,7 +12,7 @@ from denckring.core.protocol import Lang
 from denckring.lang import get_pack
 
 from denckring_bench import __version__
-from denckring_bench.composition import COMPOSE_SIZES
+from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.manifest import RunResult
@@ -256,15 +256,20 @@ def run_command(
     )
     origin: Origin = "fixture" if fixture_params else "minted"
     rows, excluded = mintable_pool(checked_lang)
-    plan = plan_instances(
-        rows,
-        lang=checked_lang,
-        seed=seed,
-        n=n,
-        origin=origin,
-        level=checked_level,
-        compose=compose,
-    )
+    try:
+        plan = plan_instances(
+            rows,
+            lang=checked_lang,
+            seed=seed,
+            n=n,
+            origin=origin,
+            level=checked_level,
+            compose=compose,
+        )
+    except NoComposite as error:
+        # Before any model call: an error, never a silent skip (spec D8).
+        typer.echo(f"error: cannot plan --compose {compose}: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
     if limit is not None:
         plan = plan[:limit]
     if not plan:

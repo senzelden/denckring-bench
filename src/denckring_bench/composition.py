@@ -183,8 +183,13 @@ def allowed_shape(procedure_ids: Sequence[str], level: Level) -> bool:
 
 def allowed_shapes(k: int, level: Level) -> list[tuple[str, ...]]:
     """Every allowed set of k rows at `level`, each sorted, in sorted order."""
+    return list(_allowed_shapes(k, level))
+
+
+@cache
+def _allowed_shapes(k: int, level: Level) -> tuple[tuple[str, ...], ...]:
     composable = rows_with("frame") + rows_with("lexical")
-    return [s for s in combinations(sorted(composable), k) if allowed_shape(s, level)]
+    return tuple(s for s in combinations(sorted(composable), k) if allowed_shape(s, level))
 
 
 # --- vocabulary -----------------------------------------------------------------------------
@@ -503,30 +508,63 @@ class NoComposite(RuntimeError):
     """No allowed shape, or no draw in `MAX_COMPOSITE_ATTEMPTS`, yields a composite."""
 
 
-def mint_composite(
-    k: int, lang: Lang, seed: int, level: Level = "easy", *, rows: Collection[str] | None = None
-) -> Composite:
-    """A composite of `k` rows drawn from `seed` at `level` (spec D8, ruling R67).
-
-    A generator seeded with `"composite:{seed}:{k}:{lang}:{level}"` (a string seed is hashed
-    with SHA-512, so it is stable across processes) makes every draw: a shape uniformly from
-    `allowed_shapes(k, level)` (only shapes whose rows are all in `rows`, when given), then one
-    draw seed `s`, and each component is `mint(row, lang, s, level)`. Sharing `s` does not
-    correlate the components: each row's generator is keyed by its own id (`mint.rng_key`).
-    `compose` then refuses a redundant draw, conditions the frame and builds the witness; a
-    draw it refuses (`NoWitness`) is redrawn from the same generator. The draws taken are
-    recorded as `attempts`; after `MAX_COMPOSITE_ATTEMPTS`, `NoComposite`, never a skip.
-    """
+def _shapes(k: int, level: Level, rows: Collection[str] | None) -> list[tuple[str, ...]]:
     if k not in COMPOSE_SIZES:
         raise ValueError(f"a composite has {' or '.join(map(str, COMPOSE_SIZES))} rows, not {k}")
     shapes = allowed_shapes(k, level)
     if rows is not None:
         shapes = [s for s in shapes if set(s) <= set(rows)]
-    if not shapes:
+    return shapes
+
+
+def eligible_rows(k: int, level: Level, rows: Collection[str] | None = None) -> list[str]:
+    """The rows of some allowed shape of `k` rows at `level` (within `rows`, when given),
+    sorted: those a composite may lead with (ruling R68)."""
+    return sorted({pid for shape in _shapes(k, level, rows) for pid in shape})
+
+
+def _generator(k: int, lang: Lang, seed: int, level: Level) -> random.Random:
+    # A string seed is hashed with SHA-512, so it is stable across processes.
+    return random.Random(f"composite:{seed}:{k}:{lang}:{level}")
+
+
+def first_row(
+    k: int, lang: Lang, seed: int, level: Level = "easy", *, rows: Collection[str] | None = None
+) -> str:
+    """The row the composite of `seed` leads with: the generator's first draw, uniform over
+    `eligible_rows` (ruling R68); `NoComposite` when no shape is allowed."""
+    eligible = eligible_rows(k, level, rows)
+    if not eligible:
         raise NoComposite(f"no allowed shape of {k} rows at {level} among the given rows")
-    rng = random.Random(f"composite:{seed}:{k}:{lang}:{level}")
+    return _generator(k, lang, seed, level).choice(eligible)
+
+
+def mint_composite(
+    k: int, lang: Lang, seed: int, level: Level = "easy", *, rows: Collection[str] | None = None
+) -> Composite:
+    """A composite of `k` rows drawn from `seed` at `level` (spec D8, rulings R68, R69).
+
+    One generator, seeded with `"composite:{seed}:{k}:{lang}:{level}"`, makes every draw. It
+    first draws the row the composite leads with, uniformly among `eligible_rows` (the rows of
+    some allowed shape, within `rows` when given: `first_row`), so every eligible row leads
+    equally often whatever the number of shapes it is in. Each draw then takes a shape uniformly
+    among the allowed shapes holding that row and one draw seed `s`, and each component is
+    `mint(row, lang, s, level)`. Sharing `s` does not correlate the components: each row's
+    generator is keyed by its own id (`mint.rng_key`). `compose` then refuses a redundant
+    draw, conditions the frame and builds the witness. A draw it refuses (`NoWitness`) keeps
+    the first row and redraws the shape and the seed (R69), so a row whose composites often fail
+    is not drawn less often. The draws taken are recorded as `attempts`; after
+    `MAX_COMPOSITE_ATTEMPTS`, `NoComposite`, never a skip. Shape frequencies are not uniform.
+    """
+    shapes = _shapes(k, level, rows)
+    eligible = sorted({pid for shape in shapes for pid in shape})
+    if not eligible:
+        raise NoComposite(f"no allowed shape of {k} rows at {level} among the given rows")
+    rng = _generator(k, lang, seed, level)
+    lead = rng.choice(eligible)
+    holding = [shape for shape in shapes if lead in shape]
     for attempt in range(1, MAX_COMPOSITE_ATTEMPTS + 1):
-        shape = rng.choice(shapes)
+        shape = rng.choice(holding)
         draw_seed = rng.getrandbits(63)
         drawn = [mint(pid, lang, draw_seed, level) for pid in shape]
         try:
@@ -542,7 +580,8 @@ def mint_composite(
             attempts=attempt,
         )
     raise NoComposite(
-        f"no composite of {k} rows at {level} from seed {seed} in {MAX_COMPOSITE_ATTEMPTS} draws"
+        f"no composite of {k} rows at {level} leading with {lead} from seed {seed} in "
+        f"{MAX_COMPOSITE_ATTEMPTS} draws"
     )
 
 
