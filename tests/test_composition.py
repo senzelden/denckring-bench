@@ -2,25 +2,35 @@
 the composite witness and the pair table, each held to evidence."""
 
 import hashlib
+import json
 import random
 from collections.abc import Sequence
 from functools import cache
 
 import pytest
 from denckring import check
+from denckring.core.registry import get
 
 from denckring_bench import composition as composition_module
 from denckring_bench.composition import (
+    FRAME_ATTEMPTS,
     MIN_PAIR_SHARE,
+    PAIR_SEEDS,
     REDUNDANCY_SHARE,
+    NoFrameDraw,
+    Redundant,
+    TooFewWords,
     admissible,
     allowed_shape,
     allowed_shapes,
     composable_pairs,
+    compose,
     composite_floor,
     composite_witness,
     composition,
     composition_version,
+    condition_frame,
+    measure,
     pair_share,
     parse_composition,
     redundant,
@@ -28,20 +38,21 @@ from denckring_bench.composition import (
     role,
     rows_with,
     shared_vocabulary,
-    usable,
 )
 from denckring_bench.levels import LEVELS, Level, count_words
 from denckring_bench.mint import MIN_USABLE_WORDS, Instance, lexicon, mint, mintable_pool
 from denckring_bench.templates import MalformedTemplateFile
 from denckring_bench.witnesses import FRAMES, NoWitness
 
-#: Seeds each pair's witness share is measured over, at every level (spec D8).
-PAIR_SEEDS = range(60)
-
 #: Draws per level at which each lexical row's word-locality is checked word by word.
 LOCALITY_SEEDS = range(3)
 
-minted = cache(mint)
+
+@cache
+def _alone(pid: str, params_json: str) -> frozenset[str]:
+    """The everyday words the row's checker passes one at a time."""
+    procedure, params = get(pid), json.loads(params_json)
+    return frozenset(w for w in lexicon("en") if procedure.check(w, lang="en", **params).satisfied)
 
 
 def _pool_ids() -> list[str]:
@@ -81,8 +92,10 @@ def test_the_composition_version_is_the_file_hash() -> None:
     assert len(composition_version()) == 64
 
 
-_ROWS = '[rows.lipogram]\nrole = "lexical"\nreason = "r"\n[rows.acrostic]\nrole = "frame"\n'
-_ROWS += 'reason = "r"\n[rows.pangram]\nrole = "solo"\nreason = "r"\n'
+_ROWS = (
+    '[rows.lipogram]\nrole = "lexical"\nreason = "r"\n[rows.acrostic]\nrole = "frame"\n'
+    'reason = "r"\n[rows.pangram]\nrole = "solo"\nreason = "r"\n'
+)
 
 
 @pytest.mark.parametrize(
@@ -126,7 +139,7 @@ def test_lexical_rows_are_word_local(pid: str, level: Level) -> None:
     for seed in LOCALITY_SEEDS:
         instance = mint(pid, "en", seed, level)
         words = admissible(instance)
-        alone = {w for w in lexicon("en") if check(pid, w, lang="en", **instance.params).satisfied}
+        alone = _alone(pid, json.dumps(instance.params, sort_keys=True))
         assert words == alone, (instance.params, sorted(words ^ alone)[:5])
         assert words, f"{instance.params}: no everyday word passes alone"
         joined = check(pid, " ".join(sorted(words)), lang="en", **instance.params)
@@ -243,13 +256,66 @@ def test_no_witness_when_the_frame_contradicts_a_lexical_component() -> None:
         ["acrostic", "anaphora", "lipogram"],
         ["lipogram", "lipogram"],
         ["acrostic"],
+        ["lipogram"],
+        [],
     ],
 )
-def test_a_composite_shape_is_distinct_rows_at_most_one_frame_and_no_solo(pids: list[str]) -> None:
+def test_a_composite_shape_is_two_or_more_distinct_rows_at_most_one_frame_and_no_solo(
+    pids: list[str],
+) -> None:
     components = [mint(pid, "en", 0, "hard") for pid in pids]
     assert not allowed_shape(pids, "hard")
     with pytest.raises(ValueError):
         composite_witness(components, "en")
+    if components:
+        with pytest.raises(ValueError):
+            compose(components)
+
+
+# --- the conditioned frame draw (ruling R63) ------------------------------------------------
+
+
+def test_a_frame_that_already_composes_is_kept() -> None:
+    frame = _instance("anaphora", opening="shall", unit="line")
+    assert condition_frame(frame, [_instance("bivocalic", vowels="ai")]) == frame
+
+
+def test_a_contradicting_frame_is_redrawn_from_its_own_samplers_until_it_composes() -> None:
+    lipogram = _instance("lipogram", forbidden="e")
+    frame = mint("acrostic", "en", 0, "hard")
+    frame = frame.model_copy(update={"params": {**frame.params, "target": "evergreen"}})
+    chosen = condition_frame(frame, [lipogram])
+    target = str(chosen.params["target"])
+    assert chosen != frame and "e" not in target
+    assert 9 <= len(target) <= 12  # the hard acrostic sampler's lengths
+    assert (chosen.seed, chosen.level, chosen.word_floor) == (frame.seed, "hard", None)
+    _meets(composite_witness([chosen, lipogram], "en"), [chosen, lipogram])
+    assert condition_frame(frame, [lipogram]) == chosen  # deterministic in the inputs
+
+
+def test_a_frame_no_draw_can_meet_raises_after_its_attempts() -> None:
+    """Every line of an acrostic opens with its target's letters, which a tautogram fixes to one
+    letter: no drawn everyday target is that letter repeated."""
+    frame, tautogram = (
+        _instance("acrostic", target="moon", unit="line"),
+        _instance("tautogram", initial="s"),
+    )
+    with pytest.raises(NoFrameDraw, match=f"{FRAME_ATTEMPTS} draws"):
+        condition_frame(frame, [tautogram])
+    with pytest.raises(TooFewWords):
+        condition_frame(
+            frame, [_instance("tautogram", initial="x"), _instance("univocalic", vowel="u")]
+        )
+
+
+def test_compose_refuses_a_redundant_draw_and_conditions_the_frame() -> None:
+    with pytest.raises(Redundant):
+        compose([_instance("univocalic", vowel="e"), _instance("lipogram", forbidden="a")])
+    lipogram = _instance("lipogram", forbidden="e")
+    frame = _instance("anaphora", opening="tree", unit="line")
+    components, text = compose([frame, lipogram])
+    assert components[1] == lipogram and "e" not in str(components[0].params["opening"])
+    _meets(text, components)
 
 
 def test_an_excluded_pair_is_no_allowed_shape_at_its_levels() -> None:
@@ -262,11 +328,7 @@ def test_an_excluded_pair_is_no_allowed_shape_at_its_levels() -> None:
 # --- the pair table (spec D8: every allowed shape yields a witness for most seeds) ----------
 
 
-@cache
-def _share(pids: tuple[str, ...], level: Level) -> float:
-    """The share of `PAIR_SEEDS` whose draw of these rows at `level` yields a composite."""
-    hits = sum(usable([minted(p, "en", s, level) for p in pids], "en") for s in PAIR_SEEDS)
-    return hits / len(PAIR_SEEDS)
+_REGENERATE = "regenerate with: uv run python -m denckring_bench.composition"
 
 
 @pytest.mark.parametrize("level", LEVELS)
@@ -274,12 +336,17 @@ def _share(pids: tuple[str, ...], level: Level) -> float:
 def test_a_pair_under_half_is_excluded_with_its_share_and_no_exclusion_is_stale(
     pair: tuple[str, str], level: Level
 ) -> None:
-    measured = _share(pair, level)
+    measured, reason = measure(pair, level)
     recorded = pair_share(*pair, level)
     if measured < MIN_PAIR_SHARE:
-        assert recorded == round(measured, 2), f"exclude {pair} at {level}: share {measured:.2f}"
+        assert recorded == round(measured, 2), f"exclude {pair} at {level}: {measured:.2f}; " + (
+            _REGENERATE
+        )
+        (entry,) = [e for e in composition().excluded if e.rows == pair]
+        if next(iter(entry.shares)) == level:
+            assert entry.reason == reason, f"{pair}: the reason is now {reason!r}; {_REGENERATE}"
     else:
-        assert recorded is None, f"stale: {pair} yields {measured:.2f} at {level}"
+        assert recorded is None, f"stale: {pair} yields {measured:.2f} at {level}; {_REGENERATE}"
 
 
 @pytest.mark.parametrize("level", LEVELS)
@@ -291,7 +358,11 @@ def test_most_three_row_draws_yield_a_composite(level: Level) -> None:
     hits = 0
     for seed in PAIR_SEEDS:
         shape = random.Random(f"compose:3:{seed}:{level}").choice(shapes)
-        hits += usable([minted(p, "en", seed, level) for p in shape], "en")
+        try:
+            compose([mint(p, "en", seed, level) for p in shape])
+        except NoWitness:
+            continue
+        hits += 1
     assert hits / len(PAIR_SEEDS) >= MIN_PAIR_SHARE, hits
 
 

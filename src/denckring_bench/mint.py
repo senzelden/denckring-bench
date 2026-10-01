@@ -575,6 +575,30 @@ def mint(procedure_id: str, lang: Lang, seed: int, level: Level = "easy") -> Ins
     which rows were minted before it, so adding, removing or reordering rows in the pool leaves
     every other row's instance unchanged, and the levels draw independently.
     """
+    rng = random.Random(rng_key(procedure_id, lang, seed, level))
+    return Instance(
+        procedure_id=procedure_id,
+        lang=lang,
+        params=draw_params(procedure_id, lang, rng, level),
+        seed=seed,
+        origin="minted",
+        level=level,
+        word_floor=word_floor(procedure_id, level),
+    )
+
+
+def draw_params(procedure_id: str, lang: Lang, rng: random.Random, level: Level) -> dict[str, Any]:
+    """The row's placeholder parameters drawn from `rng` at `level`, in sorted name order (what
+    `mint` draws from its seeded generator; `composition` redraws a frame's with its own)."""
+    names, properties = _placeholder_schemas(procedure_id, lang)
+    return {
+        name: _draw(procedure_id, name, lang, rng, properties.get(name), level) for name in names
+    }
+
+
+@cache
+def _placeholder_schemas(procedure_id: str, lang: Lang) -> tuple[tuple[str, ...], dict[str, Any]]:
+    """The row's placeholder names, sorted, and its parameters' JSON schemas (read only)."""
     procedure = get(procedure_id)
     text = template(procedure_id, lang)
     if text is None:
@@ -585,20 +609,7 @@ def mint(procedure_id: str, lang: Lang, seed: int, level: Level = "easy") -> Ins
         # Ledger R18: a required value the hint cannot state (a `source` text, a data blob)
         # would make an unanswerable prompt, so the row cannot be minted in Phase 1.
         raise Unmintable(procedure_id, name, "required but not stated in the hint")
-    properties = schema.get("properties", {})
-    rng = random.Random(rng_key(procedure_id, lang, seed, level))
-    params = {
-        name: _draw(procedure_id, name, lang, rng, properties.get(name), level) for name in names
-    }
-    return Instance(
-        procedure_id=procedure_id,
-        lang=lang,
-        params=params,
-        seed=seed,
-        origin="minted",
-        level=level,
-        word_floor=word_floor(procedure_id, level),
-    )
+    return tuple(names), schema.get("properties", {})
 
 
 def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:

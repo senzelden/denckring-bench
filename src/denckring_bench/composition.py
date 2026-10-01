@@ -23,19 +23,21 @@ it with every component's checker. Drawing and redrawing composites is the calle
 
 import hashlib
 import json
+import random
 import tomllib
 from bisect import bisect_right
 from collections.abc import Sequence
 from functools import cache
 from itertools import combinations, cycle, islice
+from pathlib import Path
 from typing import Literal
 
 from denckring import check
 from denckring.core.protocol import Lang
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from denckring_bench.levels import Level, count_words
-from denckring_bench.mint import MIN_USABLE_WORDS, Instance, lexicon
+from denckring_bench.levels import LEVELS, Level, count_words
+from denckring_bench.mint import MIN_USABLE_WORDS, Instance, draw_params, lexicon, mint
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 from denckring_bench.witnesses import DEFAULT_WORDS, FRAMES, NoWitness
 
@@ -244,7 +246,15 @@ def shared_vocabulary(components: Sequence[Instance]) -> tuple[str, ...]:
     lexicon if none is lexical: a frame admits every word)."""
     if not components:
         raise ValueError("no components")
-    return tuple(sorted(_shared(components), key=_order(components[0].lang).__getitem__))
+    lexicals = _lexicals(components)
+    return _vocabulary(components[0].lang, tuple(sorted(_key(c) for c in lexicals)))
+
+
+@cache
+def _vocabulary(lang: Lang, keys: tuple[tuple[str, Lang, str], ...]) -> tuple[str, ...]:
+    sets = [_admissible(*key) for key in keys]
+    common = frozenset.intersection(*sets) if sets else frozenset(lexicon(lang))
+    return tuple(sorted(common, key=_order(lang).__getitem__))
 
 
 def removed_share(component: Instance, others: Sequence[Instance]) -> float:
@@ -274,6 +284,14 @@ def redundant(components: Sequence[Instance]) -> list[Instance]:
 # --- the witness ----------------------------------------------------------------------------
 
 
+class Redundant(NoWitness):
+    """A lexical component removes under `REDUNDANCY_SHARE` of the words the others admit."""
+
+
+class TooFewWords(NoWitness):
+    """The lexical components share fewer than `MIN_USABLE_WORDS` everyday words."""
+
+
 def composite_floor(components: Sequence[Instance]) -> int | None:
     """The composite's word floor: the components' common floor when every one carries one
     (each is an open row above easy), else none (spec D8: a floor only when every component is
@@ -287,16 +305,16 @@ def composite_floor(components: Sequence[Instance]) -> int | None:
 
 
 def _check_shape(components: Sequence[Instance], lang: Lang) -> None:
-    if not components:
-        raise ValueError("no components")
+    """`ValueError` unless the components are a composite: at least two, distinct rows, one
+    language and level, none solo, at most one frame (so at least one lexical)."""
+    if len(components) < 2:
+        raise ValueError(f"a composite needs at least two components, got {len(components)}")
     if any(c.lang != lang for c in components) or len({c.level for c in components}) != 1:
         raise ValueError("components must share the language and the level")
     pids = [c.procedure_id for c in components]
     roles = [role(pid) for pid in pids]
     if len(set(pids)) != len(pids) or "solo" in roles or roles.count("frame") > 1:
         raise ValueError(f"not a composite shape: {list(zip(pids, roles, strict=True))}")
-    if "lexical" not in roles:
-        raise ValueError("a composite needs a lexical component")
 
 
 def _prose(vocab: Sequence[str], count: int) -> str:
@@ -309,12 +327,12 @@ def composite_witness(components: Sequence[Instance], lang: Lang) -> str:
     The lexical components' shared vocabulary must hold at least `MIN_USABLE_WORDS` everyday
     words; it is handed to the frame's construction or, with no frame, joined as prose, to the
     floor (`composite_floor`) or `witnesses.DEFAULT_WORDS`. Redundancy is not judged here
-    (`redundant`). `ValueError` for components that are no composite shape.
+    (`redundant`, `compose`). `ValueError` for components that are no composite shape.
     """
     _check_shape(components, lang)
     vocab = shared_vocabulary(components)
     if len(vocab) < MIN_USABLE_WORDS:
-        raise NoWitness(f"{len(vocab)} shared everyday words, {MIN_USABLE_WORDS} needed")
+        raise TooFewWords(f"{len(vocab)} shared everyday words, {MIN_USABLE_WORDS} needed")
     floor = composite_floor(components)
     count = floor or DEFAULT_WORDS
     frames = [c for c in components if role(c.procedure_id) == "frame"]
@@ -332,12 +350,176 @@ def composite_witness(components: Sequence[Instance], lang: Lang) -> str:
     return text
 
 
-def usable(components: Sequence[Instance], lang: Lang) -> bool:
-    """Whether a draw yields a composite: no component redundant, and a witness."""
-    if redundant(components):
-        return False
+#: How many draws of a frame's parameters `condition_frame` tries, the given one included.
+FRAME_ATTEMPTS = 20
+
+
+class NoFrameDraw(NoWitness):
+    """No draw of the frame's parameters in `FRAME_ATTEMPTS` has a witness beside the lexical
+    components."""
+
+
+def condition_frame(frame: Instance, lexical: Sequence[Instance]) -> Instance:
+    """The frame with parameters the lexical components leave room for (ruling R63).
+
+    The given frame is tried first; then its placeholders are redrawn with the frame row's own
+    samplers at its level (`mint.draw_params`) from a generator seeded with the frame's and
+    the lexical components' keys, so the result depends only on the inputs. The first draw
+    whose composite has a witness is returned, keeping the frame's seed, level and floor; after
+    `FRAME_ATTEMPTS` draws, `NoFrameDraw`. Raises `NoWitness` at once when the lexical
+    components share too few words, which no frame draw can mend.
+    """
+    if role(frame.procedure_id) != "frame":
+        raise ValueError(f"{frame.procedure_id} is not a frame row")
+    lang = frame.lang
+    key = "|".join(":".join(_key(c)) for c in [frame, *lexical])
+    rng = random.Random(f"compose:{frame.level}:{key}")
+    candidate = frame
+    for attempt in range(FRAME_ATTEMPTS):
+        if attempt:
+            params = draw_params(frame.procedure_id, lang, rng, frame.level)
+            candidate = frame.model_copy(update={"params": params})
+        try:
+            composite_witness([candidate, *lexical], lang)
+        except TooFewWords:
+            raise
+        except NoWitness:
+            continue
+        return candidate
+    raise NoFrameDraw(f"{frame.procedure_id}: no witness in {FRAME_ATTEMPTS} draws")
+
+
+def compose(components: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
+    """The composite these components make, and its witness, or `NoWitness`.
+
+    `Redundant` when a lexical component removes too little (spec D8); otherwise the frame, if
+    any, is conditioned on the lexical components (`condition_frame`) and the witness built.
+    The components come back in the given order, the frame's parameters perhaps redrawn.
+    `ValueError` for components that are no composite shape. Deterministic in the inputs.
+    """
+    if components:
+        _check_shape(components, components[0].lang)
+    # Memoised on the components' keys: the same draw recurs across seeds and pairs.
+    keys = tuple(_full_key(c) for c in components)
+    if keys not in _COMPOSED:
+        if len(_COMPOSED) >= _MEMO_SIZE:
+            _COMPOSED.clear()
+        try:
+            _COMPOSED[keys] = _compose(components)
+        except NoWitness as error:
+            _COMPOSED[keys] = error
+    found = _COMPOSED[keys]
+    if isinstance(found, NoWitness):
+        raise found
+    return found
+
+
+_Composed = tuple[tuple[Instance, ...], str]
+_COMPOSED: dict[tuple[tuple[str, ...], ...], "_Composed | NoWitness"] = {}
+_MEMO_SIZE = 100_000
+
+
+def _full_key(instance: Instance) -> tuple[str, ...]:
+    return (*_key(instance), instance.level, str(instance.word_floor))
+
+
+def _compose(components: Sequence[Instance]) -> _Composed:
+    if found := redundant(components):
+        names = [c.procedure_id for c in found]
+        raise Redundant(f"{names} remove under {REDUNDANCY_SHARE:.0%} of the others' words")
+    frames = [c for c in components if role(c.procedure_id) == "frame"]
+    if frames:
+        lexical = [c for c in components if role(c.procedure_id) == "lexical"]
+        chosen = condition_frame(frames[0], lexical)
+        components = [chosen if c is frames[0] else c for c in components]
+    return tuple(components), composite_witness(components, components[0].lang)
+
+
+# --- measuring and recording exclusions (spec D8) ------------------------------------------
+
+#: Seeds a pair's share is measured over at each level.
+PAIR_SEEDS = range(60)
+
+Cause = Literal["redundant", "few", "frame", "witness"]
+
+#: The recorded reason for an excluded pair, by the commonest cause of its failed draws.
+CAUSES: dict[Cause, str] = {
+    "redundant": "Mostly redundant: a component removes under a tenth of the words the others "
+    "admit (a frame admits every word).",
+    "few": f"Mostly fewer than {MIN_USABLE_WORDS} everyday words meet the lexical rows.",
+    "frame": f"Mostly no draw of the frame in {FRAME_ATTEMPTS} has a witness among the shared "
+    "words.",
+    "witness": "Mostly a component rejects the construction from the shared words.",
+}
+
+
+#: Each row's draw recurs across the pairs it is measured in.
+_minted = cache(mint)
+
+
+def outcome(
+    procedure_ids: Sequence[str], seed: int, level: Level, lang: Lang = "en"
+) -> Cause | None:
+    """Why the draw of these rows at `seed` and `level` yields no composite; `None` if it does."""
     try:
-        composite_witness(components, lang)
+        compose([_minted(pid, lang, seed, level) for pid in procedure_ids])
+    except Redundant:
+        return "redundant"
+    except NoFrameDraw:
+        return "frame"
+    except TooFewWords:
+        return "few"
     except NoWitness:
-        return False
-    return True
+        return "witness"
+    return None
+
+
+def measure(procedure_ids: Sequence[str], level: Level) -> tuple[float, str | None]:
+    """The share of `PAIR_SEEDS` yielding a composite, and the reason recorded if the rows are
+    excluded (the commonest cause of failure, ties in `CAUSES` order)."""
+    causes = [outcome(procedure_ids, seed, level) for seed in PAIR_SEEDS]
+    failed = [c for c in causes if c is not None]
+    share = 1 - len(failed) / len(causes)
+    if not failed:
+        return share, None
+    order = list(CAUSES)
+    commonest = max(order, key=lambda c: (failed.count(c), -order.index(c)))
+    return share, CAUSES[commonest]
+
+
+#: The line in `data/composition.toml` after which the exclusions are generated.
+EXCLUSIONS_MARKER = "# --- excluded pairs (generated: python -m denckring_bench.composition) ---"
+
+
+def render_exclusions() -> str:
+    """The `[[excluded]]` entries as measured now: a pair is listed with each level where its
+    share is under `MIN_PAIR_SHARE`, and the reason of the first such level."""
+    blocks = []
+    for pair in composable_pairs():
+        shares: dict[Level, float] = {}
+        reasons: list[str] = []
+        for level in LEVELS:
+            share, reason = measure(pair, level)
+            if share < MIN_PAIR_SHARE:
+                shares[level] = round(share, 2)
+                reasons.append(str(reason))
+        if shares:
+            listed = ", ".join(f"{lv} = {sh}" for lv, sh in shares.items())
+            rows = ", ".join(f'"{r}"' for r in pair)
+            blocks.append(
+                f'[[excluded]]\nrows = [{rows}]\nshares = {{ {listed} }}\nreason = "{reasons[0]}"\n'
+            )
+    return "\n".join(blocks)
+
+
+def _main() -> None:  # pragma: no cover - a maintenance command, run by hand
+    """Rewrite the generated part of the packaged `data/composition.toml` (an editable install's
+    source file) from a fresh measurement."""
+    path = Path(str(data_dir().joinpath("composition.toml")))
+    text = path.read_text(encoding="utf-8")
+    head = text[: text.index(EXCLUSIONS_MARKER) + len(EXCLUSIONS_MARKER)]
+    path.write_text(f"{head}\n\n{render_exclusions()}", encoding="utf-8")
+
+
+if __name__ == "__main__":  # pragma: no cover
+    _main()

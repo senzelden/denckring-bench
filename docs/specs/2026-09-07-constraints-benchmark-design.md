@@ -519,16 +519,28 @@ costs compare.
 
 **What composes.** `data/composition.toml` gives every pool row a role, with a one-line reason:
 - `lexical`: the checker constrains each word alone (lipogram, univocalic, bivocalic,
-  consonantal lipogram, tautogram, homoteleuton, liponym, prisoner's constraint, …). The test
+  consonantal lipogram, tautogram, homoteleuton, prisoner's constraint, …). The test
   of word-locality is mechanical: the row's checker passes each admissible word alone, and
   every text joined from admissible words.
 - `frame`: the checker constrains lines, sentences or positions and is built from a vocabulary
   (acrostic, telestich, anaphora, epistrophe, sentence length, …).
 - `solo`: not composed (fixed forms, word-or-phrase answers, whole-alphabet rows such as
-  pangram or abecedarian, which contradict any letter exclusion).
+  pangram or abecedarian, which contradict any letter exclusion; liponym, which removes one
+  word, so the redundancy rule below always rejects it).
 A composite is k distinct rows, at most one of them a frame, the rest lexical. Each lexical
 component must remove at least a tenth of the everyday words the other components admit;
 otherwise it is redundant (forbidding `a` beside a univocalic in `e`) and the draw is redrawn.
+A frame admits every word, so a lone lexical component beside a frame must remove a tenth of the
+whole everyday lexicon (ruling R65).
+
+**Frames are drawn conditioned on the lexical components (ruling R63).** A frame's parameters
+are drawn with its own samplers at the level; when the composite then has no witness (an
+acrostic target holding the forbidden letter, an anaphora opening outside the univocalic's
+vowel), they are redrawn from a generator seeded with the components' keys, at most 20 draws
+(`composition.condition_frame`), before the whole draw counts as failed. **Cost:** in a
+composite a frame's targets and fixed words avoid what the lexical components forbid, so its
+parameter distribution differs from a single run's; per-row results as a component are not
+comparable with that row's single-run results on parameters.
 
 **Every instance is proven, not a sample.** When it is minted, a composite builds its witness:
 the lexical components' admissible everyday words intersected (at least `MIN_USABLE_WORDS`,
@@ -557,18 +569,17 @@ component violations, and redraw totals.
 at least as hard as the lipogram. The per-component rates are what keep that visible.
 
 **Built 2026-10-01 (K1: data and witnesses).** `data/composition.toml` and `composition.py`. Of
-the 44 pool rows 9 are lexical, 13 frame (`witnesses.FRAMES`, which build the single-row witness
-unchanged when given no vocabulary) and 22 solo; monoconsonantal is solo because its ten or so
+the 44 pool rows 8 are lexical, 13 frame (`witnesses.FRAMES`, which build the single-row witness
+unchanged when given no vocabulary) and 23 solo; monoconsonantal is solo because its ten or so
 words per consonant are under 20 alone. A row's admissible words are read from one check of the
 lexicon, a word per line, by the violations' offsets; the word-locality test confirms that equals
-the word-by-word verdict at three draws per level. A frame admits every word, so beside a frame
-alone a lexical component must remove a tenth of the lexicon; liponym therefore never composes
-(it removes one word) and every pair with it is excluded at share 0. A pair's share counts a seed
-as yielding when no component is redundant and the witness passes. 98 of the 153 (frame,
-lexical) and lexical pairs are excluded at one level or more, leaving 63, 73 and 67 allowed pairs
-and 65, 92 and 73 allowed three-row shapes at easy, medium and hard. The positional frames
-(acrostic, telestich, double acrostic, anaphora, epistrophe) survive with almost no lexical row,
-since their target or fixed word is drawn without regard to the other constraint.
+the word-by-word verdict at three draws per level. `compose` refuses a redundant draw, conditions
+the frame and builds the witness; a pair's share counts a seed as yielding when it succeeds. The
+exclusions below a marker line in the data file are generated (`python -m
+denckring_bench.composition`), each with its commonest cause as the reason. With the conditioned
+draw, 63 of the 132 (frame, lexical) and lexical pairs are excluded at one level or more, leaving
+86, 97 and 79 allowed pairs and 96, 134 and 89 allowed three-row shapes at easy, medium and hard;
+every frame row appears in some allowed pair at every level.
 
 ### D9. Transforms: rewrite a given text by a mechanical rule (added 2026-10-01)
 
