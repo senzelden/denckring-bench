@@ -301,7 +301,7 @@ passes when its checker does; the floor is the composite's), `by_row` (each row 
 its draws, scored, pass and score) and the draws `mint_composite` made (`attempts`, `redraws`).
 Single-row aggregates are unchanged, and the field is omitted when no record is a composite.
 
- (`--repair-rounds K`, default 0: single-turn). A scored
+`repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
 alone: a lead line (its own, "meets the constraint but is too short", when only the floor was
 missed), the
@@ -445,7 +445,7 @@ ruling R61, `"1"`); a single-row run omits all three, so its manifest, like its 
 pre-composite JSON byte for byte. A composite record's `instance` is the composite: its
 components, `lang`, `level`, `seed`, `word_floor` and `attempts`.
 
- `git rev-parse HEAD` and whether
+`bench_source` is this repository's own `git rev-parse HEAD` and whether
 `git status --porcelain` was non-empty, `null` when the bench is not run from its own git
 checkout (an installed copy inside another repository's tree records nothing rather than that
 repository's commit). Together with `upstream_source` it says which code measured a number;
@@ -571,8 +571,8 @@ with that share as its reason, so no shape is quietly redrawn away. The proof is
 so it carries D4's caveat: reachable under the checkers' reading, with real vocabulary to spare.
 
 **Prompt, grade, repair.** The wrapper says the text must meet all the numbered constraints at
-once and lists each component's rendered template, then the fence instruction and, where a floor
-applies, the floor sentence (`COMPOSITE_TEMPLATE_VERSION`, separate from
+once and lists each component's rendered template, then, where a floor applies, the floor
+sentence and then the fence instruction, in a single row's order (`COMPOSITE_TEMPLATE_VERSION`, separate from
 `PROMPT_TEMPLATE_VERSION`, which single-row prompts keep). A floor applies only when every
 component is an open row. A composite is satisfied when every component is and the floor is met;
 its score is the product of the components' scores times the length factor. Repair feedback
@@ -599,10 +599,16 @@ draw, 63 of the 132 (frame, lexical) and lexical pairs are excluded at one level
 86, 97 and 79 allowed pairs and 96, 134 and 89 allowed three-row shapes at easy, medium and hard;
 every frame row appears in some allowed pair at every level.
 
-**Built 2026-10-01 (K2: the pipeline).** `composition.mint_composite(k, lang, seed, level)` draws
-a shape uniformly from the allowed shapes, then one draw seed from which each component is
-minted (each row's generator is keyed by its own id), and `compose`s it; a refused draw is
-redrawn from the same generator, at most 100 times, then the run fails. The i-th composite's
+**Built 2026-10-01 (K2: the pipeline).** `composition.mint_composite(k, lang, seed, level)` first
+draws a row uniformly among the rows that appear in some allowed shape at the level (within the
+run's rows; ruling R68), then for each draw a shape uniformly among the allowed shapes holding
+that row and one draw seed from which each component is minted (each row's generator is keyed
+by its own id), and `compose`s it. A refused draw keeps the first row and redraws the shape and
+the seed (ruling R69), at most 100 times, then the run fails, so a row whose composites often
+fail to compose is not drawn less often. **Cost:** every eligible row leads equally often, but
+shape frequencies are not uniform: a row in few allowed shapes makes each of them likelier, and
+a row's total draws as a component still grow with the shapes it can join (`by_row` reports
+them). The i-th composite's
 seed is `run.composite_seed(seed, k, i)`. A composite's components are numbered in shape order
 (row ids sorted). Its record's row fields describe the composite: family the components'
 families joined by `+`, `row_external_proof` false, shape `open` only when every component is,
