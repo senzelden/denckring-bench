@@ -40,15 +40,29 @@ dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py
 
 Beyond `denckring.__all__`, the bench imports `denckring.core.protocol` (`Lang`, `Meta`),
 `denckring.core.registry` (`get`, `all_procedures`), `denckring.core.errors` (`InvalidParams`,
-`MissingCapability`, `UnknownLanguage`), `denckring.eval.harness` (`golden_cases`,
-`unmet_requirements`, `GoldenCase`), `denckring.lang` (`get_pack`) and, in tests only,
-`denckring.core.text` (`_CLAUSE_BREAK`, so the clause guard follows the checker's real marks).
-None of these is a published API, so re-check every one of them against each upstream release
-before bumping the pin (`grep -rn "from denckring\." src tests`). A new release may also change
-a checker the templates were written for: rerun the gate, which runs the template guards.
+`MissingCapability`, `UnknownLanguage`, `UnknownProcedure`), `denckring.eval.harness`
+(`golden_cases`, `unmet_requirements`, `GoldenCase`), `denckring.lang` (`get_pack`) and, in tests
+only, `denckring.core.text` (`_CLAUSE_BREAK`, so the clause guard follows the checker's real
+marks). None of these is a published API, so re-check every one of them against each upstream
+release before bumping the pin (`grep -rn "from denckring\." src tests`). A new release may also
+change a checker the templates were written for: rerun the gate, which runs the template guards.
+
+The bench also relies on behaviour no API promises: `Procedure.params_model()` field defaults,
+where a default of `None` means the checker infers the parameter from the text
+(`composition.inferred_params`); `LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
+and `meta.languages` and `meta.requires` (`transforms.transform_rows`).
+
+The transform templates are in `src/denckring_bench/data/transforms.en.toml`, versioned by
+`TRANSFORM_TEMPLATE_VERSION` and held to their checkers by the same guards (spec D9); the committed
+snapshot `tests/data/transform-snapshot.json` pins the draws and prompts to that version. A release
+may also change which composite pairs compose: regenerate the composition exclusions with
+`uv run python -m denckring_bench.composition` (the pair-share pins in `tests/test_composition.py`
+fail on checker changes), then bump `COMPOSITE_DRAW_VERSION` if
+`tests/data/composite-snapshot.json` changes.
 
 The `violation.rule` strings are not a published API either. `src/denckring_bench/data/
-failure_classes.toml` maps every rule a pool row can emit to a failure class (spec D5); re-check
+failure_classes.toml` maps every rule a pool row or a transform row can emit to a failure class
+(spec D5; ruling R71); re-check
 it per release. `tests/test_taxonomy.py` scans the installed checkers' source and names any
 unmapped or stale rule, and stops on a rule built in a way the scan cannot follow
 (`src/denckring_bench/taxonomy.py`).
