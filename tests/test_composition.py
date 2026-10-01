@@ -267,9 +267,18 @@ def test_a_composite_shape_is_two_or_more_distinct_rows_at_most_one_frame_and_no
     assert not allowed_shape(pids, "hard")
     with pytest.raises(ValueError):
         composite_witness(components, "en")
-    if components:
-        with pytest.raises(ValueError):
-            compose(components)
+    with pytest.raises(ValueError):
+        compose(components)
+
+
+def test_compose_returns_the_callers_own_instances_whatever_it_remembers() -> None:
+    """The memo must not hand one caller another's seed (or any other field) back."""
+    lipogram, tautogram = _instance("lipogram", forbidden="e"), _instance("tautogram", initial="s")
+    first, _ = compose([lipogram, tautogram])
+    assert first[0].seed == 0
+    reseeded = [c.model_copy(update={"seed": 99}) for c in (lipogram, tautogram)]
+    again, _ = compose(reseeded)
+    assert again == tuple(reseeded) and again[0].seed == 99
 
 
 # --- the conditioned frame draw (ruling R63) ------------------------------------------------

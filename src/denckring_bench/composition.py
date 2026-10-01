@@ -397,10 +397,12 @@ def compose(components: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
     The components come back in the given order, the frame's parameters perhaps redrawn.
     `ValueError` for components that are no composite shape. Deterministic in the inputs.
     """
-    if components:
-        _check_shape(components, components[0].lang)
-    # Memoised on the components' keys: the same draw recurs across seeds and pairs.
-    keys = tuple(_full_key(c) for c in components)
+    if len(components) < 2:
+        raise ValueError(f"a composite needs at least two components, got {len(components)}")
+    _check_shape(components, components[0].lang)
+    # Memoised on every field of every component, so a caller always gets its own instances
+    # back: the same draw recurs across pairs.
+    keys = tuple(c.model_dump_json() for c in components)
     if keys not in _COMPOSED:
         if len(_COMPOSED) >= _MEMO_SIZE:
             _COMPOSED.clear()
@@ -415,12 +417,8 @@ def compose(components: Sequence[Instance]) -> tuple[tuple[Instance, ...], str]:
 
 
 _Composed = tuple[tuple[Instance, ...], str]
-_COMPOSED: dict[tuple[tuple[str, ...], ...], "_Composed | NoWitness"] = {}
+_COMPOSED: dict[tuple[str, ...], "_Composed | NoWitness"] = {}
 _MEMO_SIZE = 100_000
-
-
-def _full_key(instance: Instance) -> tuple[str, ...]:
-    return (*_key(instance), instance.level, str(instance.word_floor))
 
 
 def _compose(components: Sequence[Instance]) -> _Composed:
