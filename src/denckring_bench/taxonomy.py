@@ -1,5 +1,9 @@
 """The failure taxonomy: every `violation.rule` a pool row can emit, mapped to a class (spec D5).
 
+The transform suite's rows (spec D9) are scanned too (`transform_rules`, ruling R71): the rules
+only they emit form the class `transcription`; a rule a pool row emits as well keeps its
+constraints class.
+
 `violation.rule` strings are not a published upstream API: they are whatever each checker
 passes as `rule=` to `Violation`. The mapping from rule to class is the bench's own, kept in
 `data/failure_classes.toml` with a one-line definition per class, and it has to be re-checked
@@ -56,6 +60,7 @@ from pydantic import BaseModel, ConfigDict
 from denckring_bench.levels import BELOW_WORD_FLOOR
 from denckring_bench.mint import mintable_pool
 from denckring_bench.templates import MalformedTemplateFile, data_dir
+from denckring_bench.transforms import transform_rows
 
 #: The class a rule absent from the mapping is counted under.
 UNMAPPED = "unmapped"
@@ -531,5 +536,12 @@ def emittable_rules(procedure_ids: Iterable[str]) -> dict[str, frozenset[str]]:
 def pool_rules(lang: Lang = "en") -> frozenset[str]:
     """Every rule a row of the mintable pool in `lang` can emit (see `emittable_rules`)."""
     rows, _ = mintable_pool(lang)
+    found = emittable_rules(r.procedure_id for r in rows)
+    return frozenset(r for rules in found.values() for r in rules)
+
+
+def transform_rules(lang: Lang = "en") -> frozenset[str]:
+    """Every rule a transform row in `lang` can emit (spec D9, ruling R71)."""
+    rows, _ = transform_rows(lang)
     found = emittable_rules(r.procedure_id for r in rows)
     return frozenset(r for rules in found.values() for r in rules)

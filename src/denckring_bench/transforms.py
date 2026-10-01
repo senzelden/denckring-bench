@@ -8,11 +8,13 @@ licence, and it is reproducible from the lock file.
 
 Each row's other parameters are drawn after its source, from the same generator
 (`rng_key`, as `mint` keys a row): `every_nth_word`'s `n`, `column_reading`'s `column` and
-`n_plus_7`'s `offset` uniformly in `INT_RANGES`; `slenderizing`'s letter among the letters its
-source holds, so a copy never passes. `n_plus_7` first draws its dictionary, a sorted list of
+`n_plus_7`'s `offset` uniformly in `INT_RANGES`; `slenderizing`'s letter from the source's
+letters weighted by occurrence, so a copy never passes and a near-copy is rare. `n_plus_7`
+first draws its dictionary, a sorted list of
 `DICTIONARY_SIZE` nouns from the pack's noun list that are everyday lexicon words, which the
 prompt prints; every source line then holds `DICTIONARY_WORDS_PER_LINE` of them at drawn
-positions, the other words coming from the lexicon less the dictionary. Its checker reads
+positions, the other words coming from the lexicon less every pack noun, so each noun in the
+source is a printed one. Its checker reads
 `ambiguous_nouns="strict"` (`FIXED_PARAMS`), so an unchanged listed word fails, as the template
 says.
 
@@ -124,9 +126,12 @@ def generate_source(
     rng: random.Random, lang: Lang, words: int, dictionary: list[str] | None = None
 ) -> str:
     """`words` words in lines of `LINE_WORDS`, single-spaced; with `dictionary`, each line
-    holds `DICTIONARY_WORDS_PER_LINE` of its words and the rest none of them."""
-    listed = set(dictionary or ())
-    pool = [w for w in source_vocabulary(lang) if w not in listed]
+    holds `DICTIONARY_WORDS_PER_LINE` of its words and the rest are no nouns of the pack at all,
+    so every noun in the source is printed (spec D9)."""
+    pool = list(source_vocabulary(lang))
+    if dictionary:
+        nouns = set(get_pack(lang).nouns())
+        pool = [w for w in pool if w not in nouns]
     lines: list[str] = []
     for start in range(0, words, LINE_WORDS):
         count = min(LINE_WORDS, words - start)
@@ -149,7 +154,8 @@ def _draw(procedure_id: str, lang: Lang, rng: random.Random, level: Level) -> di
     else:
         params["source"] = generate_source(rng, lang, words)
     if procedure_id == "slenderizing":
-        params["deleted"] = rng.choice(sorted({c for c in params["source"] if c.isalpha()}))
+        # Weighted by occurrence: a letter the source holds once would make a near-copy.
+        params["deleted"] = rng.choice([c for c in params["source"] if c.isalpha()])
     for (pid, name), (low, high) in INT_RANGES.items():
         if pid == procedure_id:
             params[name] = rng.randint(low, high)
@@ -201,6 +207,13 @@ def prove(instance: Instance) -> str:
             f"scores {report.score:.3f} on its own checker: {report.violations[:3]}"
         )
     return text
+
+
+def graded_text(text: str) -> str:
+    """The text a transform answer is graded on (ruling R74): each line of the extraction
+    stripped of the whitespace at its edges, nothing else changed. The record keeps the raw
+    extraction; this is a pure function of it."""
+    return "\n".join(line.strip() for line in text.split("\n"))
 
 
 def transform_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:

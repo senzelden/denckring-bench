@@ -5,7 +5,8 @@
 # as `rule=` to `Violation`, and a release may add, rename or drop one. Re-check this file against
 # every denckring release before bumping the pin (CLAUDE.md, "Upstream internals in use");
 # `tests/test_taxonomy.py` fails on any pool rule missing here and on any entry no pool row can
-# emit any more.
+# emit any more. The transform suite's rows (spec D9, ruling R71) are held to the same: the rules
+# only they emit are `transcription`; one a pool row emits too keeps its class above.
 #
 # `below_word_floor` is the bench's own rule (plan Task C, ruling R46): the answer has fewer words
 # than the level's floor. eodermdrome's `too_short` (under two letters) is the checker's.
@@ -104,4 +105,24 @@ definition = "The text is too short: below the bench's word floor, or too short 
 rules = [
     "below_word_floor",
     "too_short",
+]
+
+[class.transcription]
+definition = "A transform's answer departs from its rule's output on the source: a letter, word or line wrong, missing, extra, out of place or not from the source."
+rules = [
+    "ambiguous_noun_unchanged",
+    "ambiguous_nouns_undecidable",
+    "changed_a_non_noun",
+    "changed_proclitic",
+    "extra_letters",
+    "extra_words",
+    "invented_part",
+    "line_not_turned",
+    "missing_part",
+    "not_in_source",
+    "wrong_column_word",
+    "wrong_displacement",
+    "wrong_line_end",
+    "wrong_word",
+    "wrong_word_count",
 ]

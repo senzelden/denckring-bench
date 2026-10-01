@@ -25,12 +25,18 @@ met or with its score and violations (capped per constraint as above). Both are 
 
 A transform instance (spec D9) is its row's transform template (`data/transforms.<lang>.toml`)
 rendered with its parameters, then its source text in a fenced block under a label, then the
-fence instruction; it never has a floor. Its repair feedback is the single row's. The transform
-text, with the drawing constants, is versioned by `TRANSFORM_TEMPLATE_VERSION`.
+fence instruction; it never has a floor. Its repair feedback (ruling R73) never shows an
+`expected` value or a `found` one, since for a transform those are the answer, piece by piece
+(or, for an unturned boustrophedon line, the line turned): it gives the lead, the score and, per
+violation, the rule and the checker's character offset into the model's text, with violations
+the checker gives no offset collapsed into one line per rule and counted. Its format messages are
+the single row's. The transform text, with the drawing constants, is versioned by
+`TRANSFORM_TEMPLATE_VERSION`.
 """
 
 import json
 import math
+from collections import Counter
 from collections.abc import Sequence
 
 from denckring import Report, Violation
@@ -53,11 +59,12 @@ FEEDBACK_TEMPLATE_VERSION: str = "5"
 #: R61); recorded in a composite run's manifest. Single-row text is versioned above.
 COMPOSITE_TEMPLATE_VERSION: str = "1"
 
-#: Bump whenever the transform wrapper (`_SOURCE_LABEL`), the transform template file
+#: "2": N+7 fillers are no nouns, the slenderizing letter is weighted, transform feedback (R73).
+#: Bump whenever the transform wrapper (`_SOURCE_LABEL`), its feedback, the transform template file
 #: (`data/transforms.<lang>.toml`) or the transform drawing constants
 #: (`transforms.drawing_constants`) change; recorded in a transform run's manifest. A test pins
 #: it to all three.
-TRANSFORM_TEMPLATE_VERSION: str = "1"
+TRANSFORM_TEMPLATE_VERSION: str = "2"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -75,6 +82,18 @@ _FENCE_INSTRUCTION: dict[Lang, str] = {
 
 #: The label over a transform's source block (spec D9).
 _SOURCE_LABEL: dict[Lang, str] = {"en": "Source text:"}
+
+#: A transform's repair feedback (ruling R73): no `expected` or `found` value, ever.
+_TRANSFORM_FEEDBACK: dict[Lang, dict[str, str]] = {
+    "en": {
+        "lead": "A checker found that your text does not follow the rule. Revise it.",
+        "score": "Score: {score:.3f} (1.000 means the rule is followed exactly).",
+        "rule": "- rule {rule}",
+        "offset": ", at character {offset} of your text, counting from 0",
+        "times": " ({count} times, no position given)",
+        "more": "... and {count} more",
+    },
+}
 
 #: The wrapper line stating an instance's word floor (`levels`).
 #: Numerals are named because they are the one plausible thing `levels.count_words` skips.
@@ -293,6 +312,36 @@ def render_composite_feedback(
     return "\n".join(lines) + f"\n\n{instruction}"
 
 
+def render_transform_feedback(report: Report, lang: Lang) -> str:
+    """The repair prompt for a transform answer the bench failed (ruling R73): the lead, the
+    score, then per violation its rule and, where the checker gives one, its character offset
+    into the model's text; violations without an offset are one line per rule, counted. At most
+    `MAX_FEEDBACK_VIOLATIONS` lines, the rest counted. Nothing a model could copy."""
+    text = _TRANSFORM_FEEDBACK.get(lang)
+    if text is None:
+        raise ValueError(f"no transform feedback for language {lang!r}")
+    instruction = _fence_instruction(lang)
+    unplaced: Counter[str] = Counter(v.rule for v in report.violations if v.offset is None)
+    lines: list[str] = []
+    listed: set[str] = set()
+    for violation in report.violations:
+        line = text["rule"].format(rule=violation.rule)
+        if violation.offset is not None:
+            line += text["offset"].format(offset=violation.offset)
+        elif violation.rule in listed:
+            continue
+        else:
+            listed.add(violation.rule)
+            if (count := unplaced[violation.rule]) > 1:
+                line += text["times"].format(count=count)
+        lines.append(line)
+    shown = lines[:MAX_FEEDBACK_VIOLATIONS]
+    if hidden := len(lines) - len(shown):
+        shown.append(text["more"].format(count=hidden))
+    head = [text["lead"], text["score"].format(score=_score(report, None))]
+    return "\n".join(head + shown) + f"\n\n{instruction}"
+
+
 def render_format_feedback(status: ExtractionStatus, lang: Lang) -> str:
     """The repair prompt for an answer whose extraction `status` was `empty` or `ambiguous`."""
     text = _FORMAT_FEEDBACK.get(lang)
@@ -310,5 +359,6 @@ def is_feedback(prompt: str) -> bool:
         for text in [*_FEEDBACK.values(), *_COMPOSITE.values()]
         for key in ("lead", "floor_lead")
     ]
+    leads += [text["lead"] for text in _TRANSFORM_FEEDBACK.values()]
     leads += [line for text in _FORMAT_FEEDBACK.values() for line in text.values()]
     return any(prompt.startswith(lead + "\n") for lead in leads)

@@ -3,6 +3,9 @@
 # or be listed here: house-wide in [house], or for one row under [rows.<procedure_id>]. A
 # test in tests/test_templates.py holds both halves, so a new checker parameter, or a
 # placeholder dropped from a template, fails the gate until it is stated or listed here.
+# [rows.*] explain the constraints hints (prompts.<lang>.toml); the transform templates
+# (transforms.<lang>.toml, spec D9) read only [house] and their own [transforms.<procedure_id>]
+# tables (none needed today; tests/test_transforms.py holds them).
 #
 # Seeded on 2026-09-30 from denckring's UNSTATED_PARAMS and catalogue hint_omits at commit
 # 10f4afbfbf2a34b1dfa510801594c0e063402b84, for rows registered in denckring 0.3.1; owned
@@ -68,7 +71,7 @@ distinct_domains = "a switch; the hint already asks for unrelated fields, the st
 constraint_params = "a composite: each constraint's own parameters would need that constraint's template, and the bench refuses to render a composite (templates.COMPOSITES)"
 
 [rows.n_plus_7]
-dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
+dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
 
 [rows.pangram]
 perfect = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"

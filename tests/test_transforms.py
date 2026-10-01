@@ -3,18 +3,20 @@ guards (ruling R62), the prompt, the run and the result. No network, `--fake` on
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
-from denckring import check
+from denckring import Report, check
 from denckring.core.registry import get
 from denckring.lang import get_pack
 from test_templates import template_examples
 from typer.testing import CliRunner
 
+import denckring_bench.run as run_module
 from denckring_bench import transforms as transforms_module
 from denckring_bench.cli import app
 from denckring_bench.composition import Task
@@ -26,15 +28,19 @@ from denckring_bench.models import FakeModel, SamplingParams
 from denckring_bench.prompts import (
     _FENCE_INSTRUCTION,
     _SOURCE_LABEL,
+    _TRANSFORM_FEEDBACK,
     FEEDBACK_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
     is_feedback,
+    render_feedback,
     render_prompt,
+    render_transform_feedback,
 )
 from denckring_bench.run import plan_instances, run
 from denckring_bench.templates import (
     data_dir,
     omissions,
+    parse_omissions,
     placeholders,
     render_hint,
     transform_templates,
@@ -43,6 +49,7 @@ from denckring_bench.tiers import Row
 from denckring_bench.transforms import (
     CHANNEL,
     DICTIONARY_SIZE,
+    DICTIONARY_WORDS_PER_LINE,
     FIXED_PARAMS,
     INT_RANGES,
     LINE_WORDS,
@@ -52,6 +59,7 @@ from denckring_bench.transforms import (
     answer,
     dictionary_nouns,
     drawing_constants,
+    graded_text,
     mint_transform,
     source_vocabulary,
     transform_rows,
@@ -163,18 +171,34 @@ def test_a_slenderizing_letter_occurs_in_its_source(level: Level) -> None:
 
 @pytest.mark.parametrize("level", LEVELS)
 def test_n_plus_7_prints_a_dictionary_its_source_draws_nouns_from(level: Level) -> None:
+    """Spec D9: every printed entry is a noun, every noun in the source is printed, and each
+    line holds its dictionary words; the other words are no nouns at all."""
     nouns = set(get_pack("en").nouns())
-    for seed in range(20):
+    for seed in PROOF_SEEDS:
         params = mint_transform("n_plus_7", "en", seed, level).params
         dictionary = params["dictionary"]
         low, high = DICTIONARY_SIZE
         assert low <= len(dictionary) <= high
         assert dictionary == sorted(set(dictionary)), "sorted, no repeats"
-        assert set(dictionary) <= nouns & set(dictionary_nouns("en"))
+        assert set(dictionary) <= nouns & set(dictionary_nouns("en")), "every entry a noun"
         assert params["ambiguous_nouns"] == "strict"
+        source_nouns = {w for w in _words(params["source"]) if w in nouns}
+        assert source_nouns <= set(dictionary), f"{level} {seed}: unprinted nouns"
         for line in params["source"].split("\n"):
-            assert any(word in dictionary for word in _words(line)), "every line has a noun"
+            listed = [w for w in _words(line) if w in dictionary]
+            assert len(listed) == min(DICTIONARY_WORDS_PER_LINE, len(_words(line)))
         assert any(word not in dictionary for word in _words(params["source"]))
+
+
+def test_a_slenderizing_letter_is_drawn_by_its_occurrences() -> None:
+    """A letter is drawn in proportion to how often its source holds it, so a near-copy (a
+    letter that occurs once or twice) is rare: uniform over distinct letters gave 16.5%."""
+    rare = 0
+    seeds = range(200)
+    for seed in seeds:
+        params = mint_transform("slenderizing", "en", seed, "easy").params
+        rare += params["source"].count(params["deleted"]) <= 2
+    assert rare / len(seeds) < 0.05
 
 
 def test_fixed_parameters_are_n_plus_7s_strict_reading() -> None:
@@ -295,7 +319,9 @@ def _unexplained(pid: str, text: str) -> list[str]:
     listed = omissions()
     properties = set(get(pid).params_schema()["properties"])
     stated = set(placeholders(text))
-    return sorted(properties - stated - set(listed.house) - set(listed.rows.get(pid, {})))
+    # The transform templates' own omissions only: a per-row entry written for a constraints
+    # hint says nothing about a transform template (review M3).
+    return sorted(properties - stated - set(listed.house) - set(listed.transforms.get(pid, {})))
 
 
 @pytest.mark.parametrize("pid", ROWS)
@@ -304,8 +330,24 @@ def test_every_transform_parameter_is_stated_or_listed_as_omitted(pid: str) -> N
 
 
 def test_the_omission_guard_names_a_parameter_a_template_drops() -> None:
-    """Red-proof: n_plus_7's `offset` has no omission, so a template without it fails."""
-    assert _unexplained("n_plus_7", "Replace the words.") == ["offset"]
+    """Red-proof: a transform template without `{dictionary}` or `{offset}` fails, whatever the
+    constraints hint's own omissions list for the row."""
+    assert "dictionary" in omissions().rows["n_plus_7"]
+    assert _unexplained("n_plus_7", "Replace the words.") == ["dictionary", "offset"]
+
+
+def test_every_transform_omission_is_a_parameter_its_transform_template_leaves_unstated() -> None:
+    for pid, params in omissions().transforms.items():
+        assert pid in TEMPLATES, f"transform omissions for {pid}, which has no transform template"
+        for name in params:
+            assert name in get(pid).params_schema()["properties"], f"{pid}.{name}"
+            assert name not in placeholders(TEMPLATES[pid]), f"{pid}.{name} is stated"
+
+
+def test_the_omissions_file_reads_transform_tables() -> None:
+    parsed = parse_omissions('[transforms.n_plus_7]\noffset = "why"\n', "f")
+    assert parsed.transforms == {"n_plus_7": {"offset": "why"}}
+    assert parse_omissions("", "f").transforms == {}
 
 
 def test_source_is_a_listed_omission_with_its_reason() -> None:
@@ -360,13 +402,65 @@ def _transform_digest() -> str:
 
 
 def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
-    """The version covers the wrapper's source label, the template file and the drawing
-    constants (rows, source lengths, ranges, dictionary size): a change forces a bump."""
-    assert (TRANSFORM_TEMPLATE_VERSION, _SOURCE_LABEL, _transform_digest()) == (
-        "1",
+    """The version covers the wrapper's source label, the transform feedback text, the template
+    file and the drawing constants (rows, source lengths, ranges, dictionary size): a change
+    forces a bump. The drawing code is covered by the snapshot below."""
+    assert (
+        TRANSFORM_TEMPLATE_VERSION,
+        _SOURCE_LABEL,
+        _TRANSFORM_FEEDBACK,
+        _transform_digest(),
+    ) == (
+        "2",
         {"en": "Source text:"},
+        {
+            "en": {
+                "lead": "A checker found that your text does not follow the rule. Revise it.",
+                "score": "Score: {score:.3f} (1.000 means the rule is followed exactly).",
+                "rule": "- rule {rule}",
+                "offset": ", at character {offset} of your text, counting from 0",
+                "times": " ({count} times, no position given)",
+                "more": "... and {count} more",
+            }
+        },
         "fc2886c6313609df92c3be4726951491b2841756ba237117461954afb1e1a3aa",
     ), "transform text or draws changed: bump TRANSFORM_TEMPLATE_VERSION and update this pin"
+
+
+#: Every row at every level, seeds `SNAPSHOT_SEEDS`: each instance's JSON and its prompt, as
+#: written at the version it records (review I2). Regenerate after a deliberate change, with the
+#: version bumped: `uv run python -c "import test_transforms as t; t.write_snapshot()"` from
+#: `tests/`.
+SNAPSHOT = Path(__file__).parent / "data" / "transform-snapshot.json"
+SNAPSHOT_SEEDS = (1, 2)
+
+
+def _snapshot() -> dict[str, Any]:
+    entries = [
+        {"instance": json.loads(i.model_dump_json()), "prompt": render_prompt(i)}
+        for pid in ROWS
+        for level in LEVELS
+        for seed in SNAPSHOT_SEEDS
+        for i in [mint_transform(pid, "en", seed, level)]
+    ]
+    return {"transform_template_version": TRANSFORM_TEMPLATE_VERSION, "entries": entries}
+
+
+def write_snapshot() -> None:
+    SNAPSHOT.write_text(json.dumps(_snapshot(), indent=1, ensure_ascii=False) + "\n", "utf-8")
+
+
+def test_transform_instances_and_prompts_match_their_snapshot() -> None:
+    """Any change to source generation, draw order, prompt layout or list rendering fails here
+    until TRANSFORM_TEMPLATE_VERSION is bumped and the snapshot rewritten with it."""
+    recorded = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
+    assert recorded["transform_template_version"] == TRANSFORM_TEMPLATE_VERSION, (
+        "the snapshot was written at another version: rewrite it with the bumped version"
+    )
+    assert _snapshot() == recorded, (
+        "transform instances or prompts changed: bump TRANSFORM_TEMPLATE_VERSION and rewrite "
+        "the snapshot (see SNAPSHOT)"
+    )
 
 
 def test_the_constraints_template_files_ignore_the_transform_file() -> None:
@@ -426,14 +520,136 @@ def test_a_transform_run_records_its_suite_and_version(tmp_path: Path) -> None:
     assert Manifest.model_validate_json(lines[0]).suite == "transforms"
 
 
-def test_a_transform_repair_is_the_single_row_feedback() -> None:
+def test_a_transform_repair_is_the_transform_feedback() -> None:
     result = _run(golden_fake, "easy", repair_rounds=1)
     assert result.manifest.feedback_template_version == FEEDBACK_TEMPLATE_VERSION
     for record in result.records:
         (repair,) = record.repairs
         assert is_feedback(repair.prompt) and repair.prompt.endswith(FENCE)
+        assert repair.prompt.startswith(_TRANSFORM_FEEDBACK["en"]["lead"] + "\n")
         assert repair.report is not None, "the placeholder is graded against the source"
     assert result.aggregates.repair_at_k == [0.0, 0.0]
+    classes = result.aggregates.failure_classes
+    assert "transcription" in classes and "unmapped" not in classes, classes
+
+
+def _failing_answers(instance: Instance) -> list[str]:
+    """Wrong answers of several kinds: unrelated text, the source copied, the answer missing
+    its first word, the answer with its lines run together, a word inserted."""
+    right = answer(instance)
+    words = right.split()
+    return [
+        "A plain little text.",
+        instance.params["source"],
+        " ".join(words[1:]),
+        " ".join(words),
+        f"{words[0]} extra {' '.join(words[1:])}",
+    ]
+
+
+#: Every violation line a transform feedback may hold: a rule name and the checker's offset into
+#: the model's own text, or a count; nothing a model could copy (ruling R73).
+FEEDBACK_LINE = (
+    r"- rule [a-z_]+"
+    r"(, at character \d+ of your text, counting from 0| \(\d+ times, no position given\))?"
+)
+
+
+#: The fixed phrases of a transform feedback's violation lines; what is left is rule names.
+_FIXED_PHRASES = re.compile(
+    r", at character \d+ of your text, counting from 0| \(\d+ times, no position given\)"
+    r"|^- rule |^\.\.\. and \d+ more$",
+    re.MULTILINE,
+)
+
+
+def _leaked(report: Report, feedback: str) -> list[str]:
+    """`expected` values of `report`'s violations that `feedback` shows outside its fixed text:
+    the violation lines with their fixed phrases removed leave only rule names."""
+    body = "\n".join(feedback.split("\n\n")[0].split("\n")[2:])
+    left = _FIXED_PHRASES.sub(" ", body)
+    tokens = set(re.findall(r"\w+", left))
+    return [
+        v.expected
+        for v in report.violations
+        if v.expected and (v.expected in tokens or (" " in v.expected and v.expected in left))
+    ]
+
+
+@pytest.mark.parametrize("pid", ROWS)
+def test_transform_feedback_never_shows_the_answer(pid: str) -> None:
+    lead, score = _TRANSFORM_FEEDBACK["en"]["lead"], "Score: "
+    shown = 0
+    for level in LEVELS:
+        for seed in range(3):
+            instance = mint_transform(pid, "en", seed, level)
+            for text in _failing_answers(instance):
+                report = check(pid, text, lang="en", **instance.params)
+                if report.satisfied:
+                    continue
+                feedback = render_transform_feedback(report, "en")
+                shown += any(v.expected for v in report.violations)
+                assert not _leaked(report, feedback), (pid, level, seed)
+                body = feedback.removesuffix("\n\n" + FENCE).split("\n")
+                assert body[0] == lead and body[1].startswith(score)
+                for line in body[2:]:
+                    assert re.fullmatch(FEEDBACK_LINE, line) or re.fullmatch(
+                        r"\.\.\. and \d+ more", line
+                    ), line
+    assert shown, "no failing answer carried an expected value: the test checks nothing"
+
+
+def test_the_leak_check_catches_single_row_feedback() -> None:
+    """Red-proof: the constraints renderer prints `expected`, which here is the answer."""
+    instance = mint_transform("every_nth_word", "en", 1)
+    words = answer(instance).split()
+    report = check("every_nth_word", " ".join(words[1:]), lang="en", **instance.params)
+    assert _leaked(report, render_feedback(report, "en"))
+    assert not _leaked(report, render_transform_feedback(report, "en"))
+
+
+# --- grading: each answer line stripped (ruling R74) ------------------------------------------
+
+
+def test_graded_text_strips_each_line_and_nothing_else() -> None:
+    assert graded_text("  a  b \n\tc\t\n\n d") == "a  b\nc\n\nd"
+
+
+def test_edge_spaces_on_a_line_do_not_fail_a_transform() -> None:
+    """The checker fails a boustrophedon line with a space at its edge; the transform suite
+    grades each line stripped, and the record keeps the raw extraction."""
+    rows = [r for r in transform_rows("en")[0] if r.procedure_id == "boustrophedon"]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
+    (instance,) = plan
+    spaced = "\n".join(f" {line}  " for line in answer(instance).split("\n"))
+    assert not check("boustrophedon", spaced, lang="en", **instance.params).satisfied
+    model = FakeModel(lambda p: f"```\n{spaced}\n```", id="spaced")
+    result = run(
+        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None, excluded=[],
+        clock=lambda: CLOCK, suite="transforms",
+    )  # fmt: skip
+    (record,) = result.records
+    assert record.extraction is not None and record.extraction.text == spaced
+    assert result.aggregates.pass_at_1 == 1.0
+
+
+def test_constraints_grading_does_not_strip_lines() -> None:
+    """Only transforms strip: a constraints checker sees the extraction as it is."""
+    rows = [r for r in mintable_pool("en")[0] if r.procedure_id == "lipogram"]
+    seen: list[str] = []
+    real = check
+
+    def spy(pid: str, text: str, **kwargs: Any) -> Report:
+        seen.append(text)
+        return real(pid, text, **kwargs)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(run_module, "check", spy)
+        run(
+            rows, FakeModel(lambda p: "```\n  some text  \n```", id="x"), PARAMS, lang="en",
+            seed=1, n=1, origin="minted", limit=None, excluded=[], clock=lambda: CLOCK,
+        )  # fmt: skip
+    assert "  some text  " in seen and "some text" not in seen
 
 
 def test_a_constraints_run_has_no_by_row_and_no_suite() -> None:

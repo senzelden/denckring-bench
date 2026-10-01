@@ -130,25 +130,34 @@ def transform_templates(lang: Lang) -> Mapping[str, str]:
 
 
 class Omissions(NamedTuple):
-    """Parameters no template states: house-wide, and per row; each maps to its reason."""
+    """Parameters no template states: house-wide, per constraints row, and per transform row
+    (spec D9); each maps to its reason."""
 
     house: Mapping[str, str]
     rows: Mapping[str, Mapping[str, str]]
+    #: Omissions of the transform templates (`data/transforms.<lang>.toml`), apart from `rows`,
+    #: which explain the constraints hints.
+    transforms: Mapping[str, Mapping[str, str]] = {}
+
+
+def _row_tables(data: dict[str, Any], key: str, where: str) -> dict[str, dict[str, str]]:
+    tables = data.get(key, {})
+    if not isinstance(tables, dict):
+        raise MalformedTemplateFile(f"{where}: {key}: expected a table")
+    return {pid: _strings(table, f"{where}: {key}.{pid}") for pid, table in tables.items()}
 
 
 def parse_omissions(text: str, where: str) -> Omissions:
-    """An omissions file's text: a `[house]` table and `[rows.<procedure_id>]` tables."""
+    """An omissions file's text: a `[house]` table, `[rows.<procedure_id>]` tables and
+    `[transforms.<procedure_id>]` tables."""
     data = tomllib.loads(text)
-    if set(data) - {"house", "rows"}:
-        raise MalformedTemplateFile(
-            f"{where}: unexpected tables {sorted(set(data) - {'house', 'rows'})}"
-        )
-    rows = data.get("rows", {})
-    if not isinstance(rows, dict):
-        raise MalformedTemplateFile(f"{where}: rows: expected a table")
+    known = {"house", "rows", "transforms"}
+    if set(data) - known:
+        raise MalformedTemplateFile(f"{where}: unexpected tables {sorted(set(data) - known)}")
     return Omissions(
         house=_strings(data.get("house", {}), f"{where}: house"),
-        rows={pid: _strings(table, f"{where}: rows.{pid}") for pid, table in rows.items()},
+        rows=_row_tables(data, "rows", where),
+        transforms=_row_tables(data, "transforms", where),
     )
 
 

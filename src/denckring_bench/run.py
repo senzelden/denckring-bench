@@ -79,11 +79,12 @@ from denckring_bench.prompts import (
     render_feedback,
     render_format_feedback,
     render_prompt,
+    render_transform_feedback,
 )
 from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.templates import Suite
 from denckring_bench.tiers import Exclusion, Row
-from denckring_bench.transforms import mint_transform
+from denckring_bench.transforms import graded_text, mint_transform
 from denckring_bench.transforms import word_source as transform_word_source
 from denckring_bench.upstream import bench_source, upstream_source
 
@@ -233,6 +234,8 @@ def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
     """`text` checked by the row's checker, or by every component's in component order, and
     measured against the task's floor."""
     parts = task.components if isinstance(task, Composite) else (task,)
+    if isinstance(task, Instance) and task.suite == "transforms":
+        text = graded_text(text)  # ruling R74: each line stripped; the record keeps the raw text
     reports = [check(p.procedure_id, text, lang=p.lang, **p.params) for p in parts]
     return reports, length_verdict(text, task.word_floor, task.lang)
 
@@ -265,6 +268,8 @@ def _completion(turn: Turn | None) -> Completion | None:
 def _feedback(task: Task, reports: list[Report], length: LengthVerdict | None) -> str:
     if isinstance(task, Composite):
         return render_composite_feedback(reports, task.lang, length)
+    if task.suite == "transforms":
+        return render_transform_feedback(reports[0], task.lang)  # ruling R73
     return render_feedback(reports[0], task.lang, length)
 
 

@@ -22,10 +22,12 @@ from denckring_bench.taxonomy import (
     pool_rules,
     scan_sources,
     taxonomy_version,
+    transform_rules,
     version_of,
 )
 from denckring_bench.templates import MalformedTemplateFile
 from denckring_bench.tiers import met_cases
+from denckring_bench.transforms import transform_rows
 
 
 @cache
@@ -42,14 +44,28 @@ def test_every_rule_the_pool_can_emit_is_mapped() -> None:
     assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
 
 
+def test_every_rule_a_transform_row_can_emit_is_mapped() -> None:
+    """Ruling R71: the transform suite's rules are classified too."""
+    unmapped = transform_rules("en") - mapped_rules()
+    assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
+
+
 def test_every_mapped_rule_can_still_be_emitted() -> None:
-    stale = mapped_rules() - pool_rules("en") - BENCH_RULES
-    assert not stale, f"no pool row emits these any more: {sorted(stale)}"
+    stale = mapped_rules() - pool_rules("en") - transform_rules("en") - BENCH_RULES
+    assert not stale, f"no pool or transform row emits these any more: {sorted(stale)}"
+
+
+def test_the_transcription_class_holds_only_transform_rules() -> None:
+    """R71 left the constraints mapping as it was: the transform rules no pool row emits are
+    `transcription`, and a rule both emit keeps its constraints class."""
+    (transcription,) = [c for c in failure_classes() if c.name == "transcription"]
+    only_transforms = transform_rules("en") - pool_rules("en")
+    assert set(transcription.rules) == only_transforms
 
 
 def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
     # The cross-check: the static scan must not under-approximate what the checkers do.
-    ids = _pool_ids()
+    ids = _pool_ids() + tuple(r.procedure_id for r in transform_rows("en")[0])
     scanned = emittable_rules(ids)
     seen: set[str] = set()
     for case in met_cases("en"):
