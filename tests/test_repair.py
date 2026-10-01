@@ -18,7 +18,14 @@ from denckring_bench.manifest import (
     RunResult,
 )
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
-from denckring_bench.models import Completion, FakeModel, ModelCallError, SamplingParams, Turn
+from denckring_bench.models import (
+    FAKE_BACKEND,
+    Completion,
+    FakeModel,
+    ModelCallError,
+    SamplingParams,
+    Turn,
+)
 from denckring_bench.prompts import (
     FEEDBACK_TEMPLATE_VERSION,
     is_feedback,
@@ -79,15 +86,25 @@ class Recording:
     """A FakeModel wrapper that records the history each call was given."""
 
     id = "recording"
+    backend = FAKE_BACKEND
 
     def __init__(self, respond: Callable[[str], str]) -> None:
         self.fake = FakeModel(respond)
         self.histories: list[list[str]] = []
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
         return self.fake.complete(prompt, params=params)
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
         self.histories.append([t.prompt for t in history])
         return self.fake.converse(history, prompt, params=params)
 
@@ -153,14 +170,24 @@ class Refusing:
     """Answers the first prompt with `first`, every repair with a refusal."""
 
     id = "refusing"
+    backend = FAKE_BACKEND
 
     def __init__(self, first: str) -> None:
         self.first, self.calls = first, 0
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
         raise NotImplementedError
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
         self.calls += 1
         refused = self.calls > 1
         completion = Completion(
@@ -245,14 +272,24 @@ class Truncating:
     """Answers every prompt with an unclosed fence that stopped at `max_tokens`."""
 
     id = "truncating"
+    backend = FAKE_BACKEND
 
     def __init__(self) -> None:
         self.calls = 0
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
         raise NotImplementedError
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
         self.calls += 1
         completion = Completion(
             text="```\nunfinished",

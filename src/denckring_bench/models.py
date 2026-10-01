@@ -1,5 +1,9 @@
 """Model clients: send a prompt, alone or after earlier turns, get one recorded completion.
 
+Two backends: the Anthropic Messages API (`AnthropicModel`) and a local Ollama server's native
+chat API (`OllamaModel`). Each call may carry a seed (the instance's, `run.call_seed`); a backend
+that takes one says so in its `Backend.seeded`, and the Anthropic one ignores it.
+
 Every Anthropic request is streamed and read back through the SDK's `get_final_message()`
 (ruling R53): a non-streaming request with a large `max_tokens` is refused client-side by the
 SDK, and streaming keeps the connection alive for as long as the answer takes. The final message
@@ -15,13 +19,13 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol, cast
+from typing import Any, Literal, Protocol, TypeVar, cast
 
 import anthropic
 import httpx2
 from anthropic.lib.streaming import MessageStreamManager
 from anthropic.types import ContentBlock, Message, MessageParam
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -69,8 +73,9 @@ class Turn:
     """One exchange of a conversation: the user prompt and the model's answer to it.
 
     `replay` is the answer as the provider returned it, which a later request must send back
-    unmodified (for Anthropic, every content block, thinking included; ruling R32). It is opaque
-    to the bench, lives only for the run, and is never written to the result JSON.
+    unmodified (for Anthropic, every content block, thinking included, ruling R32; for Ollama,
+    the answer's `content`, thinking left out, R58). It is opaque to the bench, lives only for
+    the run, and is never written to the result JSON.
     """
 
     prompt: str
@@ -78,17 +83,74 @@ class Turn:
     replay: object = None
 
 
+class OllamaInfo(BaseModel):
+    """What a local run is reproduced from, beyond the model name (plan Task O)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    url: str
+    #: `/api/version`.
+    server_version: str
+    #: The model's name as the server lists it, and its weights' digest (`/api/tags`).
+    model: str
+    digest: str
+    family: str
+    parameter_size: str
+    quantization_level: str
+    #: The model's trained context length (`/api/show` `model_info`); `None` if not reported.
+    context_length: int | None
+    #: `/api/show` `capabilities`, e.g. `completion`, `thinking`.
+    capabilities: list[str]
+    #: `think` as sent: `True`/`False` for a model with the `thinking` capability, `None` for one
+    #: without, to which the field is not sent (ruling R58).
+    think: bool | None
+    #: `options.num_ctx` sent with every request.
+    num_ctx: int
+
+
+class Backend(BaseModel):
+    """Which kind of model answered, recorded in the manifest."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: Literal["anthropic", "ollama", "fake"]
+    #: The backend sends each call's seed to the model (`Manifest.call_seed_rule` then says how
+    #: it is derived); `False` means the seed is ignored.
+    seeded: bool = False
+    ollama: OllamaInfo | None = None
+
+
+ANTHROPIC_BACKEND = Backend(name="anthropic")
+FAKE_BACKEND = Backend(name="fake")
+
+
 class Model(Protocol):
     id: str
+    backend: Backend
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion: ...
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion: ...
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
-        """Answer `prompt` as the next user turn after `history`, which this model produced."""
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
+        """Answer `prompt` as the next user turn after `history`, which this model produced.
+
+        `seed` is the call's sampling seed; a backend without one (`backend.seeded` false)
+        ignores it.
+        """
         ...
 
 
 class AnthropicModel:
+    backend = ANTHROPIC_BACKEND
+
     def __init__(
         self, model_id: str = "claude-sonnet-5-5", client: anthropic.Anthropic | None = None
     ) -> None:
@@ -97,10 +159,20 @@ class AnthropicModel:
             client if client is not None else anthropic.Anthropic(max_retries=MAX_RETRIES)
         )
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
-        return self.converse((), prompt, params=params).completion
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
+        return self.converse((), prompt, params=params, seed=seed).completion
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
+        # `seed` is ignored: the Messages API takes none (`backend.seeded` is false).
         # The API is stateless: every request carries the whole conversation. Each earlier
         # answer goes back as the exact `response.content` list the SDK returned (thinking
         # blocks and their signatures untouched), never rebuilt from its text, and the history
@@ -170,17 +242,303 @@ def _replay(turn: Turn) -> list[ContentBlock]:
     return cast(list[ContentBlock], turn.replay)
 
 
+# --- Ollama (plan Task O, rulings R57, R58) ---------------------------------------------------
+
+DEFAULT_OLLAMA_URL = "http://localhost:11434"
+
+#: `options.num_ctx` unless `--num-ctx` says otherwise. Ollama's own default context (a few
+#: thousand tokens) would silently drop the start of a long conversation or cut a long answer,
+#: so every request sets it: room for `--max-tokens` 16000 (thinking and answer together), the
+#: prompt and a repair chain's earlier turns. It must not exceed the model's trained context
+#: length (`connect` refuses that); both models of the local runs report at least 65536.
+DEFAULT_NUM_CTX = 32768
+
+#: Per-request timeouts. A local non-streaming call holds the connection until the whole answer
+#: is generated, which on a slow machine can take long for `--max-tokens` 16000; a read past two
+#: hours is a hung server and becomes a recorded `ModelCallError`.
+OLLAMA_TIMEOUT = httpx2.Timeout(connect=10.0, read=7200.0, write=60.0, pool=10.0)
+
+#: `done_reason` to the stop reasons the bench grades on (`truncated` counts `max_tokens`).
+_DONE_REASONS = {"stop": "end_turn", "length": "max_tokens"}
+
+
+class OllamaClient:
+    """JSON over HTTP to one Ollama server.
+
+    An HTTP error status, a transport or decoding error and a body that is not a JSON object
+    are `ModelCallError`s (recorded per instance, ruling R54); anything else propagates.
+    `_send` is the one place a request leaves the process (the test suite guards it).
+    """
+
+    def __init__(
+        self, url: str = DEFAULT_OLLAMA_URL, *, transport: httpx2.BaseTransport | None = None
+    ) -> None:
+        self.url = url.rstrip("/")
+        self._transport = transport
+        self._http = httpx2.Client(base_url=self.url, transport=transport, timeout=OLLAMA_TIMEOUT)
+
+    def get(self, path: str) -> dict[str, Any]:
+        return self._json("GET", path, None)
+
+    def post(self, path: str, body: dict[str, Any]) -> dict[str, Any]:
+        return self._json("POST", path, body)
+
+    def _json(self, method: str, path: str, body: dict[str, Any] | None) -> dict[str, Any]:
+        try:
+            response = self._send(method, path, body)
+        except httpx2.HTTPError as exc:
+            raise ModelCallError(f"{type(exc).__name__} from Ollama {path}: {exc}") from exc
+        if not response.is_success:
+            try:
+                detail = response.json().get("error")
+            except (ValueError, AttributeError):
+                detail = None
+            raise ModelCallError(
+                f"HTTP {response.status_code} from Ollama {path}: {detail or response.text[:200]}"
+            )
+        try:
+            data = response.json()
+        except ValueError as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
+            raise ModelCallError(f"malformed body from Ollama {path}: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ModelCallError(f"malformed body from Ollama {path}: not a JSON object")
+        return data
+
+    def _send(self, method: str, path: str, body: dict[str, Any] | None) -> httpx2.Response:
+        return self._http.request(method, path, json=body)
+
+
+class OllamaSetupError(ValueError):
+    """A run the server's model cannot serve as asked; `option` names the CLI flag at fault."""
+
+    def __init__(self, message: str, *, option: str) -> None:
+        super().__init__(message)
+        self.option = option
+
+
+_T = TypeVar("_T", bound=BaseModel)
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(strict=True, frozen=True)
+
+
+class _Tag(_Strict):
+    class Details(_Strict):
+        family: str
+        parameter_size: str
+        quantization_level: str
+
+    name: str
+    digest: str
+    details: Details
+
+
+class _Tags(_Strict):
+    models: list[_Tag]
+
+
+class _Show(_Strict):
+    capabilities: list[str] = []
+    model_info: dict[str, Any] = {}
+
+
+class _Version(_Strict):
+    version: str
+
+
+class _ChatMessage(_Strict):
+    content: str
+
+
+class _ChatResponse(_Strict):
+    model: str
+    message: _ChatMessage
+    done: bool
+    done_reason: str | None = None
+    #: Ollama omits a zero count.
+    prompt_eval_count: int = 0
+    eval_count: int = 0
+
+
+def _parse(kind: type[_T], data: dict[str, Any], path: str) -> _T:
+    try:
+        return kind.model_validate(data)
+    except ValidationError as exc:
+        raise ModelCallError(f"malformed body from Ollama {path}: {exc}") from exc
+
+
+@dataclass(frozen=True)
+class _OllamaReplay:
+    """An earlier Ollama answer's `content`, sent back as it came (its thinking never is)."""
+
+    content: str
+
+
+class OllamaModel:
+    """A model served by a local Ollama server, through its native `POST /api/chat`.
+
+    Sampling (ruling R57): the bench sets no temperature, top_p or top_k, so the model's own
+    defaults apply; it sends `options.seed` (the call's seed), `options.num_predict`
+    (`max_tokens`, which bounds thinking and answer together) and `options.num_ctx`. Thinking
+    (R58): `think` is sent to a model with the `thinking` capability, as `info.think` says; its
+    thinking text is neither graded nor replayed. Requests are not streamed.
+
+    A `done_reason` other than `stop` or `length`, an unfinished answer, and an answer that
+    filled `num_ctx` (Ollama would have shifted the context, dropping the conversation's start)
+    are `ModelCallError`s. Tokens are Ollama's `prompt_eval_count` and `eval_count`: the latter
+    includes thinking; the former counts only the prompt tokens evaluated for this call, so a
+    repair turn whose conversation prefix was still cached reports fewer than it sent.
+    """
+
+    def __init__(self, info: OllamaInfo, *, client: OllamaClient) -> None:
+        self.id = info.model
+        self.info = info
+        self.backend = Backend(name="ollama", seeded=True, ollama=info)
+        self._client = client
+
+    @classmethod
+    def connect(
+        cls,
+        model_id: str,
+        *,
+        client: OllamaClient,
+        think: bool = False,
+        num_ctx: int = DEFAULT_NUM_CTX,
+    ) -> OllamaModel:
+        """Ask the server what `model_id` is and check it can serve the run as asked.
+
+        Raises `ModelCallError` if the server cannot be asked (or does not know the model), and
+        `OllamaSetupError` for `think` without the `thinking` capability or a `num_ctx` beyond
+        the model's context length.
+        """
+        version = _parse(_Version, client.get("/api/version"), "/api/version")
+        tags = _parse(_Tags, client.get("/api/tags"), "/api/tags")
+        show = _parse(_Show, client.post("/api/show", {"model": model_id}), "/api/show")
+        names = {model_id, f"{model_id}:latest"}
+        tag = next((t for t in tags.models if t.name in names), None)
+        if tag is None:
+            raise ModelCallError(f"Ollama at {client.url} does not list {model_id!r}")
+        thinks = "thinking" in show.capabilities
+        if think and not thinks:
+            raise OllamaSetupError(
+                f"{tag.name} does not report the thinking capability "
+                f"(capabilities: {', '.join(show.capabilities) or 'none'})",
+                option="--think",
+            )
+        context_length = next(
+            (
+                value
+                for key, value in show.model_info.items()
+                if key.endswith(".context_length") and isinstance(value, int)
+            ),
+            None,
+        )
+        if num_ctx < 1 or (context_length is not None and num_ctx > context_length):
+            raise OllamaSetupError(
+                f"num_ctx {num_ctx} is outside 1..{context_length}, {tag.name}'s context length",
+                option="--num-ctx",
+            )
+        info = OllamaInfo(
+            url=client.url,
+            server_version=version.version,
+            model=tag.name,
+            digest=tag.digest,
+            family=tag.details.family,
+            parameter_size=tag.details.parameter_size,
+            quantization_level=tag.details.quantization_level,
+            context_length=context_length,
+            capabilities=show.capabilities,
+            think=think if thinks else None,
+            num_ctx=num_ctx,
+        )
+        return cls(info, client=client)
+
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
+        return self.converse((), prompt, params=params, seed=seed).completion
+
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
+        if params.effort is not None:
+            raise ValueError("Ollama has no effort setting; a local run's effort is None")
+        messages: list[dict[str, str]] = []
+        for turn in history:
+            messages.append({"role": "user", "content": turn.prompt})
+            messages.append({"role": "assistant", "content": _ollama_replay(turn).content})
+        messages.append({"role": "user", "content": prompt})
+        options: dict[str, int] = {"num_predict": params.max_tokens, "num_ctx": self.info.num_ctx}
+        if seed is not None:
+            options["seed"] = seed
+        body: dict[str, Any] = {
+            "model": self.id,
+            "messages": messages,
+            "stream": False,
+            "options": options,
+        }
+        if self.info.think is not None:
+            body["think"] = self.info.think
+        start = time.perf_counter()
+        data = self._client.post("/api/chat", body)
+        latency = time.perf_counter() - start
+        response = _parse(_ChatResponse, data, "/api/chat")
+        stop_reason = _DONE_REASONS.get(response.done_reason or "")
+        if not response.done or stop_reason is None:
+            raise ModelCallError(
+                f"Ollama answer not finished normally (done={response.done}, "
+                f"done_reason={response.done_reason!r})"
+            )
+        if response.prompt_eval_count + response.eval_count >= self.info.num_ctx:
+            raise ModelCallError(
+                f"Ollama context full: {response.prompt_eval_count} prompt + "
+                f"{response.eval_count} generated tokens reach num_ctx {self.info.num_ctx}"
+            )
+        completion = Completion(
+            text=response.message.content,
+            stop_reason=stop_reason,
+            refusal_category=None,
+            input_tokens=response.prompt_eval_count,
+            output_tokens=response.eval_count,
+            latency_s=latency,
+            model=response.model,
+        )
+        return Turn(
+            prompt=prompt, completion=completion, replay=_OllamaReplay(response.message.content)
+        )
+
+
+def _ollama_replay(turn: Turn) -> _OllamaReplay:
+    if not isinstance(turn.replay, _OllamaReplay):
+        raise ValueError(
+            "an earlier turn has no Ollama content to replay; "
+            "a conversation must be continued by the model that produced it"
+        )
+    return turn.replay
+
+
 class FakeModel:
     """Deterministic offline model for tests. A mapping miss raises KeyError.
 
-    In a conversation the answer depends on the latest prompt only; the history is ignored.
+    In a conversation the answer depends on the latest prompt only; the history and the seed
+    are ignored.
     """
+
+    backend = FAKE_BACKEND
 
     def __init__(self, responses: Callable[[str], str] | Mapping[str, str], id: str = "fake"):
         self.id = id
         self._responses = responses
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
         text = self._responses(prompt) if callable(self._responses) else self._responses[prompt]
         return Completion(
             text=text,
@@ -192,5 +550,12 @@ class FakeModel:
             model=self.id,
         )
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
         return Turn(prompt=prompt, completion=self.complete(prompt, params=params))

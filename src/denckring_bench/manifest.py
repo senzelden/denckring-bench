@@ -41,7 +41,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof, Shape
 from denckring_bench.mint import Instance
-from denckring_bench.models import Completion, SamplingParams
+from denckring_bench.models import Backend, Completion, SamplingParams
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.tiers import Exclusion
 from denckring_bench.upstream import BenchSource, UpstreamSource
@@ -115,7 +115,14 @@ class Manifest(BaseModel):
     #: `None` if nothing was scored (`run` then falls back to `provenance_of` an empty check).
     denckring_provenance: dict[str, Any] | None
     model_id: str
+    #: Which kind of model answered (`anthropic`, `ollama` or `fake`) and, for a local model,
+    #: the server version, weights digest, family, size, quantisation, `think` and `num_ctx`;
+    #: `None` for results written before it existed (all Anthropic or fake).
+    backend: Backend | None = None
     sampling: SamplingParams
+    #: How each call's sampling seed was derived (`run.CALL_SEED_RULE`) when the backend sends
+    #: one (Ollama); `None` when it takes none (Anthropic, fakes) and the seed went unused.
+    call_seed_rule: str | None = None
     #: The run id instances are minted from. A fixture run mints nothing, so there it only
     #: names the run: fixture instances do not depend on it.
     seed: int

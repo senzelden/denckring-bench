@@ -19,8 +19,13 @@ followed by up to K rounds of feedback in the same conversation, each rendered f
 instead. A chain ends at the first attempt the bench passes, a `refused` one, a model error or an
 answer cut off at `max_tokens` (R44), or after K rounds; the instance's record, repairs
 included, is journalled once its chain is complete.
+
+Every model call carries the instance's seed (`call_seed`), which a seeded backend (Ollama,
+ruling R57) sends to the model and the others ignore; the manifest records the rule
+(`CALL_SEED_RULE`) when the backend used it.
 """
 
+import json
 import platform
 import random
 from collections.abc import Callable
@@ -69,7 +74,15 @@ from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.upstream import bench_source, upstream_source
 
-__all__ = ["InstanceRecord", "instance_seed", "plan_instances", "run", "run_instance"]
+__all__ = [
+    "CALL_SEED_RULE",
+    "InstanceRecord",
+    "call_seed",
+    "instance_seed",
+    "plan_instances",
+    "run",
+    "run_instance",
+]
 
 Origin = Literal["minted", "fixture"]
 
@@ -81,6 +94,28 @@ def instance_seed(seed: int, index: int) -> int:
     different run seeds never share an instance seed the way `seed + index` would.
     """
     return random.Random(f"run:{seed}:{index}").getrandbits(63)
+
+
+#: How `call_seed` derives a call's seed, recorded in the manifest of a seeded run.
+CALL_SEED_RULE = (
+    "every call of an instance, repairs included, is seeded with instance.seed; a fixture "
+    "instance (seed null) with random.Random('fixture:' + procedure_id + ':' + lang + ':' + "
+    "json.dumps(params, sort_keys=True)).getrandbits(63)"
+)
+
+
+def call_seed(instance: Instance) -> int:
+    """The sampling seed of every model call for `instance` (`CALL_SEED_RULE`).
+
+    A minted instance's own seed; a fixture instance has none, so a stand-in is derived from
+    what defines it, stable across processes (a string seed is hashed with SHA-512).
+    """
+    if instance.seed is not None:
+        return instance.seed
+    params = json.dumps(instance.params, sort_keys=True)
+    return random.Random(f"fixture:{instance.procedure_id}:{instance.lang}:{params}").getrandbits(
+        63
+    )
 
 
 def plan_instances(
@@ -109,7 +144,7 @@ def _attempt(
     turn: Turn | None = None
     error: str | None = None
     try:
-        turn = model.converse(tuple(history), prompt, params=params)
+        turn = model.converse(tuple(history), prompt, params=params, seed=call_seed(instance))
     except (anthropic.APIError, ModelCallError) as exc:  # rulings R22, R54: this instance's
         error = f"{type(exc).__name__}: {exc}"
     extraction = None
@@ -251,7 +286,9 @@ def run(
             bench_version=__version__,
             denckring_provenance=provenance,
             model_id=model.id,
+            backend=model.backend,
             sampling=params,
+            call_seed_rule=CALL_SEED_RULE if model.backend.seeded else None,
             seed=seed,
             n=n if origin == "minted" else None,
             lang=lang,

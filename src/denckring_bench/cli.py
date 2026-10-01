@@ -16,10 +16,27 @@ from denckring_bench.fakes import golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import mintable_pool
-from denckring_bench.models import AnthropicModel, Effort, Model, SamplingParams
+from denckring_bench.models import (
+    DEFAULT_NUM_CTX,
+    DEFAULT_OLLAMA_URL,
+    AnthropicModel,
+    Effort,
+    Model,
+    ModelCallError,
+    OllamaClient,
+    OllamaModel,
+    OllamaSetupError,
+    SamplingParams,
+)
 from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.run import Origin, plan_instances, run
 from denckring_bench.upstream import upstream_source
+
+#: Tokens `--num-ctx` must hold beyond `--max-tokens`: the prompt, and a repair chain's earlier
+#: turns and feedback. A context that could fill anyway fails that call (`OllamaModel`).
+PROMPT_RESERVE = 1024
+
+BACKENDS = ("anthropic", "ollama")
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
 
@@ -54,6 +71,12 @@ def _lang(value: str, *, prompts_only: bool = False) -> Lang:
 def _level(value: str) -> Level:
     if value not in LEVELS:
         raise typer.BadParameter(f"must be one of {', '.join(LEVELS)}", param_hint="--level")
+    return value
+
+
+def _backend(value: str) -> str:
+    if value not in BACKENDS:
+        raise typer.BadParameter(f"must be one of {', '.join(BACKENDS)}", param_hint="--backend")
     return value
 
 
@@ -100,7 +123,33 @@ def run_command(
             help="Run seed; runs are only comparable with one. Fixture instances do not use it."
         ),
     ],
-    model: Annotated[str, typer.Option(help="Anthropic model id.")] = "claude-sonnet-5-5",
+    model: Annotated[
+        str | None,
+        typer.Option(
+            help="Model id: an Anthropic model (default claude-sonnet-5-5) or, with --backend "
+            "ollama, a model the Ollama server lists (required)."
+        ),
+    ] = None,
+    backend: Annotated[str, typer.Option(help="anthropic or ollama (a local server).")] = (
+        "anthropic"
+    ),
+    ollama_url: Annotated[
+        str | None, typer.Option(help=f"Ollama server URL (default {DEFAULT_OLLAMA_URL}).")
+    ] = None,
+    think: Annotated[
+        bool,
+        typer.Option(
+            help="Ollama only: send think=true; the model must report the thinking capability."
+        ),
+    ] = False,
+    num_ctx: Annotated[
+        int | None,
+        typer.Option(
+            min=1,
+            help=f"Ollama only: options.num_ctx (default {DEFAULT_NUM_CTX}); at least "
+            f"--max-tokens + {PROMPT_RESERVE}, at most the model's context length.",
+        ),
+    ] = None,
     n: Annotated[
         int, typer.Option(min=1, help="Instances minted per row; only 1 with --fixture-params.")
     ] = 1,
@@ -109,8 +158,11 @@ def run_command(
         int | None, typer.Option(min=1, help="Run only the first N instances.")
     ] = None,
     # Ruling R27: an explicit default, because the API's own default is model-dependent and
-    # the manifest should state the knob a number was measured at.
-    effort: Annotated[str, typer.Option(help="low, medium, high, xhigh or max.")] = "high",
+    # the manifest should state the knob a number was measured at. Ollama has no effort.
+    effort: Annotated[
+        str | None,
+        typer.Option(help="Anthropic only: low, medium, high (default), xhigh or max."),
+    ] = None,
     max_tokens: Annotated[int, typer.Option(min=1)] = 16000,
     level: Annotated[
         str,
@@ -122,7 +174,7 @@ def run_command(
     fake: Annotated[
         bool,
         typer.Option(
-            help="Use an offline fake, no API calls: golden texts at easy, witnesses above."
+            help="Use an offline fake, no model calls: golden texts at easy, witnesses above."
         ),
     ] = False,
     fixture_params: Annotated[
@@ -144,16 +196,42 @@ def run_command(
         ),
     ] = False,
 ) -> None:
-    """Run the benchmark and write the result JSON. Without --fake this spends API money."""
+    """Run the benchmark and write the result JSON.
+
+    Without --fake this spends API money (Anthropic) or local compute (--backend ollama).
+    """
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
+    local = _backend(backend) == "ollama"
+    if fake and local:
+        raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
+    if not local:
+        for given, hint in (
+            (ollama_url is not None, "--ollama-url"),
+            (think, "--think"),
+            (num_ctx is not None, "--num-ctx"),
+        ):
+            if given:
+                raise typer.BadParameter("only with --backend ollama", param_hint=hint)
+    if local and effort is not None:
+        raise typer.BadParameter("Ollama has no effort setting; omit it", param_hint="--effort")
+    if local and model is None:
+        raise typer.BadParameter("--backend ollama needs a model name", param_hint="--model")
+    context = num_ctx if num_ctx is not None else DEFAULT_NUM_CTX
+    if local and context < max_tokens + PROMPT_RESERVE:
+        raise typer.BadParameter(
+            f"must be at least --max-tokens + {PROMPT_RESERVE} ({max_tokens + PROMPT_RESERVE})",
+            param_hint="--num-ctx",
+        )
     if fixture_params and n != 1:
         # A fixture plan is every fixture instance once; a larger `n` would silently do nothing.
         raise typer.BadParameter("a fixture run has no n; omit it", param_hint="--n")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
-    params = SamplingParams(max_tokens=max_tokens, effort=_effort(effort))
+    params = SamplingParams(
+        max_tokens=max_tokens, effort=None if local else _effort(effort or "high")
+    )
     origin: Origin = "fixture" if fixture_params else "minted"
     rows, excluded = mintable_pool(checked_lang)
     plan = plan_instances(
@@ -165,8 +243,14 @@ def run_command(
         typer.echo("error: the plan is empty (no instances to run); nothing written", err=True)
         raise typer.Exit(1)
     # Ruling R26: a paid number from unreleased upstream code needs a deliberate opt-in; the
-    # manifest then records which code (`upstream_source`), fake or live.
-    if not fake and not allow_unreleased_upstream and (source := upstream_source()) is not None:
+    # manifest then records which code (`upstream_source`), fake, live or local. A local run
+    # spends no money, so it needs no opt-in.
+    if (
+        not fake
+        and not local
+        and not allow_unreleased_upstream
+        and (source := upstream_source()) is not None
+    ):
         typer.echo(
             f"error: denckring is not a released install ({source.direct_url.get('url')}); "
             "a live run needs --allow-unreleased-upstream",
@@ -174,14 +258,27 @@ def run_command(
         )
         raise typer.Exit(2)
     client: Model
+    # Each repair round is one more call for every instance still unsatisfied.
+    most = len(plan) * (1 + repair_rounds)
+    calls = f"{len(plan)}" if most == len(plan) else f"{len(plan)} to {most}"
     if fake:
         client = golden_fake(plan) if checked_level == "easy" else witness_fake(plan)
+    elif local:
+        assert model is not None  # checked above
+        ollama = _connect_ollama(model, ollama_url or DEFAULT_OLLAMA_URL, think, context)
+        client, info = ollama, ollama.info
+        thinking = {True: ", think on", False: ", think off", None: ""}[info.think]
+        typer.echo(
+            f"planned: {len(plan)} instances against {info.model} ({info.digest[:12]}) on "
+            f"Ollama {info.server_version} at {info.url}, num_ctx {info.num_ctx}{thinking} "
+            f"({calls} local calls)"
+        )
     else:
-        client = AnthropicModel(model)
-        # Each repair round is one more call for every instance still unsatisfied.
-        most = len(plan) * (1 + repair_rounds)
-        calls = f"{len(plan)}" if most == len(plan) else f"{len(plan)} to {most}"
-        typer.echo(f"planned: {len(plan)} instances against {model} ({calls} real API calls)")
+        anthropic_model = model or "claude-sonnet-5-5"
+        client = AnthropicModel(anthropic_model)
+        typer.echo(
+            f"planned: {len(plan)} instances against {anthropic_model} ({calls} real API calls)"
+        )
     path = out if out is not None else _default_out(client.id, seed)
     path.parent.mkdir(parents=True, exist_ok=True)
     # Records land here as they complete, so a crash or Ctrl-C keeps the paid completions; it
@@ -216,6 +313,17 @@ def run_command(
     result.write(path)
     journal.unlink()
     _summary(result, path)
+
+
+def _connect_ollama(model: str, url: str, think: bool, num_ctx: int) -> OllamaModel:
+    """The Ollama model, checked against the server before any instance runs."""
+    try:
+        return OllamaModel.connect(model, client=OllamaClient(url), think=think, num_ctx=num_ctx)
+    except OllamaSetupError as error:
+        raise typer.BadParameter(str(error), param_hint=error.option) from error
+    except ModelCallError as error:
+        typer.echo(f"error: cannot use {model!r} on Ollama at {url}: {error}", err=True)
+        raise typer.Exit(2) from error
 
 
 def _summary(result: RunResult, path: Path) -> None:

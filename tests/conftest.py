@@ -1,28 +1,43 @@
+from typing import Any
+
 import anthropic
+import httpx2
 import pytest
 from anthropic.types import Message, MessageParam
 
-from denckring_bench.models import AnthropicModel, SamplingParams
+from denckring_bench.models import AnthropicModel, OllamaClient, SamplingParams
 
 _real_send = AnthropicModel._send
+_real_ollama_send = OllamaClient._send
 
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test that forgets `--fake` fails loudly instead of spending money.
+    """A test that forgets `--fake` fails loudly instead of spending money or local compute.
 
     `AnthropicModel._send`, which every single- and multi-turn request goes through, refuses
     whenever the model holds a real `anthropic.Anthropic` client; the request-shape tests in
-    `test_models.py` hand it a stub client and still run.
+    `test_models.py` hand it a stub client and still run. `OllamaClient._send`, which every
+    Ollama request goes through (the model's calls and `connect`'s questions), refuses unless
+    the client was built on an `httpx2.MockTransport`.
+
+    `pytest.fail` raises a BaseException, which the run loop's per-instance catch (API errors
+    only, rulings R22 and R54) could never swallow into an error record.
     """
 
     def guarded(
         self: AnthropicModel, messages: list[MessageParam], params: SamplingParams
     ) -> Message:
         if isinstance(self._client, anthropic.Anthropic):
-            # `pytest.fail` raises a BaseException, which the run loop's per-instance catch
-            # (API errors only, rulings R22 and R54) could never swallow into an error record.
             pytest.fail("test reached the network: AnthropicModel._send with a real client")
         return _real_send(self, messages, params)
 
+    def guarded_ollama(
+        self: OllamaClient, method: str, path: str, body: dict[str, Any] | None
+    ) -> httpx2.Response:
+        if not isinstance(self._transport, httpx2.MockTransport):
+            pytest.fail(f"test reached the network: OllamaClient._send {method} {path}")
+        return _real_ollama_send(self, method, path, body)
+
     monkeypatch.setattr(AnthropicModel, "_send", guarded)
+    monkeypatch.setattr(OllamaClient, "_send", guarded_ollama)

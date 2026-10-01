@@ -13,7 +13,14 @@ from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
-from denckring_bench.models import AnthropicModel, Completion, FakeModel, SamplingParams, Turn
+from denckring_bench.models import (
+    FAKE_BACKEND,
+    AnthropicModel,
+    Completion,
+    FakeModel,
+    SamplingParams,
+    Turn,
+)
 from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_LANGS, render_prompt
 from denckring_bench.upstream import UpstreamSource
 
@@ -238,15 +245,25 @@ class _Constructed:
     """Stands in for `AnthropicModel`: records construction, answers without the network."""
 
     made: list[str] = []
+    backend = FAKE_BACKEND
 
     def __init__(self, model_id: str) -> None:
         self.id = model_id
         _Constructed.made.append(model_id)
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
         return FakeModel(lambda p: "x", id=self.id).complete(prompt, params=params)
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
         return Turn(prompt=prompt, completion=self.complete(prompt, params=params))
 
 

@@ -13,7 +13,14 @@ from denckring import check
 from denckring_bench import run as run_module
 from denckring_bench.manifest import Manifest
 from denckring_bench.mint import from_fixture, mint, mintable_pool
-from denckring_bench.models import Completion, FakeModel, ModelCallError, SamplingParams, Turn
+from denckring_bench.models import (
+    FAKE_BACKEND,
+    Completion,
+    FakeModel,
+    ModelCallError,
+    SamplingParams,
+    Turn,
+)
 from denckring_bench.prompts import render_prompt
 from denckring_bench.run import InstanceRecord, plan_instances, run, run_instance
 from denckring_bench.tiers import Row, met_cases
@@ -53,17 +60,27 @@ class Scripted:
     """A model whose i-th call behaves as `script[i % len(script)]` says."""
 
     id = "scripted"
+    backend = FAKE_BACKEND
 
     def __init__(self, script: list[Callable[[str], Completion]]) -> None:
         self.script = script
         self.calls = 0
 
-    def complete(self, prompt: str, *, params: SamplingParams) -> Completion:
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
         action = self.script[self.calls % len(self.script)]
         self.calls += 1
         return action(prompt)
 
-    def converse(self, history: Sequence[Turn], prompt: str, *, params: SamplingParams) -> Turn:
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
         return Turn(prompt=prompt, completion=self.complete(prompt, params=params))
 
 

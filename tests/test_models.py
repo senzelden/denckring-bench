@@ -503,3 +503,12 @@ class _Body(httpx.SyncByteStream):
 
     def __iter__(self) -> Iterator[bytes]:
         return self.chunks
+
+
+def test_a_seed_never_reaches_the_anthropic_request() -> None:
+    """The Messages API takes no seed; the backend says so and the manifest records none."""
+    model, messages = _model(_message([_text("hi")]))
+    model.complete("p", params=SamplingParams(), seed=7)
+    model.converse((), "p", params=SamplingParams(), seed=7)
+    assert all("seed" not in call and "metadata" not in call for call in messages.calls)
+    assert model.backend.name == "anthropic" and not model.backend.seeded
