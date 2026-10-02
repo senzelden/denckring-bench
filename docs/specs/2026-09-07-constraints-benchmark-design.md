@@ -878,3 +878,12 @@ unmintable, the same 44 in the pool):
   before any. The classifier reacts to long transformed output, not to the source's look, so the
   source style is not the lever; the length is. Where Sonnet answered, it failed 4 of 6
   (slenderizing every time, boustrophedon on prose), so the transforms themselves are hard for it.
+- **Short sources do not avoid them either, 2026-10-02.** A second 12-call probe ran all six
+  rows on generated-sentence sources of 80 and 120 words: the API refused 8 of 12 (`bio` 7,
+  `cyber` 1), two of them before any output, and every row but haikuization at least once;
+  column reading was refused at 80 words and answered ambiguously at 120. With the earlier
+  probe and run, no source style or length tried keeps the mechanical-rewrite prompts clear of
+  the classifiers, so on the Anthropic API the transform suite measures the classifiers as much
+  as the model. The suite stays as built for other providers (D5 counts a refusal as unscored,
+  and `pass@1 strict` as a failure); for Anthropic models its refusal rate is the finding, and
+  headroom above Sonnet has to come from elsewhere.
