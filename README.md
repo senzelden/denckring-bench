@@ -31,6 +31,7 @@ uv run denckring-bench run --fake --seed 1 --repair-rounds 2 # offline, with rep
 uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness answers
 uv run denckring-bench run --fake --seed 1 --compose 2       # offline, two constraints at once
 uv run denckring-bench run --fake --seed 1 --suite transforms # offline, rewrite a source text
+uv run denckring-bench run --fake --seed 1 --suite lipograms  # offline, avoid 1 to 4 letters
 uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
                                                              # local: a model Ollama serves
 ```
@@ -79,3 +80,13 @@ transform run is its own headline (the summary adds pass@1 by row, pass@1 among 
 answers and the commonest violation rules), never mixed into the
 constraints pass rate. It combines with `--level`, `--n` and `--repair-rounds`, not with
 `--compose` or `--fixture-params`. Templates: `src/denckring_bench/data/transforms.en.toml`.
+
+`--suite lipograms` runs the lipogram suite: a passage of at least 150 words (numerals do not
+count) that never uses a drawn set of 1, 2, 3 or 4 letters from `etaoinshr`, in any case or
+accented form, graded by `consonantal_lipogram` and the floor. `--n` instances are minted per set
+size, and each set leaves at least 250 everyday words to write with; each instance is proven by a
+witness built from those words when it is minted, and the fake answers with it. A lipogram run is
+its own headline (the summary adds pass@1 by set size and the mean forbidden letters per failed
+answer), never mixed into the constraints pass rate. It is easy only and combines with `--n` and
+`--repair-rounds`, not with `--level`, `--compose` or `--fixture-params`. Template:
+`src/denckring_bench/data/lipograms.en.toml`.

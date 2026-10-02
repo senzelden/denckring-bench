@@ -8,6 +8,7 @@ from denckring import check
 
 from denckring_bench import manifest, taxonomy
 from denckring_bench.levels import BELOW_WORD_FLOOR
+from denckring_bench.lipograms import FORBIDDEN_LETTER, lipogram_rows
 from denckring_bench.mint import mintable_pool
 from denckring_bench.taxonomy import (
     BENCH_RULES,
@@ -17,6 +18,7 @@ from denckring_bench.taxonomy import (
     emittable_rules,
     failure_class,
     failure_classes,
+    lipogram_rules,
     mapped_rules,
     parse_classes,
     pool_rules,
@@ -50,9 +52,19 @@ def test_every_rule_a_transform_row_can_emit_is_mapped() -> None:
     assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
 
 
+def test_every_rule_the_lipogram_row_can_emit_is_mapped() -> None:
+    """The lipogram suite's rules are classified in their own right (spec D10), whatever the
+    constraints pool holds; `mean_forbidden_hits` counts `forbidden_letter` among them."""
+    rules = lipogram_rules("en")
+    assert FORBIDDEN_LETTER in rules
+    unmapped = rules - mapped_rules()
+    assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
+
+
 def test_every_mapped_rule_can_still_be_emitted() -> None:
-    stale = mapped_rules() - pool_rules("en") - transform_rules("en") - BENCH_RULES
-    assert not stale, f"no pool or transform row emits these any more: {sorted(stale)}"
+    emitted = pool_rules("en") | transform_rules("en") | lipogram_rules("en")
+    stale = mapped_rules() - emitted - BENCH_RULES
+    assert not stale, f"no pool, transform or lipogram row emits these any more: {sorted(stale)}"
 
 
 def test_the_transcription_class_holds_only_transform_rules() -> None:
@@ -65,7 +77,8 @@ def test_the_transcription_class_holds_only_transform_rules() -> None:
 
 def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
     # The cross-check: the static scan must not under-approximate what the checkers do.
-    ids = _pool_ids() + tuple(r.procedure_id for r in transform_rows("en")[0])
+    suites = [*transform_rows("en")[0], *lipogram_rows("en")[0]]
+    ids = tuple(dict.fromkeys(_pool_ids() + tuple(r.procedure_id for r in suites)))
     scanned = emittable_rules(ids)
     seen: set[str] = set()
     for case in met_cases("en"):

@@ -323,9 +323,13 @@ COMMON_WORDS: tuple[str, ...] = (
 )  # fmt: skip
 
 
+#: The lexicon's word lengths, inclusive: every length a word can have.
+LEXICON_LENGTHS: tuple[int, int] = (1, 1_000)
+
+
 def lexicon(lang: Lang) -> tuple[str, ...]:
     """Every word the samplers draw from, any length: band <= WORD_BAND, ASCII lower-case."""
-    return words_between(lang, 1, 1_000)
+    return words_between(lang, *LEXICON_LENGTHS)
 
 
 @cache

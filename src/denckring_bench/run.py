@@ -392,12 +392,13 @@ def run_instance(
 def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
     """A single-row record's shape and level proof. A transform's length is its rule's (spec D9)
     and its proof above easy `apply`, checked at minting; a lipogram's length is open, floored by
-    its suite, and its proof the witness built at minting (D10); a constraints row's are its
-    entry in `data/levels.toml`."""
+    its suite, and with no level above easy no level proof (ruling R83: its proof, the witness
+    built at minting, is `by_proof`'s `constructed`); a constraints row's are its entry in
+    `data/levels.toml`."""
     if instance.suite == "transforms":
         return "shaped", None if instance.level == "easy" else "construction"
     if instance.suite == "lipograms":
-        return "open", "construction"
+        return "open", None
     return recorded_shape(instance.procedure_id), level_proof(instance.procedure_id, instance.level)
 
 

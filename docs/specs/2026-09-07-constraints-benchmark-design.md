@@ -312,7 +312,8 @@ The run is its own suite, so nothing of it enters a constraints aggregate.
 its records, graded by the checker and the suite's floor, plus `by_size` (instances, pass@1,
 score@1 and strict per rung, keyed by the number of letters forbidden) and `mean_forbidden_hits`,
 the mean count of `forbidden_letter` violations over the round-0 scored answers the bench failed
-(a floor-only failure counts 0; `null` with none). Both are omitted from every other suite's JSON.
+(a floor-only failure counts 0; the key is omitted when no answer failed). Both are omitted from
+every other suite's JSON.
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
@@ -767,8 +768,10 @@ as an open row's floor (`levels`: `below_word_floor`, score scaled by `min(1, wo
 Without a floor the shortest answer wins.
 
 **Template.** Bench-owned, in `data/lipograms.en.toml`, versioned by
-`LIPOGRAM_TEMPLATE_VERSION`: "Write a passage of at least {words} words that never uses
-{forbidden}, in any case or accented form." The wrapper names each letter quoted, never as the
+`LIPOGRAM_TEMPLATE_VERSION`: "Write a passage of at least {words} words (numerals do not count)
+that never uses {forbidden}, in any case or accented form." The parenthesis is the counting
+rule the levels' floor line states (ruling R82: digits hold no letter, so they are a lipogram's
+natural escape, and a floor counted without them must say so). The wrapper names each letter quoted, never as the
 raw string: `the letter "r"` for one, `any of the letters "e", "t"` for more (ruling R77, so a
 one-letter prompt reads naturally). D6's guards hold the template to the checker.
 
@@ -812,12 +815,22 @@ each `mint_lipogram(size, lang, instance_seed(seed, i))`; a level above easy, `-
 - **R80, repair shows the raw letter string.** The constraints feedback prints the checker's
   `expected`, `any letter outside 'et'`, though the prompt quotes each letter. Accepted: it names
   the rule the prompt stated and gives no answer away.
-- **R81, shape `open`, level proof `construction`** at easy, from the suite rather than
-  `levels.toml`; the summary leaves out the shape and level-proof lines, which would only say so.
+- **R81, shape `open`** from the suite rather than `levels.toml`; the summary leaves out the
+  shape and level-proof lines, which would say nothing for the suite. (Its level proof was
+  `construction`; R83 supersedes that.)
+- **R82, the prompt states how the floor counts.** The template says "(numerals do not count)",
+  the levels floor line's wording (a test holds the two equal), since `count_words` drops digits;
+  `LIPOGRAM_TEMPLATE_VERSION` "3", snapshot history appended.
+- **R83, level proof `None` at easy**, as a transform records and the field documents: the
+  witness is the existence proof, which `by_proof` shows as `constructed`.
 `fakes.witness_fake` answers with `lipograms.witness`, so a fake run passes everything;
 `fakes.stray_letter_fake` adds one forbidden letter to it, so every answer fails with one hit. The
 summary prints the suite and floor, pass@1 by size, the mean forbidden letters per failed answer
-and the failure classes beside the headline and extraction failure rate.
+and the failure classes beside the headline and extraction failure rate. A draw that finds no set
+(`NoLipogramDraw`) ends the CLI before any call with an error line, nothing written. The taxonomy
+scans the suite's row in its own right (`taxonomy.lipogram_rules`), and a test holds the checker,
+as the suite calls it, to count every letter of `LETTERS` in lower case, upper case and an
+accented form, since the checker documents `forbidden` as consonants.
 
 ## Risks, stated rather than discovered later
 

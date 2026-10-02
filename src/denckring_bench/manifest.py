@@ -242,8 +242,8 @@ class Manifest(BaseModel):
     #: The run id instances are minted from. A fixture run mints nothing, so there it only
     #: names the run: fixture instances do not depend on it.
     seed: int
-    #: Instances minted per row; `None` for a fixture run, whose plan is every fixture
-    #: instance whatever `n` is.
+    #: Instances minted per row (per set size in a lipogram run, spec D10); `None` for a fixture
+    #: run, whose plan is every fixture instance whatever `n` is.
     n: int | None
     lang: Lang
     origin: Literal["minted", "fixture"]

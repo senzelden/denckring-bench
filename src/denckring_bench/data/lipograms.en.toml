@@ -1,9 +1,10 @@
 # The lipogram suite's prompt template (spec D10), owned by the bench, for its one row,
 # consonantal_lipogram. {forbidden} is the checker's parameter, rendered as `the letter "r"` or
 # `any of the letters "e", "t"` (templates.show_letters, ruling R77); {words} is the suite's own
-# floor (lipograms.LIPOGRAM_WORDS, templates.SUITE_PLACEHOLDERS), not a checker parameter. Editing
-# this file changes every lipogram prompt: bump prompts.LIPOGRAM_TEMPLATE_VERSION (a test pins it
-# to this file's hash).
+# floor (lipograms.LIPOGRAM_WORDS, templates.SUITE_PLACEHOLDERS), not a checker parameter.
+# "(numerals do not count)" is the counting rule the levels floor line states (prompts._WORD_FLOOR,
+# ruling R82). Editing this file changes every lipogram prompt: bump
+# prompts.LIPOGRAM_TEMPLATE_VERSION (a test pins it to this file's hash).
 
 [en]
-consonantal_lipogram = "Write a passage of at least {words} words that never uses {forbidden}, in any case or accented form."
+consonantal_lipogram = "Write a passage of at least {words} words (numerals do not count) that never uses {forbidden}, in any case or accented form."

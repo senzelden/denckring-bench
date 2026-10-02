@@ -15,7 +15,7 @@ from denckring_bench import __version__
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
-from denckring_bench.lipograms import lipogram_rows
+from denckring_bench.lipograms import NoLipogramDraw, lipogram_rows
 from denckring_bench.manifest import Aggregates, RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import (
@@ -316,6 +316,10 @@ def run_command(
     except NoComposite as error:
         # Before any model call: an error, never a silent skip (spec D8).
         typer.echo(f"error: cannot plan --compose {compose}: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
+    except NoLipogramDraw as error:
+        # Before any model call: the lexicon no longer leaves enough words for a set (spec D10).
+        typer.echo(f"error: cannot plan --suite lipograms: {error}; nothing written", err=True)
         raise typer.Exit(2) from error
     if limit is not None:
         plan = plan[:limit]

@@ -3,6 +3,8 @@
 The transform suite's rows (spec D9) are scanned too (`transform_rules`, ruling R71): the rules
 only they emit form the class `transcription`; a rule a pool row emits as well keeps its
 constraints class.
+The lipogram suite's row (spec D10) is scanned in its own right too (`lipogram_rules`), so its
+rules stay mapped even if the row ever leaves the constraints pool.
 
 `violation.rule` strings are not a published upstream API: they are whatever each checker
 passes as `rule=` to `Violation`. The mapping from rule to class is the bench's own, kept in
@@ -58,6 +60,7 @@ from denckring.core.registry import get
 from pydantic import BaseModel, ConfigDict
 
 from denckring_bench.levels import BELOW_WORD_FLOOR
+from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.mint import mintable_pool
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 from denckring_bench.transforms import transform_rows
@@ -543,5 +546,13 @@ def pool_rules(lang: Lang = "en") -> frozenset[str]:
 def transform_rules(lang: Lang = "en") -> frozenset[str]:
     """Every rule a transform row in `lang` can emit (spec D9, ruling R71)."""
     rows, _ = transform_rows(lang)
+    found = emittable_rules(r.procedure_id for r in rows)
+    return frozenset(r for rules in found.values() for r in rules)
+
+
+def lipogram_rules(lang: Lang = "en") -> frozenset[str]:
+    """Every rule the lipogram suite's row in `lang` can emit (spec D10), scanned in its own
+    right, as R71 scans the transform rows, not only because the row is also in the pool."""
+    rows, _ = lipogram_rows(lang)
     found = emittable_rules(r.procedure_id for r in rows)
     return frozenset(r for rules in found.values() for r in rules)

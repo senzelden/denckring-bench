@@ -35,6 +35,7 @@ from denckring.lang import get_pack
 
 from denckring_bench.levels import count_words
 from denckring_bench.mint import (
+    LEXICON_LENGTHS,
     WORD_BAND,
     Instance,
     distributions,
@@ -99,7 +100,8 @@ def drawing_constants() -> dict[str, Any]:
 def word_source(lang: Lang) -> str:
     """Where a lipogram run's words come from, for its manifest: the whole everyday lexicon
     (`mint.lexicon`, every length), which the draw's floor and the witness read."""
-    return f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len1-1000:ascii-lower"
+    low, high = LEXICON_LENGTHS
+    return f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
 
 
 def lipogram_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:

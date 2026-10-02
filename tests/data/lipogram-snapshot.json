@@ -1,12 +1,13 @@
 {
- "lipogram_template_version": "2",
+ "lipogram_template_version": "3",
  "history": {
   "lipogram_template_version=1": "fa7d401f599453f98372275f9059fd849c1929ce0844434152edb50376107c71",
-  "lipogram_template_version=2": "284fc16df3dd1df368e77de4a715b9006bbbd30847cd81c2a31a8dd694d7eaa8"
+  "lipogram_template_version=2": "284fc16df3dd1df368e77de4a715b9006bbbd30847cd81c2a31a8dd694d7eaa8",
+  "lipogram_template_version=3": "f6bd64ab4553bbba5cf3a23e450f0a24ad6e3a92a3b804d4597159fcba2fddd3"
  },
  "content": {
   "text": {
-   "templates_and_constants": "078e0f59b36baff56a5d073f3d739a45886c4d52e52ca395568974e55642672f"
+   "templates_and_constants": "7a5d3912b103fb0a18664efd68ebfe41da0497fd13de9ff4a17c6fc6830622b8"
   },
   "entries": [
    {
@@ -22,7 +23,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses the letter \"r\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses the letter \"r\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -37,7 +38,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses the letter \"n\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses the letter \"n\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -52,7 +53,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -67,7 +68,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -82,7 +83,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"e\", \"i\", \"h\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses any of the letters \"e\", \"i\", \"h\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -97,7 +98,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"h\", \"n\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses any of the letters \"h\", \"n\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -112,7 +113,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"n\", \"i\", \"a\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses any of the letters \"n\", \"i\", \"a\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    },
    {
     "instance": {
@@ -127,7 +128,7 @@
      "word_floor": null,
      "suite": "lipograms"
     },
-    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"h\", \"s\", \"o\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+    "prompt": "Write a passage of at least 150 words (numerals do not count) that never uses any of the letters \"h\", \"s\", \"o\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
    }
   ]
  }

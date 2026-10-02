@@ -4,6 +4,8 @@ snapshot. The template's D6 guards are in `test_templates.py`. No network."""
 import hashlib
 import json
 import random
+import re
+import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,16 +48,26 @@ from denckring_bench.lipograms import (
     words_left,
 )
 from denckring_bench.manifest import Manifest, RunResult
-from denckring_bench.mint import Instance, lexicon, mint, mintable_pool, rng_key
+from denckring_bench.mint import (
+    Instance,
+    lexicon,
+    mint,
+    mintable_pool,
+    rng_key,
+    words_between,
+)
+from denckring_bench.mint import word_source as mint_word_source
 from denckring_bench.models import FakeModel, SamplingParams
 from denckring_bench.prompts import (
     _FENCE_INSTRUCTION,
+    _WORD_FLOOR,
     FEEDBACK_TEMPLATE_VERSION,
     LIPOGRAM_TEMPLATE_VERSION,
     render_feedback,
     render_prompt,
 )
 from denckring_bench.run import instance_seed, plan_instances, run
+from denckring_bench.taxonomy import failure_class
 from denckring_bench.templates import (
     UnsetTemplateParameter,
     data_dir,
@@ -289,7 +301,10 @@ def test_the_prompt_is_the_task_with_the_suites_floor_then_the_fence_instruction
     )
     assert render_prompt(instance) == f"{task}\n\n{_FENCE_INSTRUCTION['en']}"
     assert f"at least {LIPOGRAM_WORDS} words" in task
-    assert "numerals" not in task, "no separate levels floor line"
+    # Ruling R82: the floor's counting rule, worded as the levels floor line words it.
+    (rule,) = re.findall(r"\(.*\)", _WORD_FLOOR["en"])
+    assert f"at least {LIPOGRAM_WORDS} words {rule}" in task
+    assert task.count(str(LIPOGRAM_WORDS)) == 1, "no separate levels floor line"
 
 
 def test_the_suites_floor_is_stated_not_a_parameter() -> None:
@@ -325,10 +340,10 @@ def test_lipogram_text_and_draws_are_pinned_to_their_version() -> None:
         show_letters("ab"),
         _lipogram_digest(),
     ) == (
-        "2",
+        "3",
         'the letter "r"',
         'any of the letters "a", "b"',
-        "078e0f59b36baff56a5d073f3d739a45886c4d52e52ca395568974e55642672f",
+        "7a5d3912b103fb0a18664efd68ebfe41da0497fd13de9ff4a17c6fc6830622b8",
     ), "lipogram text or draws changed: bump LIPOGRAM_TEMPLATE_VERSION and update this pin"
 
 
@@ -441,24 +456,27 @@ def test_the_lipogram_plan_refuses_another_row() -> None:
 def test_the_witness_fake_passes_every_instance_at_the_floor() -> None:
     result = _run(witness_fake, n=2)
     agg = result.aggregates
-    assert (agg.instances, agg.pass_at_1, agg.score_at_1, agg.pass_at_1_strict) == (8, 1, 1, 1)
+    assert (agg.instances, agg.pass_at_1, agg.score_at_1) == (2 * len(SIZES), 1, 1)
+    assert agg.pass_at_1_strict == 1
     assert agg.by_size is not None and set(agg.by_size) == {str(s) for s in SIZES}
     assert all(b.instances == 2 and b.pass_at_1 == 1.0 for b in agg.by_size.values())
     assert agg.mean_forbidden_hits is None, "no failed answer"
     for record in result.records:
         assert record.length is not None and record.length.floor == LIPOGRAM_WORDS
         assert record.length.met
-        assert (record.row_shape, record.level_proof) == ("open", "construction")
+        assert (record.row_shape, record.level_proof) == ("open", None)
     assert set(agg.by_length) == {"met"} and agg.length_met_rate == 1.0
+    # Ruling R83: easy, so no level proof; the witness is the existence proof (`by_proof`).
+    assert agg.by_level_proof == {} and set(agg.by_proof) == {"constructed"}
 
 
 def test_one_stray_letter_fails_an_answer_with_one_hit() -> None:
     result = _run(stray_letter_fake, n=2)
     agg = result.aggregates
-    assert agg.pass_at_1 == 0.0 and agg.scored == 8
+    assert agg.pass_at_1 == 0.0 and agg.scored == 2 * len(SIZES)
     assert agg.mean_forbidden_hits == 1.0
-    assert agg.violation_rules == {FORBIDDEN_LETTER: 8}
-    assert agg.failure_classes == {"excluded_letter": 8}
+    assert agg.violation_rules == {FORBIDDEN_LETTER: 2 * len(SIZES)}
+    assert agg.failure_classes == {failure_class(FORBIDDEN_LETTER): 2 * len(SIZES)}
     for record in result.records:
         assert record.report is not None and record.length is not None and record.length.met
         assert [v.rule for v in record.report.violations] == [FORBIDDEN_LETTER]
@@ -468,6 +486,29 @@ def test_forbidden_letter_is_the_rule_the_installed_checker_emits() -> None:
     (instance,) = _plan()[:1]
     report = check(PROCEDURE_ID, stray_letter(instance), lang="en", **instance.params)
     assert [v.rule for v in report.violations] == [FORBIDDEN_LETTER]
+
+
+#: Combining marks tried, in order, for a letter's accented form (the first that composes).
+_MARKS = ("\u0301", "\u030c", "\u0302", "\u0308", "\u0327")
+
+
+def _accented(letter: str) -> str:
+    return next(f for m in _MARKS if len(f := unicodedata.normalize("NFC", letter + m)) == 1)
+
+
+@pytest.mark.parametrize("form", ["lower", "upper", "accented"])
+@pytest.mark.parametrize("letter", LETTERS)
+def test_the_checker_catches_every_letter_in_any_case_or_accented_form(
+    letter: str, form: str
+) -> None:
+    """The suite forbids vowels too, and its template promises "any case or accented form":
+    the checker, called as the suite calls it, counts each such letter once (the checker
+    documents `forbidden` as consonants, so this is behaviour no API promises)."""
+    shown = {"lower": letter, "upper": letter.upper(), "accented": _accented(letter)}[form]
+    filler = free_words(letter, "en")[0]
+    text = f"{filler} {shown}{filler} {filler}"
+    report = check(PROCEDURE_ID, text, lang="en", **{"forbidden": letter})
+    assert [v.rule for v in report.violations] == [FORBIDDEN_LETTER], (shown, report.violations)
 
 
 def test_mean_forbidden_hits_is_over_failed_answers_only() -> None:
@@ -501,6 +542,18 @@ def test_a_lipogram_repair_is_the_constraints_feedback() -> None:
         assert repair.prompt == render_feedback(record.report, "en", record.length)
         assert FORBIDDEN_LETTER in repair.prompt
     assert result.aggregates.repair_at_k == [0.0, 0.0]
+
+
+def test_the_word_source_names_the_lexicon_the_draw_reads() -> None:
+    """Its filter selects exactly `mint.lexicon`'s words, from the distributions and band the
+    constraints suite's source names."""
+    source = lipograms_module.word_source("en")
+    match = re.fullmatch(r"(.+):graded_words:band<=(\d+):len(\d+)-(\d+):ascii-lower", source)
+    assert match is not None, source
+    dists, band, low, high = match.groups()
+    assert mint_word_source("en").startswith(f"{dists}:graded_words:band<={band}:")
+    assert words_between("en", int(low), int(high)) == lexicon("en")
+    assert min(map(len, lexicon("en"))) >= int(low) and max(map(len, lexicon("en"))) <= int(high)
 
 
 def test_a_lipogram_run_records_its_suite_version_and_constants(tmp_path: Path) -> None:
@@ -606,7 +659,7 @@ def test_the_lipogram_summary_prints_the_mean_hits(
     cli_module._summary(_run(stray_letter_fake), tmp_path / "result.json")
     out = capsys.readouterr().out
     assert "mean forbidden letters per failed answer=1.000" in out
-    assert "failure classes: excluded_letter=4" in out
+    assert f"failure classes: {failure_class(FORBIDDEN_LETTER)}={len(SIZES)}" in out
 
 
 @pytest.mark.parametrize(
@@ -624,3 +677,17 @@ def test_lipograms_with_compose_fixtures_or_a_level_is_a_usage_error(
     args = ["run", "--fake", "--seed", "1", "--suite", "lipograms", *extra, "--out", str(out)]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2 and hint in result.output and not out.exists()
+
+
+def test_a_failed_draw_at_plan_time_is_a_clean_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No traceback and nothing written: the draw fails before any model call."""
+    monkeypatch.setattr(lipograms_module, "MIN_WORDS_LEFT", len(lexicon("en")) + 1)
+    out = tmp_path / "result.json"
+    args = ["run", "--fake", "--seed", "1", "--suite", "lipograms", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2 and isinstance(result.exception, SystemExit)
+    output = " ".join(result.output.split())
+    assert "error: cannot plan --suite lipograms" in output and "nothing written" in output
+    assert not out.exists() and not out.with_name(out.name + ".jsonl").exists()

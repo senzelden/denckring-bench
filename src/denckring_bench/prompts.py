@@ -79,8 +79,9 @@ TRANSFORM_TEMPLATE_VERSION: str = "3"
 #: (`lipograms.drawing_constants`) change; a lipogram run's manifest will record it. A test pins
 #: it to them.
 #: "2": one letter reads `the letter "r"`, more `any of the letters ...` (ruling R77); the
-#: constants cover the lexicon's content.
-LIPOGRAM_TEMPLATE_VERSION: str = "2"
+#: constants cover the lexicon's content. "3": the template states the floor's counting rule,
+#: "(numerals do not count)", as the levels floor line does (ruling R82).
+LIPOGRAM_TEMPLATE_VERSION: str = "3"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
