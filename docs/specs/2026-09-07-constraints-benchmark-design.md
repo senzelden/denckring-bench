@@ -870,3 +870,11 @@ unmintable, the same 44 in the pool):
   refusals (unscored), as D5 requires; but a transform suite whose hard level is entirely refused
   measures nothing for this provider. Sources that read as ordinary prose are the obvious next
   test.
+- **Prose sources do not avoid the refusals, 2026-10-02.** A 12-call probe (scratch, not
+  committed; Sonnet 5.5, effort high) swapped the word-salad source of boustrophedon, N+7 and
+  slenderizing instances for ordinary prose or for generated "the noun verbed the noun near the
+  noun." sentences, each proven by `apply`. At 40 words the API refused 1 of 3 prose and 0 of 3
+  generated; at 300 words, 2 of 3 and 3 of 3, some after 1,300 to 2,900 output tokens and one
+  before any. The classifier reacts to long transformed output, not to the source's look, so the
+  source style is not the lever; the length is. Where Sonnet answered, it failed 4 of 6
+  (slenderizing every time, boustrophedon on prose), so the transforms themselves are hard for it.
