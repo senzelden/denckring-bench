@@ -1026,4 +1026,7 @@ unmintable, the same 44 in the pool):
   version 3) scored 0 of 31 scored answers (9 unextracted, 7 under the floor), a mean of 261 stray
   letters per answer: it barely attempts the constraint. Pass@1 is 0 for both local models, so the
   suite's headline separates Sonnet from them but not them from each other; the mean hits per
-  failed answer (3.5, 40, 261) orders all three.
+  failed answer (3.5, 40, 261) orders all three. sauerkraut-nemo-12b (local, Mistral Nemo 12B,
+  Q6_K, no thinking, `--num-ctx 8192`, template version 3) also scored 0 of 30 scored answers (10
+  unextracted, 13 under the floor), a mean of 130 stray letters per failed answer: between gemma4
+  with thinking and apertus, so the hit count orders four models where pass@1 orders two.
