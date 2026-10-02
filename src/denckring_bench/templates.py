@@ -223,9 +223,11 @@ def show(value: Any) -> str:
 
 
 def show_letters(value: str) -> str:
-    """Each letter quoted, joined by ", ": `"e", "t"` (spec D10), so a set of letters never
-    reads as a word."""
-    return ", ".join(f'"{letter}"' for letter in value)
+    """The forbidden letters as the lipogram prompt names them (spec D10, ruling R77): `the
+    letter "r"` for one, `any of the letters "e", "t"` for more; each quoted, so a set of letters
+    never reads as a word."""
+    quoted = ", ".join(f'"{letter}"' for letter in value)
+    return f"the letter {quoted}" if len(value) == 1 else f"any of the letters {quoted}"
 
 
 #: How a suite's templates show a parameter where `show` would not do (spec D10: a lipogram

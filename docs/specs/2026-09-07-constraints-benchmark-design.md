@@ -753,10 +753,10 @@ as an open row's floor (`levels`: `below_word_floor`, score scaled by `min(1, wo
 Without a floor the shortest answer wins.
 
 **Template.** Bench-owned, in `data/lipograms.en.toml`, versioned by
-`LIPOGRAM_TEMPLATE_VERSION`: "Write a passage of at least {words} words that never uses any of
-the letters {forbidden}, in any case or accented form." The wrapper names each letter quoted and
-comma-separated (`"e", "t"`), never as the raw string. D6's guards hold the template to the
-checker.
+`LIPOGRAM_TEMPLATE_VERSION`: "Write a passage of at least {words} words that never uses
+{forbidden}, in any case or accented form." The wrapper names each letter quoted, never as the
+raw string: `the letter "r"` for one, `any of the letters "e", "t"` for more (ruling R77, so a
+one-letter prompt reads naturally). D6's guards hold the template to the checker.
 
 **Proof (D4).** A construction: everyday words free of the set, repeated in a seeded order to
 the floor, pass the checker and the floor at minting. A mismatch is an error, never a redraw.
@@ -777,12 +777,13 @@ placeholder (ruling R76): `templates.SUITE_PLACEHOLDERS` lists, per suite, the n
 templates may use that are no checker parameter, filled from `render_hint(..., stated=...)`;
 only `lipograms` has one (`words`), and a test holds that none shadows a parameter, so D6's
 "every placeholder names a parameter" is unchanged for the other suites. The letters render
-through `templates.SUITE_SHOW` (`show_letters`). A lipogram instance is `suite="lipograms"`,
+through `templates.SUITE_SHOW` (`show_letters`, ruling R77). A lipogram instance is `suite="lipograms"`,
 minted, easy, `params == {"forbidden": ...}` and `word_floor` unset: the floor is the suite's
 constant, which the run enforces. Its omissions are `[house]` and `[lipograms.<id>]` (none
-needed: `fold_diacritics` is a house omission). `LIPOGRAM_TEMPLATE_VERSION` "1" is pinned to the
-template file, the drawing constants and `show_letters`, with `tests/data/lipogram-snapshot.json`
-(each size, seeds 1 and 2) as D9's. Until the run is wired, `plan_instances` and the CLI refuse
+needed: `fold_diacritics` is a house omission). `LIPOGRAM_TEMPLATE_VERSION` "2" is pinned to the
+template file, the drawing constants (a SHA-256 of the lexicon's words included, so new upstream
+word data cues a bump) and `show_letters`, with `tests/data/lipogram-snapshot.json` (each size,
+seeds 1 and 2) as D9's. Until the run is wired, `plan_instances` and the CLI refuse
 `--suite lipograms` rather than run the constraints suite under its name.
 
 ## Risks, stated rather than discovered later

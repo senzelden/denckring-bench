@@ -109,9 +109,7 @@ def test_the_suite_has_its_own_generator() -> None:
     assert "lipograms" not in all_procedures()
     keys = {lipogram_key(1, size, "en") for size in SIZES}
     assert len(keys) == len(SIZES)
-    row_keys = {rng_key(pid, "en", 1, level) for pid in all_procedures() for level in ("easy",)}
-    assert not keys & row_keys
-    assert rng_key(PROCEDURE_ID, "en", 1) not in keys
+    assert not keys & {rng_key(pid, "en", 1) for pid in all_procedures()}
 
 
 def test_a_set_below_the_floor_is_redrawn_not_failed(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -244,9 +242,24 @@ def test_the_prompt_quotes_every_letter_and_never_the_raw_string(size: int) -> N
             assert f'"{forbidden}"' not in prompt and f" {forbidden} " not in prompt
 
 
-def test_show_letters_quotes_each_letter_comma_separated() -> None:
-    assert show_letters("et") == '"e", "t"'
-    assert show_letters("r") == '"r"'
+def test_show_letters_names_one_letter_or_any_of_several_each_quoted() -> None:
+    """Ruling R77: a one-letter prompt reads naturally."""
+    assert show_letters("r") == 'the letter "r"'
+    assert show_letters("et") == 'any of the letters "e", "t"'
+
+
+def test_a_one_letter_prompt_names_the_letter() -> None:
+    instance = mint_lipogram(1, "en", 1)
+    assert f'never uses the letter "{instance.params["forbidden"]}",' in render_prompt(instance)
+    assert "any of the letters" not in render_prompt(instance)
+
+
+def test_the_pinned_constants_cover_the_lexicon(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A change in the upstream word data changes the pinned constants, so the pin and the
+    snapshot cue a version bump."""
+    before = drawing_constants()
+    monkeypatch.setattr(lipograms_module, "lexicon", lambda lang: lexicon(lang)[1:])
+    assert drawing_constants() != before
 
 
 def test_the_prompt_is_the_task_with_the_suites_floor_then_the_fence_instruction() -> None:
@@ -286,10 +299,16 @@ def _lipogram_digest() -> str:
 def test_lipogram_text_and_draws_are_pinned_to_their_version() -> None:
     """The version covers the template file, the drawing constants and the letters' rendering:
     a change forces a bump. The drawing code is covered by the snapshot below."""
-    assert (LIPOGRAM_TEMPLATE_VERSION, show_letters("ab"), _lipogram_digest()) == (
-        "1",
-        '"a", "b"',
-        "04957c8f965d848788eda9dfc1e6f357423d4b0253334b3522b4c295028cdc3b",
+    assert (
+        LIPOGRAM_TEMPLATE_VERSION,
+        show_letters("r"),
+        show_letters("ab"),
+        _lipogram_digest(),
+    ) == (
+        "2",
+        'the letter "r"',
+        'any of the letters "a", "b"',
+        "078e0f59b36baff56a5d073f3d739a45886c4d52e52ca395568974e55642672f",
     ), "lipogram text or draws changed: bump LIPOGRAM_TEMPLATE_VERSION and update this pin"
 
 

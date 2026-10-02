@@ -22,6 +22,8 @@ checks it passes the checker and the floor; a mismatch raises `LipogramMismatch`
 redraw.
 """
 
+import hashlib
+import json
 import random
 from itertools import cycle, islice
 from typing import Any
@@ -59,10 +61,17 @@ class LipogramMismatch(Exception):
     """A minted instance's witness failed its checker or the floor (spec D10)."""
 
 
+def lexicon_digest(lang: Lang) -> str:
+    """The SHA-256 of the everyday lexicon the draw and the witness read, so a change in the
+    upstream word data changes the pinned constants and cues a version bump."""
+    return hashlib.sha256(json.dumps(list(lexicon(lang))).encode()).hexdigest()
+
+
 def drawing_constants() -> dict[str, Any]:
     """What the draws depend on beyond the code, for the version pin
-    (`LIPOGRAM_TEMPLATE_VERSION`)."""
+    (`LIPOGRAM_TEMPLATE_VERSION`), the English lexicon's content included."""
     return {
+        "lexicon_sha256": {"en": lexicon_digest("en")},
         "procedure_id": PROCEDURE_ID,
         "sizes": list(SIZES),
         "letters": LETTERS,
