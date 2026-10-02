@@ -1022,4 +1022,8 @@ unmintable, the same 44 in the pool):
   vigilance are. The suite's headline is its pass@1; `by_size` is reported but not to be read as a
   ladder at this n. gemma4 e4b (think, local, template version 2, which did not yet say numerals
   do not count) scored 0 of 40, a mean of 40 stray letters per answer, so the suite separates the
-  two models by an order of magnitude in hits.
+  two models by an order of magnitude in hits. apertus-8b (local, `--num-gpu 99`, template
+  version 3) scored 0 of 31 scored answers (9 unextracted, 7 under the floor), a mean of 261 stray
+  letters per answer: it barely attempts the constraint. Pass@1 is 0 for both local models, so the
+  suite's headline separates Sonnet from them but not them from each other; the mean hits per
+  failed answer (3.5, 40, 261) orders all three.
