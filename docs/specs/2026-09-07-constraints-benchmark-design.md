@@ -887,3 +887,20 @@ unmintable, the same 44 in the pool):
   as the model. The suite stays as built for other providers (D5 counts a refusal as unscored,
   and `pass@1 strict` as a failure); for Anthropic models its refusal rate is the finding, and
   headroom above Sonnet has to come from elsewhere.
+- **Prosody gives no headroom; multi-letter lipograms do, 2026-10-02.** A 30-call probe
+  (scratch, not committed; Sonnet 5.5, effort high, three samples per prompt) ran seven Tier B
+  rows on the bench's templates and three multi-letter lipograms on a probe-local prompt
+  ("at least 150 words that never uses any of the letters …", graded by `consonantal_lipogram`,
+  which accepts any letter string). No call was refused. Tier B: 15 of 19 scored answers pass
+  (0.79, the single-row rate); haiku, tanka and monosyllabic prose pass every time, and two
+  limericks were unscored for ambiguous extraction. Of the four failures one is a real miss (a
+  limerick rhymed AAAAA), one is the grader's (CMUdict's first pronunciation counts "owl" as two
+  syllables, so a ten-syllable line fails as eleven), and two are strict but defensible
+  ("someday" does not rhyme with "bay" on its stressed vowel; "gone"/"dawn" repeats a rhyme
+  across quatrains under the cot–caught merger). So prosody adds grader noise and no headroom.
+  Multi-letter lipograms pass 2 of 9: forbidden e+t 0 of 3, e+a+s 0 of 3, e+i+s+t 2 of 3, every
+  failure one to four stray letters in 150 to 200 words (score@1 0.99 or better), and the two
+  passes show the sets are satisfiable. The failure is the one Sonnet already shows on single
+  lipograms (`excluded_letter`), made sharper: a lipogram ladder over forbidden-set size is the
+  headroom lever, with deterministic, unambiguous grading. Three samples per set are too few to
+  order the sets; e+i+s+t beating e+t is within noise.
