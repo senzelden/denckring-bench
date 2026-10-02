@@ -20,6 +20,11 @@ one and the floor (`broken_witness`), so its joint pass rate is 0 and its compon
 Transforms (spec D9): `apply_fake` answers each transform instance with `denckring.apply`'s
 output on its source (`transforms.answer`, proven when it was minted), so a transform fake run
 passes everything at every level.
+
+Lipograms (spec D10): `witness_fake` answers each lipogram instance with the witness it was
+proven by (`lipograms.witness`, at the suite's floor, never cut), so a lipogram fake run passes
+everything. `stray_letter_fake` answers with that witness and one forbidden letter added, so
+every answer fails with exactly one `forbidden_letter` violation and still meets the floor.
 """
 
 from collections import deque
@@ -37,6 +42,7 @@ from denckring_bench.composition import (
     shared_vocabulary,
 )
 from denckring_bench.levels import count_words
+from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.mint import Instance
 from denckring_bench.models import FakeModel
 from denckring_bench.prompts import is_feedback, render_prompt
@@ -111,7 +117,8 @@ def witness_fake(instances: Sequence[Task]) -> FakeModel:
 
     The 1st, 5th, 9th, ... single-row instance with a word floor gets its witness cut to half
     the floor (whitespace-separated pieces), so it misses the floor. A composite gets its full
-    composite witness. An instance without a witness, and
+    composite witness, and a lipogram the witness it was proven by. An instance without a
+    witness, and
     every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
 
     Instances that render the same prompt (a parameterless row at n > 1) get their answers in
@@ -123,6 +130,8 @@ def witness_fake(instances: Sequence[Task]) -> FakeModel:
     for index, instance in enumerate(instances, start=1):
         if isinstance(instance, Composite):
             text: str | None = composite_witness(instance.components, instance.lang)
+        elif instance.suite == "lipograms":
+            text = lipogram_witness(instance)
         else:
             text = witness(instance)
         if text is not None and isinstance(instance, Instance) and instance.word_floor is not None:
@@ -199,3 +208,25 @@ def apply_fake(instances: Sequence[Task]) -> FakeModel:
         responses[render_prompt(instance)] = answer_text
 
     return _mapped_fake(responses, "apply-fake")
+
+
+def stray_letter(instance: Instance) -> str:
+    """A lipogram instance's witness with its first forbidden letter put before the first word:
+    one forbidden letter, in a word, the word count unchanged."""
+    first, rest = lipogram_witness(instance).split(" ", 1)
+    return f"{instance.params['forbidden'][0]}{first} {rest}"
+
+
+def stray_letter_fake(instances: Sequence[Task]) -> FakeModel:
+    """A `FakeModel` that answers each lipogram instance's prompt with `stray_letter` in a fence
+    (every third with commentary around it): the floor met, one forbidden letter. Any other
+    instance, and every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
+    """
+    responses: dict[str, str] = {}
+    for index, instance in enumerate(instances, start=1):
+        answer_text = PLACEHOLDER
+        if isinstance(instance, Instance) and instance.suite == "lipograms":
+            answer_text = _fenced(stray_letter(instance), index)
+        responses[render_prompt(instance)] = answer_text
+
+    return _mapped_fake(responses, "stray-letter-fake")

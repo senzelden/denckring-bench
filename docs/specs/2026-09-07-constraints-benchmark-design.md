@@ -308,6 +308,12 @@ over its transform records (a transform is graded by its row's checker, with no 
 `by_row` (pass@1, score@1 and strict by row); `by_row` is omitted when no record is a transform.
 The run is its own suite, so nothing of it enters a constraints aggregate.
 
+**Amended 2026-10-02: lipograms (D10).** A lipogram run's aggregates are the single-row ones over
+its records, graded by the checker and the suite's floor, plus `by_size` (instances, pass@1,
+score@1 and strict per rung, keyed by the number of letters forbidden) and `mean_forbidden_hits`,
+the mean count of `forbidden_letter` violations over the round-0 scored answers the bench failed
+(a floor-only failure counts 0; `null` with none). Both are omitted from every other suite's JSON.
+
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
 alone: a lead line (its own, "meets the constraint but is too short", when only the floor was
@@ -459,6 +465,14 @@ pre-composite JSON byte for byte. A composite record's `instance` is the composi
 components, `lang`, `level`, `seed`, `word_floor` and `attempts`. A result whose records do not match
 its `compose` (a single row under k > 1, a composite under none, or a composite of another k)
 is refused when it loads.
+
+A lipogram run (D10) records `suite` (`"lipograms"`), `lipogram_template_version` and
+`lipogram_constants` (`lipograms.drawing_constants()`, the lexicon's SHA-256 included);
+`word_floor` is the suite's 150 (ruling R79) and `word_source` the whole everyday lexicon
+(`len1-1000`). Every other run omits the two lipogram fields; a lipogram manifest refuses a level
+above easy and a `compose`. Its `prompt_template_version` covers only the fence instruction; its
+feedback is the constraints suite's, so `feedback_template_version` covers all of it. A lipogram
+record's `instance` carries `suite: "lipograms"`.
 
 A transform run (D9) records `suite` (`"transforms"`) and `transform_template_version` (the
 source label, the transform feedback, `data/transforms.<lang>.toml` and the drawing constants,
@@ -783,8 +797,27 @@ constant, which the run enforces. Its omissions are `[house]` and `[lipograms.<i
 needed: `fold_diacritics` is a house omission). `LIPOGRAM_TEMPLATE_VERSION` "2" is pinned to the
 template file, the drawing constants (a SHA-256 of the lexicon's words included, so new upstream
 word data cues a bump) and `show_letters`, with `tests/data/lipogram-snapshot.json` (each size,
-seeds 1 and 2) as D9's. Until the run is wired, `plan_instances` and the CLI refuse
-`--suite lipograms` rather than run the constraints suite under its name.
+seeds 1 and 2) as D9's.
+
+**Built 2026-10-02 (L2: the run).** `--suite lipograms` runs `lipograms.lipogram_rows` (the one
+row, its proof never external) through `plan_instances`: `n` instances per rung, rungs in order,
+each `mint_lipogram(size, lang, instance_seed(seed, i))`; a level above easy, `--compose` and
+`--fixture-params` are refused by the plan and the CLI. Rulings:
+- **R78, the floor stays off the instance.** `Instance.word_floor` stays `None` (the levels'
+  field, which no easy instance has), and `manifest.floor_of(task)` gives the floor an answer is
+  graded against: `LIPOGRAM_WORDS` for a lipogram, `word_floor` otherwise. Grading, `by_length`
+  and the length verdict go through it, so constraints and transforms are unchanged.
+- **R79, the manifest's `word_floor` is 150.** It says which floor the run's answers met; the
+  field has said "the floor open rows had" since levels, and every lipogram instance is open.
+- **R80, repair shows the raw letter string.** The constraints feedback prints the checker's
+  `expected`, `any letter outside 'et'`, though the prompt quotes each letter. Accepted: it names
+  the rule the prompt stated and gives no answer away.
+- **R81, shape `open`, level proof `construction`** at easy, from the suite rather than
+  `levels.toml`; the summary leaves out the shape and level-proof lines, which would only say so.
+`fakes.witness_fake` answers with `lipograms.witness`, so a fake run passes everything;
+`fakes.stray_letter_fake` adds one forbidden letter to it, so every answer fails with one hit. The
+summary prints the suite and floor, pass@1 by size, the mean forbidden letters per failed answer
+and the failure classes beside the headline and extraction failure rate.
 
 ## Risks, stated rather than discovered later
 

@@ -10,8 +10,9 @@ Because those exceptions (and a Ctrl-C) still end the run, each record is append
 as it lands: a JSON-lines file whose first line is the manifest as known before any model call,
 then one `InstanceRecord` per line. A crash then costs the run, not the completions paid for.
 
-An instance with a word floor (`levels`) is graded on the checker's `Report` and the bench's
-`LengthVerdict` together: it passes only if both do.
+An instance with a word floor (`levels`; a lipogram's is its suite's, `manifest.floor_of`) is
+graded on the checker's `Report` and the bench's `LengthVerdict` together: it passes only if both
+do.
 
 With `repair_rounds` K > 0 (spec D5, rulings R30, R41, R44), a scored answer the bench failed is
 followed by up to K rounds of feedback in the same conversation, each rendered from the previous
@@ -51,17 +52,23 @@ from denckring_bench.levels import (
     WORD_FLOORS,
     LengthVerdict,
     Level,
+    Proof,
+    Shape,
     length_verdict,
     level_proof,
     levels_version,
     recorded_shape,
 )
+from denckring_bench.lipograms import LIPOGRAM_WORDS, SIZES, drawing_constants, mint_lipogram
+from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ID
+from denckring_bench.lipograms import word_source as lipogram_word_source
 from denckring_bench.manifest import (
     Aggregates,
     InstanceRecord,
     Manifest,
     RepairAttempt,
     RunResult,
+    floor_of,
     passed,
     provenance_of,
     run_provenance,
@@ -73,6 +80,7 @@ from denckring_bench.prompts import (
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
     FORMAT_REPAIR_STATUSES,
+    LIPOGRAM_TEMPLATE_VERSION,
     PROMPT_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
     render_composite_feedback,
@@ -195,13 +203,26 @@ def plan_instances(
     With `suite="transforms"` (spec D9), `rows` are transform rows and each instance is minted
     by `transforms.mint_transform` from the same instance seeds; transforms are minted, never
     from fixtures, and never composed.
+
+    With `suite="lipograms"` (spec D10), `rows` is the suite's one row (`lipograms.
+    lipogram_rows`) and the plan is `n` instances per rung, rungs in `lipograms.SIZES` order,
+    each by `lipograms.mint_lipogram` from the same instance seeds; lipograms are minted, easy
+    and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
     if suite == "lipograms":
-        # Minted and proven (`lipograms`), but not yet planned, run or recorded: refused rather
-        # than run as the constraints suite under another name.
-        raise ValueError("the lipogram suite cannot be run yet (spec D10)")
+        if origin != "minted" or compose != 1 or level != "easy":
+            raise ValueError("lipograms are minted, easy and not composed (spec D10)")
+        if stray := sorted({row.procedure_id for row in rows} - {LIPOGRAM_ID}):
+            raise ValueError(f"the lipogram suite has one row, {LIPOGRAM_ID}, not {stray}")
+        if not rows:
+            return []
+        return [
+            mint_lipogram(size, lang, instance_seed(seed, index))
+            for size in SIZES
+            for index in range(n)
+        ]
     if suite == "transforms":
         if origin != "minted" or compose != 1:
             raise ValueError("transforms are minted and not composed (spec D9)")
@@ -241,7 +262,7 @@ def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
     if isinstance(task, Instance) and task.suite == "transforms":
         text = graded_text(text)  # ruling R74: each line stripped; the record keeps the raw text
     reports = [check(p.procedure_id, text, lang=p.lang, **p.params) for p in parts]
-    return reports, length_verdict(text, task.word_floor, task.lang)
+    return reports, length_verdict(text, floor_of(task), task.lang)
 
 
 def _attempt(
@@ -351,7 +372,7 @@ def run_instance(
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
         instance, model, params, repair_rounds
     )
-    transform = instance.suite == "transforms"
+    shape, proof = _shape_and_proof(instance)
     return InstanceRecord(
         instance=instance,
         row_external_proof=row.external_proof,
@@ -363,14 +384,21 @@ def run_instance(
         report=_stored(instance, reports)[0],
         repairs=repairs,
         length=length,
-        # A transform's length is its rule's (spec D9), and its proof `apply`, checked at minting.
-        row_shape="shaped" if transform else recorded_shape(row.procedure_id),
-        level_proof=(
-            (None if instance.level == "easy" else "construction")
-            if transform
-            else level_proof(row.procedure_id, instance.level)
-        ),
+        row_shape=shape,
+        level_proof=proof,
     )
+
+
+def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
+    """A single-row record's shape and level proof. A transform's length is its rule's (spec D9)
+    and its proof above easy `apply`, checked at minting; a lipogram's length is open, floored by
+    its suite, and its proof the witness built at minting (D10); a constraints row's are its
+    entry in `data/levels.toml`."""
+    if instance.suite == "transforms":
+        return "shaped", None if instance.level == "easy" else "construction"
+    if instance.suite == "lipograms":
+        return "open", "construction"
+    return recorded_shape(instance.procedure_id), level_proof(instance.procedure_id, instance.level)
 
 
 def run_composite(
@@ -461,7 +489,8 @@ def run(
     propagates. `repair_rounds` bounds the feedback rounds per instance (0: single-turn).
     `level` is the difficulty (`levels`); a fixture run is easy only. `compose` k > 1 runs
     composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged. `suite`
-    `"transforms"` runs the transform suite over transform `rows` (spec D9).
+    `"transforms"` runs the transform suite over transform `rows` (spec D9), `"lipograms"` the
+    lipogram suite over its one row (D10).
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -487,7 +516,14 @@ def run(
     bench = bench_source()
     composed = compose if compose != 1 else None
     transforms = suite == "transforms"
-    words = transform_word_source(lang) if transforms else word_source(lang, level)
+    lipograms = suite == "lipograms"
+    if transforms:
+        words = transform_word_source(lang)
+    elif lipograms:
+        words = lipogram_word_source(lang)
+    else:
+        words = word_source(lang, level)
+    floor = None if transforms else LIPOGRAM_WORDS if lipograms else WORD_FLOORS[level]
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -502,7 +538,7 @@ def run(
             lang=lang,
             origin=origin,
             level=level,
-            word_floor=None if transforms else WORD_FLOORS[level],
+            word_floor=floor,
             levels_version=levels_version(),
             prompt_template_version=PROMPT_TEMPLATE_VERSION,
             repair_rounds=repair_rounds,
@@ -517,8 +553,10 @@ def run(
             compose=composed,
             composition_version=composition_version() if composed else None,
             composite_template_version=COMPOSITE_TEMPLATE_VERSION if composed else None,
-            suite="transforms" if transforms else None,
+            suite=None if suite == "constraints" else suite,
             transform_template_version=TRANSFORM_TEMPLATE_VERSION if transforms else None,
+            lipogram_template_version=LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
+            lipogram_constants=drawing_constants() if lipograms else None,
         )
 
     records: list[InstanceRecord] = []

@@ -40,6 +40,12 @@ transform instances only, graded by their row's checker as single rows are, and 
 are the single-row ones over them, plus `by_row`. Its manifest records `suite` and
 `transform_template_version`; a constraints run omits both, and `by_row`, from the JSON.
 
+**Lipograms** (spec D10, `lipograms`). A lipogram run is its own suite too: its records are
+lipogram instances only, graded by the checker and the suite's floor (`floor_of`: the instance
+carries none, ruling R78), and its aggregates are the single-row ones plus `by_size` and
+`mean_forbidden_hits`. Its manifest records `suite`, `lipogram_template_version` and
+`lipogram_constants`; every other run omits them, and those aggregates, from the JSON.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -64,6 +70,7 @@ from pydantic import (
 from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof, Shape
+from denckring_bench.lipograms import FORBIDDEN_LETTER, LIPOGRAM_WORDS
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
@@ -82,6 +89,15 @@ def _omit_none(data: Any, keys: Iterable[str]) -> Any:
             if key in data and data[key] is None:
                 del data[key]
     return data
+
+
+def floor_of(instance: Instance | Composite) -> int | None:
+    """The word floor an answer to `instance` is graded against: a lipogram's is its suite's,
+    `LIPOGRAM_WORDS` (spec D10; ruling R78: not on the instance, which keeps `word_floor` for the
+    levels), any other's its own `word_floor`."""
+    if isinstance(instance, Instance) and instance.suite == "lipograms":
+        return LIPOGRAM_WORDS
+    return instance.word_floor
 
 
 def _graded(report: Report | None, components: list[Report] | None) -> list[Report] | None:
@@ -233,13 +249,14 @@ class Manifest(BaseModel):
     origin: Literal["minted", "fixture"]
     #: The difficulty level (`levels`); results written before levels are easy.
     level: Level = "easy"
-    #: The word floor open rows had at this level; `None` at easy.
+    #: The word floor open rows had at this level; `None` at easy. A lipogram run's is the
+    #: suite's, `LIPOGRAM_WORDS`, for every instance (spec D10, ruling R79).
     word_floor: int | None = None
     #: `levels.levels_version()`, the hash of `data/levels.toml` (row shapes and satisfiability
     #: flags); `None` for results written before levels.
     levels_version: str | None = None
-    #: `prompts.PROMPT_TEMPLATE_VERSION`. In a transform run it covers only the fence
-    #: instruction, the one part of the constraints wrapper a transform prompt reads (review M3).
+    #: `prompts.PROMPT_TEMPLATE_VERSION`. In a transform or lipogram run it covers only the fence
+    #: instruction, the one part of the constraints wrapper those prompts read (review M3).
     prompt_template_version: str
     #: Rounds of violation feedback allowed per instance; 0 is a single-turn run. Defaults
     #: here and on the repair aggregates are the K = 0 values, so results written before repair@k
@@ -276,12 +293,19 @@ class Manifest(BaseModel):
     #: `prompts.COMPOSITE_TEMPLATE_VERSION`, the composite wrapper and feedback (ruling R61);
     #: with `compose` only.
     composite_template_version: str | None = None
-    #: `"transforms"` for a transform run (spec D9); `None`, and omitted from the JSON, for a
-    #: constraints run (and every result written before transforms).
-    suite: Literal["transforms"] | None = None
+    #: `"transforms"` for a transform run (spec D9), `"lipograms"` for a lipogram run (D10);
+    #: `None`, and omitted from the JSON, for a constraints run (and every result written before
+    #: transforms).
+    suite: Literal["transforms", "lipograms"] | None = None
     #: `prompts.TRANSFORM_TEMPLATE_VERSION`: the transform wrapper, templates and drawing
-    #: constants; with `suite` only.
+    #: constants; with `suite="transforms"` only.
     transform_template_version: str | None = None
+    #: `prompts.LIPOGRAM_TEMPLATE_VERSION`: the lipogram template, its letter rendering and the
+    #: drawing constants; with `suite="lipograms"` only.
+    lipogram_template_version: str | None = None
+    #: `lipograms.drawing_constants()` as the run drew with them (sizes, letters, floors, the
+    #: lexicon's SHA-256); with `suite="lipograms"` only.
+    lipogram_constants: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -292,10 +316,17 @@ class Manifest(BaseModel):
             )
         if self.compose is not None and self.compose < 2:
             raise ValueError(f"a composite run composes at least 2 rows, not {self.compose}")
-        if (self.suite is None) != (self.transform_template_version is None):
+        if (self.suite == "transforms") != (self.transform_template_version is not None):
             raise ValueError("suite and transform_template_version go together")
+        lipogram = (self.lipogram_template_version, self.lipogram_constants)
+        if any((f is not None) != (self.suite == "lipograms") for f in lipogram):
+            raise ValueError(
+                "suite lipograms, lipogram_template_version and lipogram_constants go together"
+            )
         if self.suite is not None and self.compose is not None:
-            raise ValueError("transforms are not composed (spec D9)")
+            raise ValueError(f"{self.suite} are not composed (spec D9, D10)")
+        if self.suite == "lipograms" and self.level != "easy":
+            raise ValueError(f"the lipogram suite is not levelled: easy, not {self.level!r}")
         return self
 
     @model_serializer(mode="wrap")
@@ -309,6 +340,8 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "composite_template_version",
     "suite",
     "transform_template_version",
+    "lipogram_template_version",
+    "lipogram_constants",
 )
 
 
@@ -364,7 +397,7 @@ def _group(
 
 def _length_key(record: InstanceRecord) -> str:
     """`no_floor`, `unscored` (a floor but no text), `met` or `missed`."""
-    if record.instance.word_floor is None:
+    if floor_of(record.instance) is None:
         return "no_floor"
     if record.length is None:
         return "unscored"
@@ -513,10 +546,20 @@ class Aggregates(BaseModel):
     #: a transform, so a bare answer with any commentary fails for a reason that is not the
     #: skill. `None`, and omitted from the JSON, in a constraints run or with no fenced answer.
     pass_at_1_fenced: float | None = None
+    #: The bench's verdict per rung of a lipogram run (spec D10), keyed by how many letters an
+    #: instance forbids; `None`, and omitted from the JSON, when no record is a lipogram.
+    by_size: dict[str, Breakdown] | None = None
+    #: A lipogram run's mean count of `forbidden_letter` violations over the round-0 scored
+    #: answers the bench failed (a floor-only failure counts as 0 hits); `None`, and omitted
+    #: from the JSON, in another suite or with no such answer.
+    mean_forbidden_hits: float | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), ("composite", "by_row", "pass_at_1_fenced"))
+        return _omit_none(
+            handler(self),
+            ("composite", "by_row", "pass_at_1_fenced", "by_size", "mean_forbidden_hits"),
+        )
 
     @model_validator(mode="before")
     @classmethod
@@ -555,6 +598,8 @@ class Aggregates(BaseModel):
         checker = Breakdown.from_records(records, checker=True)
         floored = [r.length for r in records if r.length is not None]
         transforms = any(_suite(r.instance) == "transforms" for r in records)
+        lipograms = [r for r in records if _suite(r.instance) == "lipograms"]
+        hits = [_forbidden_hits(r) for r in lipograms if _failed(r)]
         fenced = [
             r for r in records if r.extraction is not None and r.extraction.status == "fenced"
         ]
@@ -597,7 +642,25 @@ class Aggregates(BaseModel):
             ),
             by_row=_group(records, lambda r: _name(r.instance)) if transforms else None,
             pass_at_1_fenced=Breakdown.from_records(fenced).pass_at_1 if transforms else None,
+            by_size=_group(lipograms, _size) if lipograms else None,
+            mean_forbidden_hits=_rate(sum(hits), len(hits)),
         )
+
+
+def _failed(record: InstanceRecord) -> bool:
+    """A round-0 answer that was scored and that the bench failed."""
+    return record.reports is not None and not passed(record.reports, record.length)
+
+
+def _forbidden_hits(record: InstanceRecord) -> int:
+    """The `forbidden_letter` violations in a record's round-0 reports."""
+    return sum(v.rule == FORBIDDEN_LETTER for r in record.reports or [] for v in r.violations)
+
+
+def _size(record: InstanceRecord) -> str:
+    """A lipogram record's rung: how many letters it forbids."""
+    assert isinstance(record.instance, Instance)  # a lipogram is a single row
+    return str(len(record.instance.params["forbidden"]))
 
 
 def _failed_rules(record: InstanceRecord) -> list[str]:
@@ -634,7 +697,8 @@ def _name(instance: Instance | Composite) -> str:
 
 
 def _suite(instance: Instance | Composite) -> str | None:
-    """`"transforms"` for a transform instance; `None` for a constraints one or a composite."""
+    """The instance's suite (`"transforms"`, `"lipograms"`); `None` for a constraints instance
+    or a composite."""
     return None if isinstance(instance, Composite) else instance.suite
 
 
@@ -749,8 +813,8 @@ class RunResult(BaseModel):
 
     @model_validator(mode="after")
     def _records_match_suite(self) -> "RunResult":
-        """Every record is of the manifest's suite (spec D9): transforms in a transform run, and
-        none in a constraints run (`suite` unset)."""
+        """Every record is of the manifest's suite (spec D9, D10): transforms in a transform run,
+        lipograms in a lipogram run, and neither in a constraints run (`suite` unset)."""
         suite = self.manifest.suite
         for record in self.records:
             found = _suite(record.instance)

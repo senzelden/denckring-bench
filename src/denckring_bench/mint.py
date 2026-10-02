@@ -203,15 +203,19 @@ LEVEL_WORD_LENGTHS: dict[Level, tuple[int, int]] = {
 }
 
 
-def word_source(lang: Lang, level: Level = "easy") -> str:
-    """Where drawn words come from, for a run manifest: distribution, version and filter (the
-    lengths drawn at `level`; easy's string is the pre-level one)."""
+def distributions(lang: Lang) -> str:
+    """The distributions `lang`'s words come from, each with its installed version."""
     # Not on the `LanguagePack` protocol; a pack without data distributions ships its lexicon
     # inside `denckring` itself.
     names: tuple[str, ...] = getattr(get_pack(lang), "data_distributions", ()) or ("denckring",)
-    dists = ",".join(f"{d}=={version(d)}" for d in names)
+    return ",".join(f"{d}=={version(d)}" for d in names)
+
+
+def word_source(lang: Lang, level: Level = "easy") -> str:
+    """Where drawn words come from, for a run manifest: distribution, version and filter (the
+    lengths drawn at `level`; easy's string is the pre-level one)."""
     low, high = LEVEL_WORD_LENGTHS[level]
-    source = f"{dists}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
+    source = f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
     # A medium or hard liponym's word is not drawn from the lexicon.
     liponym = {"medium": "+liponym:bench-common-words", "hard": "+liponym:brown-top10"}
     return source + liponym.get(level, "")

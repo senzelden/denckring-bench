@@ -30,9 +30,19 @@ from typing import Any
 
 from denckring import check
 from denckring.core.protocol import Lang
+from denckring.core.registry import get
+from denckring.lang import get_pack
 
 from denckring_bench.levels import count_words
-from denckring_bench.mint import WORD_BAND, Instance, lexicon, placeholder_schemas
+from denckring_bench.mint import (
+    WORD_BAND,
+    Instance,
+    distributions,
+    lexicon,
+    placeholder_schemas,
+)
+from denckring_bench.templates import NoPromptTemplate
+from denckring_bench.tiers import Exclusion, Row
 
 #: The checker every lipogram instance is graded by.
 PROCEDURE_ID = "consonantal_lipogram"
@@ -51,6 +61,10 @@ LIPOGRAM_WORDS = 150
 
 #: Draws below `MIN_WORDS_LEFT` before minting gives up.
 MAX_ATTEMPTS = 100
+
+#: The checker's rule for one forbidden letter in the text: a run's `mean_forbidden_hits`
+#: counts these (a test holds it to the installed checker).
+FORBIDDEN_LETTER = "forbidden_letter"
 
 
 class NoLipogramDraw(RuntimeError):
@@ -80,6 +94,31 @@ def drawing_constants() -> dict[str, Any]:
         "max_attempts": MAX_ATTEMPTS,
         "word_band": WORD_BAND,
     }
+
+
+def word_source(lang: Lang) -> str:
+    """Where a lipogram run's words come from, for its manifest: the whole everyday lexicon
+    (`mint.lexicon`, every length), which the draw's floor and the witness read."""
+    return f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len1-1000:ascii-lower"
+
+
+def lipogram_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:
+    """The suite's one row in `lang`, or none and why (spec D10). Its existence proof is the
+    witness, built per instance, so it is never external."""
+    meta = get(PROCEDURE_ID).meta
+    reason: str | None = None
+    if lang not in meta.languages:
+        reason = f"language: not offered in {lang}"
+    elif missing := sorted(set(meta.requires) - get_pack(lang).capabilities):
+        reason = f"missing_capability: pack lacks {', '.join(missing)}"
+    else:
+        try:
+            placeholder_schemas(PROCEDURE_ID, lang, "lipograms")
+        except NoPromptTemplate:
+            reason = f"no_prompt_hint: no {lang} lipogram template"
+    if reason is not None:
+        return [], [Exclusion(procedure_id=PROCEDURE_ID, reason=reason)]
+    return [Row(procedure_id=PROCEDURE_ID, family=str(meta.family), external_proof=False)], []
 
 
 def free_words(letters: str, lang: Lang) -> tuple[str, ...]:

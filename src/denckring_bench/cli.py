@@ -15,6 +15,7 @@ from denckring_bench import __version__
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
+from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.manifest import Aggregates, RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import (
@@ -160,7 +161,12 @@ def run_command(
         ),
     ] = None,
     n: Annotated[
-        int, typer.Option(min=1, help="Instances minted per row; only 1 with --fixture-params.")
+        int,
+        typer.Option(
+            min=1,
+            help="Instances minted per row (per size with --suite lipograms); only 1 with "
+            "--fixture-params.",
+        ),
     ] = 1,
     lang: Annotated[str, typer.Option(help="Language code.")] = "en",
     limit: Annotated[
@@ -220,7 +226,8 @@ def run_command(
         typer.Option(
             help="constraints (default): write a text under a constraint; transforms: rewrite a "
             "given source text by a mechanical rule (its own headline; --level sets the source "
-            "length: 40, 120 or 300 words)."
+            "length: 40, 120 or 300 words); lipograms: 150 words without 1 to 4 drawn letters "
+            "(its own headline; --n instances per size, easy only)."
         ),
     ] = "constraints",
     allow_unreleased_upstream: Annotated[
@@ -237,10 +244,8 @@ def run_command(
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
     checked_suite = _suite(suite)
-    if checked_suite == "lipograms":
-        # Minted and proven, but not yet wired through the run (spec D10).
-        raise typer.BadParameter("the lipogram suite cannot be run yet", param_hint="--suite")
     transforms = checked_suite == "transforms"
+    lipograms = checked_suite == "lipograms"
     local = _backend(backend) == "ollama"
     if fake and local:
         raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
@@ -275,6 +280,15 @@ def run_command(
     if transforms and fixture_params:
         # A transform is minted with its source; no golden case carries one to the prompt.
         raise typer.BadParameter("transforms are minted only", param_hint="--fixture-params")
+    if lipograms and compose != 1:
+        # Spec D10: the suite is its own headline, not composed.
+        raise typer.BadParameter("lipograms are not composed", param_hint="--compose")
+    if lipograms and fixture_params:
+        # Its instances are drawn letter sets, proven by their witnesses; no golden case.
+        raise typer.BadParameter("lipograms are minted only", param_hint="--fixture-params")
+    if lipograms and checked_level != "easy":
+        # Spec D10: not levelled; its length is its own floor.
+        raise typer.BadParameter("the lipogram suite is easy only", param_hint="--level")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
@@ -282,7 +296,12 @@ def run_command(
         max_tokens=max_tokens, effort=None if local else _effort(effort or "high")
     )
     origin: Origin = "fixture" if fixture_params else "minted"
-    rows, excluded = transform_rows(checked_lang) if transforms else mintable_pool(checked_lang)
+    if transforms:
+        rows, excluded = transform_rows(checked_lang)
+    elif lipograms:
+        rows, excluded = lipogram_rows(checked_lang)
+    else:
+        rows, excluded = mintable_pool(checked_lang)
     try:
         plan = plan_instances(
             rows,
@@ -325,6 +344,9 @@ def run_command(
     if fake and transforms:
         # A transform's answer is `apply`'s, proven when it was minted.
         client = apply_fake(plan)
+    elif fake and lipograms:
+        # A lipogram's answer is the witness it was proven by, at the suite's floor.
+        client = witness_fake(plan)
     elif fake:
         # A composite has no golden text; its witness is the one it was proven by.
         golden = checked_level == "easy" and compose == 1
@@ -420,11 +442,23 @@ def _transform_summary(agg: Aggregates) -> None:
     typer.echo(f"top rules: {rules or 'none'}" + (f" (+{more} more)" if more > 0 else ""))
 
 
+def _lipogram_summary(agg: Aggregates) -> None:
+    """A lipogram run's breakdowns (spec D10): pass@1 by rung and the mean forbidden letters per
+    failed answer; its failure classes stay, its shape (always `open`) does not."""
+    sizes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in (agg.by_size or {}).items())
+    typer.echo(f"pass@1 by size (scored/pass@1): {sizes or 'n/a'}")
+    typer.echo(f"mean forbidden letters per failed answer={_pct(agg.mean_forbidden_hits)}")
+    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+    typer.echo(f"failure classes: {classes or 'none'}")
+
+
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
     level = result.manifest.level
     if result.manifest.suite == "transforms":
         typer.echo(f"suite=transforms level={level} source words={SOURCE_WORDS[level]}")
+    elif result.manifest.suite == "lipograms":
+        typer.echo(f"suite=lipograms word floor={result.manifest.word_floor}")
     else:
         typer.echo(f"level={level} word floor={result.manifest.word_floor}")
     typer.echo(
@@ -441,8 +475,9 @@ def _summary(result: RunResult, path: Path) -> None:
             f"length met rate={_pct(agg.length_met_rate)} "
             f"checker pass by length (scored/pass@1): {by_length}"
         )
-        proofs = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_level_proof.items())
-        typer.echo(f"pass@1 by level proof: {proofs}")
+        if result.manifest.suite is None:
+            proofs = " ".join(f"{k}={_pct(b.pass_at_1)}" for k, b in agg.by_level_proof.items())
+            typer.echo(f"pass@1 by level proof: {proofs}")
     if (parts := agg.composite) is not None:
         typer.echo(
             f"compose={result.manifest.compose} joint pass@1={_pct(agg.pass_at_1)} "
@@ -453,6 +488,8 @@ def _summary(result: RunResult, path: Path) -> None:
         typer.echo(f"component pass@1 by row (scored/pass@1): {rows}")
     if result.manifest.suite == "transforms":
         _transform_summary(agg)
+    elif result.manifest.suite == "lipograms":
+        _lipogram_summary(agg)
     else:
         shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
         typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")

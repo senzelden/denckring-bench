@@ -4,6 +4,8 @@ snapshot. The template's D6 guards are in `test_templates.py`. No network."""
 import hashlib
 import json
 import random
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -14,10 +16,19 @@ from denckring.core.errors import InvalidParams
 from denckring.core.registry import all_procedures
 from typer.testing import CliRunner
 
+import denckring_bench.cli as cli_module
 from denckring_bench import lipograms as lipograms_module
 from denckring_bench.cli import app
-from denckring_bench.levels import count_words
+from denckring_bench.fakes import (
+    apply_fake,
+    golden_fake,
+    stray_letter,
+    stray_letter_fake,
+    witness_fake,
+)
+from denckring_bench.levels import BELOW_WORD_FLOOR, count_words
 from denckring_bench.lipograms import (
+    FORBIDDEN_LETTER,
     LETTERS,
     LIPOGRAM_WORDS,
     MAX_ATTEMPTS,
@@ -29,13 +40,22 @@ from denckring_bench.lipograms import (
     drawing_constants,
     free_words,
     lipogram_key,
+    lipogram_rows,
     mint_lipogram,
     witness,
     words_left,
 )
+from denckring_bench.manifest import Manifest, RunResult
 from denckring_bench.mint import Instance, lexicon, mint, mintable_pool, rng_key
-from denckring_bench.prompts import _FENCE_INSTRUCTION, LIPOGRAM_TEMPLATE_VERSION, render_prompt
-from denckring_bench.run import plan_instances
+from denckring_bench.models import FakeModel, SamplingParams
+from denckring_bench.prompts import (
+    _FENCE_INSTRUCTION,
+    FEEDBACK_TEMPLATE_VERSION,
+    LIPOGRAM_TEMPLATE_VERSION,
+    render_feedback,
+    render_prompt,
+)
+from denckring_bench.run import instance_seed, plan_instances, run
 from denckring_bench.templates import (
     UnsetTemplateParameter,
     data_dir,
@@ -43,7 +63,7 @@ from denckring_bench.templates import (
     render_hint,
     show_letters,
 )
-from denckring_bench.transforms import TRANSFORM_ROWS
+from denckring_bench.transforms import TRANSFORM_ROWS, transform_rows
 
 #: Seeds per size the proof and the draw tests run over (the brief's 60).
 PROOF_SEEDS = range(60)
@@ -350,12 +370,257 @@ def test_the_lipogram_template_is_the_suites_one_row() -> None:
     assert not set(lipogram_templates("en")) & set(TRANSFORM_ROWS)
 
 
-# --- not yet run -----------------------------------------------------------------------------
+# --- the run (L2) -----------------------------------------------------------------------------
+
+PARAMS = SamplingParams(max_tokens=64)
+CLOCK = datetime(2026, 10, 2, tzinfo=UTC)
 
 
-def test_the_suite_is_refused_by_the_run_until_it_is_wired() -> None:
-    """Never run as the constraints suite under another name."""
-    with pytest.raises(ValueError, match="lipogram"):
-        plan_instances([], lang="en", seed=1, n=1, origin="minted", suite="lipograms")
-    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--suite", "lipograms"])
-    assert result.exit_code == 2 and "cannot be run yet" in " ".join(result.output.split())
+def _plan(n: int = 1, seed: int = 1) -> list[Instance]:
+    plan = plan_instances(
+        lipogram_rows("en")[0], lang="en", seed=seed, n=n, origin="minted", suite="lipograms"
+    )
+    assert all(isinstance(i, Instance) for i in plan)
+    return list(plan)
+
+
+def _run(
+    fake: Any, *, n: int = 1, repair_rounds: int = 0, journal: Path | None = None
+) -> RunResult:
+    rows = lipogram_rows("en")[0]
+    model: FakeModel = fake(_plan(n))
+    return run(
+        rows, model, PARAMS, lang="en", seed=1, n=n, origin="minted", limit=None, excluded=[],
+        clock=lambda: CLOCK, repair_rounds=repair_rounds, suite="lipograms", journal=journal,
+    )  # fmt: skip
+
+
+def _answering(texts: Callable[[int, Instance], str]) -> Callable[[list[Instance]], FakeModel]:
+    """A fake answering the i-th planned instance with `texts(i, instance)` in a fence."""
+
+    def build(plan: list[Instance]) -> FakeModel:
+        responses = {render_prompt(t): f"```\n{texts(i, t)}\n```" for i, t in enumerate(plan)}
+        return FakeModel(lambda p: responses[p], id="answering")
+
+    return build
+
+
+def test_the_suite_has_one_row_proven_by_construction() -> None:
+    rows, excluded = lipogram_rows("en")
+    assert [r.procedure_id for r in rows] == [PROCEDURE_ID] and excluded == []
+    assert not rows[0].external_proof, "the proof is the witness built at minting"
+    rows, excluded = lipogram_rows("de")
+    assert rows == [] and [e.procedure_id for e in excluded] == [PROCEDURE_ID]
+
+
+def test_the_plan_is_n_instances_per_size_from_the_instance_seeds() -> None:
+    plan = _plan(n=3, seed=7)
+    assert [len(i.params["forbidden"]) for i in plan] == [s for s in SIZES for _ in range(3)]
+    assert [i.seed for i in plan] == [instance_seed(7, k) for _ in SIZES for k in range(3)]
+    assert plan == [mint_lipogram(s, "en", instance_seed(7, k)) for s in SIZES for k in range(3)]
+    assert all(i.suite == "lipograms" and i.word_floor is None for i in plan)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"level": "medium"}, {"compose": 2}, {"origin": "fixture"}],
+)
+def test_lipograms_are_minted_easy_and_not_composed(change: dict[str, Any]) -> None:
+    kwargs: dict[str, Any] = {"lang": "en", "seed": 1, "n": 1, "origin": "minted"}
+    with pytest.raises(ValueError, match="lipograms"):
+        plan_instances(lipogram_rows("en")[0], **{**kwargs, **change}, suite="lipograms")
+
+
+def test_the_lipogram_plan_refuses_another_row() -> None:
+    with pytest.raises(ValueError, match="one row"):
+        plan_instances(
+            mintable_pool("en")[0][:2], lang="en", seed=1, n=1, origin="minted", suite="lipograms"
+        )
+
+
+def test_the_witness_fake_passes_every_instance_at_the_floor() -> None:
+    result = _run(witness_fake, n=2)
+    agg = result.aggregates
+    assert (agg.instances, agg.pass_at_1, agg.score_at_1, agg.pass_at_1_strict) == (8, 1, 1, 1)
+    assert agg.by_size is not None and set(agg.by_size) == {str(s) for s in SIZES}
+    assert all(b.instances == 2 and b.pass_at_1 == 1.0 for b in agg.by_size.values())
+    assert agg.mean_forbidden_hits is None, "no failed answer"
+    for record in result.records:
+        assert record.length is not None and record.length.floor == LIPOGRAM_WORDS
+        assert record.length.met
+        assert (record.row_shape, record.level_proof) == ("open", "construction")
+    assert set(agg.by_length) == {"met"} and agg.length_met_rate == 1.0
+
+
+def test_one_stray_letter_fails_an_answer_with_one_hit() -> None:
+    result = _run(stray_letter_fake, n=2)
+    agg = result.aggregates
+    assert agg.pass_at_1 == 0.0 and agg.scored == 8
+    assert agg.mean_forbidden_hits == 1.0
+    assert agg.violation_rules == {FORBIDDEN_LETTER: 8}
+    assert agg.failure_classes == {"excluded_letter": 8}
+    for record in result.records:
+        assert record.report is not None and record.length is not None and record.length.met
+        assert [v.rule for v in record.report.violations] == [FORBIDDEN_LETTER]
+
+
+def test_forbidden_letter_is_the_rule_the_installed_checker_emits() -> None:
+    (instance,) = _plan()[:1]
+    report = check(PROCEDURE_ID, stray_letter(instance), lang="en", **instance.params)
+    assert [v.rule for v in report.violations] == [FORBIDDEN_LETTER]
+
+
+def test_mean_forbidden_hits_is_over_failed_answers_only() -> None:
+    """Every other answer passes; the others carry one stray letter: the mean over the failed
+    answers is 1, over every answer it would be 1/2."""
+    fake = _answering(lambda i, t: stray_letter(t) if i % 2 else witness(t))
+    agg = _run(fake, n=2).aggregates
+    assert agg.pass_at_1 == 0.5 and agg.mean_forbidden_hits == 1.0
+
+
+def test_the_suites_floor_is_graded() -> None:
+    """D10: at least 150 words, enforced as an open row's floor: a short clean answer fails
+    with `below_word_floor` and scores words/floor; the checker alone passes it."""
+    short = 100
+    fake = _answering(lambda i, t: " ".join(witness(t).split()[:short]))
+    agg = _run(fake).aggregates
+    assert agg.pass_at_1 == 0.0 and agg.checker_pass_at_1 == 1.0
+    assert agg.score_at_1 == pytest.approx(short / LIPOGRAM_WORDS)
+    assert agg.violation_rules == {BELOW_WORD_FLOOR: len(SIZES)}
+    assert agg.mean_forbidden_hits == 0.0, "a floor-only failure has no hits"
+    assert set(agg.by_length) == {"missed"} and agg.length_met_rate == 0.0
+
+
+def test_a_lipogram_repair_is_the_constraints_feedback() -> None:
+    """D10: a stray letter's `expected` and `found` give no answer away."""
+    result = _run(stray_letter_fake, repair_rounds=1)
+    assert result.manifest.feedback_template_version == FEEDBACK_TEMPLATE_VERSION
+    for record in result.records:
+        (repair,) = record.repairs
+        assert record.report is not None
+        assert repair.prompt == render_feedback(record.report, "en", record.length)
+        assert FORBIDDEN_LETTER in repair.prompt
+    assert result.aggregates.repair_at_k == [0.0, 0.0]
+
+
+def test_a_lipogram_run_records_its_suite_version_and_constants(tmp_path: Path) -> None:
+    journal = tmp_path / "run.json.jsonl"
+    result = _run(witness_fake, journal=journal)
+    m = result.manifest
+    assert (m.suite, m.lipogram_template_version) == ("lipograms", LIPOGRAM_TEMPLATE_VERSION)
+    assert m.lipogram_constants == drawing_constants()
+    assert (m.compose, m.transform_template_version, m.level) == (None, None, "easy")
+    assert m.word_floor == LIPOGRAM_WORDS
+    assert m.word_source == lipograms_module.word_source("en")
+    assert RunResult.model_validate_json(result.model_dump_json()) == result
+    lines = journal.read_text(encoding="utf-8").splitlines()
+    assert Manifest.model_validate_json(lines[0]).suite == "lipograms"
+
+
+_LIPOGRAM_MANIFEST = ("lipogram_template_version", "lipogram_constants")
+_LIPOGRAM_AGGREGATES = ("by_size", "mean_forbidden_hits")
+
+
+def test_other_suites_results_gain_no_lipogram_keys() -> None:
+    """Constraints and transforms stay byte-identical: the new fields are omitted, not null."""
+    rows = mintable_pool("en")[0][:3]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted")
+    constraints = run(
+        rows, golden_fake(plan), PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None,
+        excluded=[], clock=lambda: CLOCK,
+    )  # fmt: skip
+    rows = transform_rows("en")[0]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
+    transforms = run(
+        rows, apply_fake(plan), PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None,
+        excluded=[], clock=lambda: CLOCK, suite="transforms",
+    )  # fmt: skip
+    for result in (constraints, transforms):
+        data = json.loads(result.model_dump_json())
+        assert not set(_LIPOGRAM_MANIFEST) & set(data["manifest"])
+        assert not set(_LIPOGRAM_AGGREGATES) & set(data["aggregates"])
+    lipogram = json.loads(_run(stray_letter_fake).model_dump_json())
+    assert set(_LIPOGRAM_MANIFEST) <= set(lipogram["manifest"])
+    assert set(_LIPOGRAM_AGGREGATES) <= set(lipogram["aggregates"])
+    assert "transform_template_version" not in lipogram["manifest"]
+    assert "by_row" not in lipogram["aggregates"]
+
+
+def test_a_result_refuses_lipogram_records_in_another_suite() -> None:
+    data = json.loads(_run(witness_fake).model_dump_json())
+    bare = {k: v for k, v in data["manifest"].items() if k not in ("suite", *_LIPOGRAM_MANIFEST)}
+    with pytest.raises(ValueError, match="suite"):
+        RunResult.model_validate({**data, "manifest": bare})
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"suite": None},
+        {"lipogram_template_version": None},
+        {"lipogram_constants": None},
+        {"suite": "transforms"},
+        {"level": "hard"},
+        {"compose": 2, "composition_version": "x", "composite_template_version": "1"},
+    ],
+)  # fmt: skip
+def test_a_manifest_refuses_a_half_levelled_or_composed_lipogram_suite(
+    change: dict[str, Any],
+) -> None:
+    manifest = _run(witness_fake).manifest.model_dump()
+    Manifest.model_validate(manifest)
+    with pytest.raises(ValueError):
+        Manifest.model_validate({**manifest, **change})
+
+
+def test_a_constraints_manifest_refuses_lipogram_fields() -> None:
+    manifest = _run(witness_fake).manifest.model_dump()
+    clean = {k: v for k, v in manifest.items() if k not in ("suite", *_LIPOGRAM_MANIFEST)}
+    Manifest.model_validate(clean)
+    for name in _LIPOGRAM_MANIFEST:
+        with pytest.raises(ValueError, match="go together"):
+            Manifest.model_validate({**clean, name: manifest[name]})
+
+
+# --- the CLI ---------------------------------------------------------------------------------
+
+
+def test_a_fake_lipogram_run_passes_and_says_so(tmp_path: Path) -> None:
+    out = tmp_path / "result.json"
+    args = ["run", "--fake", "--seed", "1", "--suite", "lipograms", "--n", "2"]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert f"suite=lipograms word floor={LIPOGRAM_WORDS}" in result.output
+    assert "pass@1=1.000" in result.output and "extraction failure rate=0.000" in result.output
+    sizes = " ".join(f"{s}=2/1.000" for s in SIZES)
+    assert f"pass@1 by size (scored/pass@1): {sizes}" in result.output
+    assert "mean forbidden letters per failed answer=n/a" in result.output
+    assert "pass@1 by shape" not in result.output and "level proof" not in result.output
+    loaded = RunResult.load(out)
+    assert loaded.manifest.suite == "lipograms" and len(loaded.records) == 2 * len(SIZES)
+
+
+def test_the_lipogram_summary_prints_the_mean_hits(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli_module._summary(_run(stray_letter_fake), tmp_path / "result.json")
+    out = capsys.readouterr().out
+    assert "mean forbidden letters per failed answer=1.000" in out
+    assert "failure classes: excluded_letter=4" in out
+
+
+@pytest.mark.parametrize(
+    ("extra", "hint"),
+    [
+        (["--compose", "2"], "--compose"),
+        (["--fixture-params"], "--fixture-params"),
+        (["--level", "medium"], "--level"),
+    ],
+)
+def test_lipograms_with_compose_fixtures_or_a_level_is_a_usage_error(
+    tmp_path: Path, extra: list[str], hint: str
+) -> None:
+    out = tmp_path / "result.json"
+    args = ["run", "--fake", "--seed", "1", "--suite", "lipograms", *extra, "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2 and hint in result.output and not out.exists()
