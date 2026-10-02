@@ -24,6 +24,8 @@ redraw (a row that did so on synthetic sources would be dropped from `TRANSFORM_
 evidence; none does at denckring 0.3.1, 60 seeds per level).
 """
 
+import hashlib
+import json
 import random
 from functools import cache
 from typing import Any
@@ -90,10 +92,18 @@ class TransformMismatch(Exception):
     """`denckring.apply`'s output failed its own checker on a minted instance (spec D9)."""
 
 
+def word_data_digest(lang: Lang) -> str:
+    """The SHA-256 of the words a source and an N+7 dictionary are drawn from, so a change in the
+    upstream word data changes the pinned constants and cues a version bump."""
+    words = [list(source_vocabulary(lang)), list(dictionary_nouns(lang))]
+    return hashlib.sha256(json.dumps(words).encode()).hexdigest()
+
+
 def drawing_constants() -> dict[str, Any]:
     """What the draws depend on beyond the code, for the version pin (`TRANSFORM_TEMPLATE_
-    VERSION`)."""
+    VERSION`), the English word data's content included."""
     return {
+        "word_data_sha256": {"en": word_data_digest("en")},
         "rows": list(TRANSFORM_ROWS),
         "source_words": dict(SOURCE_WORDS),
         "line_words": LINE_WORDS,

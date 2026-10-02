@@ -68,11 +68,12 @@ COMPOSITE_TEMPLATE_VERSION: str = "1"
 
 #: "2": N+7 fillers are no nouns, the slenderizing letter is weighted, transform feedback (R73).
 #: "3": feedback offsets point into the model's own text, not the stripped one (review M1).
+#: "4": the drawing constants cover the word data's content (lipogram final review M10).
 #: Bump whenever the transform wrapper (`_SOURCE_LABEL`), its feedback, the transform template file
 #: (`data/transforms.<lang>.toml`) or the transform drawing constants
 #: (`transforms.drawing_constants`) change; recorded in a transform run's manifest. A test pins
 #: it to all three.
-TRANSFORM_TEMPLATE_VERSION: str = "3"
+TRANSFORM_TEMPLATE_VERSION: str = "4"
 
 #: Bump whenever the lipogram template file (`data/lipograms.<lang>.toml`), the way it renders
 #: the letters (`templates.show_letters`), the lipogram wrapper or the lipogram drawing constants

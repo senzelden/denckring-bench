@@ -729,7 +729,7 @@ two seeds, params and prompt, with the text the version pin covers) records the 
 written at and an append-only history of its content's digest per version. Any change to the
 source, the draws, the prompt or the pinned text fails the gate; the snapshot's writer refuses
 new content under a version the history records, so it cannot be rewritten without the bump, and
-a bump alone fails too. The composite snapshot (D7) works the same way.
+a bump alone fails too. The composite snapshot (D7) works the same way. Since version 4 the drawing constants carry a digest of the word data the sources and N+7 dictionaries are drawn from, so new upstream word data fails the pin and cues the bump, as the lipogram suite's (D10) does.
 
 **Unfenced answers (ruling R75).** Every word counts in a transform, so a bare (unfenced) answer
 with any commentary always fails, and is counted as scored, not as a format failure, so no format

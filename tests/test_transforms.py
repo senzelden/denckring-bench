@@ -414,7 +414,7 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
         _TRANSFORM_FEEDBACK,
         _transform_digest(),
     ) == (
-        "3",
+        "4",
         {"en": "Source text:"},
         {
             "en": {
@@ -426,8 +426,20 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
                 "more": "... and {count} more",
             }
         },
-        "fc2886c6313609df92c3be4726951491b2841756ba237117461954afb1e1a3aa",
+        "cf5eb79c5fe5d14b56ee21b561ec4ae097b9cb1595938f1ff959057dafb941a5",
     ), "transform text or draws changed: bump TRANSFORM_TEMPLATE_VERSION and update this pin"
+
+
+@pytest.mark.parametrize("reader", ["source_vocabulary", "dictionary_nouns"])
+def test_the_pinned_constants_cover_the_word_data(
+    reader: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A change in the upstream word data a source or an N+7 dictionary is drawn from changes the
+    pinned constants, so the pin and the snapshot cue a version bump."""
+    before = drawing_constants()
+    words = getattr(transforms_module, reader)("en")
+    monkeypatch.setattr(transforms_module, reader, lambda lang: words[1:])
+    assert drawing_constants() != before
 
 
 #: Every row at every level, seeds `SNAPSHOT_SEEDS`: each instance's JSON and its prompt, with
