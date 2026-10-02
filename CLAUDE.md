@@ -60,9 +60,16 @@ may also change which composite pairs compose: regenerate the composition exclus
 fail on checker changes), then bump `COMPOSITE_DRAW_VERSION` if
 `tests/data/composite-snapshot.json` changes.
 
+The lipogram template is in `src/denckring_bench/data/lipograms.en.toml`, versioned by
+`LIPOGRAM_TEMPLATE_VERSION` and held to `consonantal_lipogram` by the same guards (spec D10); the
+snapshot `tests/data/lipogram-snapshot.json` pins the draws and prompts to that version, and its
+drawing constants include a digest of the everyday lexicon, so new upstream word data fails it
+too: bump the version and append to the snapshot history, never rewrite it.
+
 The `violation.rule` strings are not a published API either. `src/denckring_bench/data/
-failure_classes.toml` maps every rule a pool row or a transform row can emit to a failure class
-(spec D5; ruling R71); re-check
-it per release. `tests/test_taxonomy.py` scans the installed checkers' source and names any
+failure_classes.toml` maps every rule a pool row, a transform row or the lipogram row can emit to
+a failure class (spec D5; ruling R71); re-check it per release. The lipogram suite's
+`mean_forbidden_hits` also counts violations by the rule string `forbidden_letter`
+(`lipograms.FORBIDDEN_LETTER`). `tests/test_taxonomy.py` scans the installed checkers' source and names any
 unmapped or stale rule, and stops on a rule built in a way the scan cannot follow
 (`src/denckring_bench/taxonomy.py`).
