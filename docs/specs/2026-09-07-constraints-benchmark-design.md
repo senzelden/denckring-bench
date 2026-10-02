@@ -726,6 +726,46 @@ prints it with the fenced and bare counts. The summary also prints the commonest
 instead of the failure classes and the shape line, since a transform's shape is always `shaped`
 and its classes almost all `transcription`.
 
+### D10. Lipograms: a ladder over the forbidden set (added 2026-10-02)
+
+**Why.** Composition, prosody and transforms gave no measurable headroom above Sonnet 5.5
+(Validation, 2026-10-01 and 2026-10-02): its failures stay on letter avoidance, at any length
+and in any combination. A 30-call probe found the lever: forbidding two to four letters at once
+drops Sonnet to 2 of 9, every failure a handful of stray letters in 150 words. The suite makes
+that a measured ladder, graded by the same deterministic checker the pool already uses.
+
+**The suite.** `--suite lipograms`. Each instance forbids a set of 1, 2, 3 or 4 letters (the
+set size is the rung); a run mints `n` instances per rung from the instance seeds, so the rows of
+the plan are the four rungs. The checker is `consonantal_lipogram` with `forbidden` set to the
+letters: it accepts any letter string, vowels included, and folds accents. The suite is its own
+headline, never mixed into the constraints pass rate, not composed, and not levelled: it runs
+at `easy` only, and its length is its own.
+
+**The draw.** Letters come from the nine commonest English letters, `etaoinshr`, vowels
+included, drawn without replacement from the instance's seeded RNG. A set is redrawn (seeded,
+at most 100 attempts) while it leaves fewer than `MIN_WORDS_LEFT` = 250 everyday words (the
+bench's lexicon: `graded_words`, band ≤ `WORD_BAND`); the probe's e+i+s+t, which Sonnet met
+twice in three, leaves 277. The floor is a writability proxy, not a proof: some sets above it
+may still be unwritable as prose, and the run's per-rung rates are read with that caveat.
+
+**Length.** Every instance asks for at least `LIPOGRAM_WORDS` = 150 words, counted and enforced
+as an open row's floor (`levels`: `below_word_floor`, score scaled by `min(1, words/floor)`).
+Without a floor the shortest answer wins.
+
+**Template.** Bench-owned, in `data/lipograms.en.toml`, versioned by
+`LIPOGRAM_TEMPLATE_VERSION`: "Write a passage of at least {words} words that never uses any of
+the letters {forbidden}, in any case or accented form." The wrapper names each letter quoted and
+comma-separated (`"e", "t"`), never as the raw string. D6's guards hold the template to the
+checker.
+
+**Proof (D4).** A construction: everyday words free of the set, repeated in a seeded order to
+the floor, pass the checker and the floor at minting. A mismatch is an error, never a redraw.
+
+**Aggregates.** The single-row ones over the suite's records, plus `by_size` (pass@1 and
+score@1 per rung) and the mean count of forbidden letters per failed answer, the probe's most
+telling number. Repair feedback is the constraints suite's: a stray letter's `expected` and
+`found` give no answer away.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
