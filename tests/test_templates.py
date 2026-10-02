@@ -20,13 +20,19 @@ from denckring.eval.harness import golden_cases
 from pydantic import BaseModel
 
 from denckring_bench import templates as templates_module
-from denckring_bench.mint import from_fixture, mint, mintable_pool
+from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ROW
+from denckring_bench.lipograms import SIZES as LIPOGRAM_SIZES
+from denckring_bench.lipograms import mint_lipogram
+from denckring_bench.mint import from_fixture, mint, mintable_pool, placeholder_schemas
 from denckring_bench.templates import (
     COMPOSITES,
+    SUITE_PLACEHOLDERS,
+    SUITES,
     CompositeTemplate,
     MalformedTemplateFile,
     NoPromptTemplate,
     UnsetTemplateParameter,
+    lipogram_templates,
     omissions,
     parse_omissions,
     parse_templates,
@@ -35,6 +41,7 @@ from denckring_bench.templates import (
     show,
     template,
     templates,
+    transform_templates,
 )
 
 PROCEDURES = all_procedures()
@@ -396,3 +403,104 @@ def test_the_example_guard_judges_every_pool_row() -> None:
     lang: Lang = "en"
     for row in mintable_pool(lang)[0]:
         assert _judged_params(row.procedure_id), row.procedure_id
+
+
+# --- the lipogram template (spec D10) -------------------------------------------------------
+#
+# The same guards, over `data/lipograms.<lang>.toml` and its own omissions. Its `{words}` is the
+# suite's stated floor, a suite placeholder (`SUITE_PLACEHOLDERS`): the guard admits exactly
+# those names beside the row's parameters, and no other suite has any.
+
+LIPOGRAM_TEMPLATES = dict(lipogram_templates("en"))
+LIPOGRAM_IDS = sorted(LIPOGRAM_TEMPLATES)
+
+
+def test_only_the_lipogram_suite_states_placeholders_of_its_own() -> None:
+    """For the constraints and transform templates the guard is unchanged: every placeholder
+    names a parameter."""
+    assert set(SUITE_PLACEHOLDERS) == set(SUITES)
+    assert {suite for suite in SUITES if SUITE_PLACEHOLDERS[suite]} == {"lipograms"}
+
+
+def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
+    """Else `{words}` could mean the checker's value or the suite's."""
+    tables = {"constraints": TEMPLATES, "transforms": dict(transform_templates("en"))}
+    tables["lipograms"] = LIPOGRAM_TEMPLATES
+    for suite, names in SUITE_PLACEHOLDERS.items():
+        for pid in tables[suite]:
+            assert not names & set(_properties(pid)), f"{suite}:{pid} has a parameter {names}"
+
+
+def test_the_lipogram_template_is_its_one_row() -> None:
+    assert LIPOGRAM_IDS == [LIPOGRAM_ROW]
+    assert LIPOGRAM_ROW in PROCEDURES
+
+
+def _unnamed_lipogram_placeholders(pid: str, text: str) -> list[str]:
+    return sorted(set(placeholders(text)) - set(_properties(pid)) - SUITE_PLACEHOLDERS["lipograms"])
+
+
+@pytest.mark.parametrize("pid", LIPOGRAM_IDS)
+def test_every_lipogram_placeholder_names_a_parameter_or_the_suites_floor(pid: str) -> None:
+    assert not _unnamed_lipogram_placeholders(pid, LIPOGRAM_TEMPLATES[pid])
+    assert SUITE_PLACEHOLDERS["lipograms"] <= set(placeholders(LIPOGRAM_TEMPLATES[pid])), (
+        "the template states the suite's floor"
+    )
+
+
+def test_the_lipogram_placeholder_guard_names_an_unknown_placeholder() -> None:
+    """Red-proof: a placeholder naming neither a parameter nor the suite's floor fails."""
+    text = "Write {words} words without {forbidden} or {letters}."
+    assert _unnamed_lipogram_placeholders(LIPOGRAM_ROW, text) == ["letters"]
+    # The admission is the suite's alone: `{words}` names no parameter of the row.
+    text = LIPOGRAM_TEMPLATES[LIPOGRAM_ROW]
+    assert sorted(set(placeholders(text)) - set(_properties(LIPOGRAM_ROW))) == ["words"]
+
+
+def _unexplained_lipogram(pid: str, text: str) -> list[str]:
+    listed = omissions()
+    stated = set(placeholders(text))
+    # The lipogram template's own omissions only: a `[rows.<id>]` entry explains a constraints
+    # hint, never this template.
+    return sorted(
+        set(_properties(pid)) - stated - set(listed.house) - set(listed.lipograms.get(pid, {}))
+    )
+
+
+@pytest.mark.parametrize("pid", LIPOGRAM_IDS)
+def test_every_lipogram_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
+    assert not _unexplained_lipogram(pid, LIPOGRAM_TEMPLATES[pid]), pid
+
+
+def test_the_lipogram_omission_guard_names_a_parameter_the_template_drops() -> None:
+    """Red-proof: without `{forbidden}` the template fails, whatever `[rows.*]` lists."""
+    assert _unexplained_lipogram(LIPOGRAM_ROW, "Write {words} words.") == ["forbidden"]
+
+
+def test_every_lipogram_omission_is_a_parameter_its_template_leaves_unstated() -> None:
+    for pid, params in omissions().lipograms.items():
+        assert pid in LIPOGRAM_TEMPLATES, f"lipogram omissions for {pid}, which has no template"
+        for name in params:
+            assert name in _properties(pid), f"{pid}.{name}"
+            assert name not in placeholders(LIPOGRAM_TEMPLATES[pid]), f"{pid}.{name} is stated"
+
+
+def test_the_omissions_file_reads_lipogram_tables() -> None:
+    parsed = parse_omissions('[lipograms.consonantal_lipogram]\nforbidden = "why"\n', "f")
+    assert parsed.lipograms == {"consonantal_lipogram": {"forbidden": "why"}}
+    assert parse_omissions("", "f").lipograms == {}
+
+
+def test_the_lipogram_suite_mints_exactly_the_parameters_its_template_states() -> None:
+    names, _ = placeholder_schemas(LIPOGRAM_ROW, "en", "lipograms")
+    assert names == ("forbidden",), "the suite's floor is no drawn parameter"
+    assert set(mint_lipogram(1, "en", 1).params) == set(names)
+
+
+@pytest.mark.parametrize("pid", LIPOGRAM_IDS)
+def test_no_example_in_the_lipogram_template_is_a_passing_answer(pid: str) -> None:
+    for example in template_examples(LIPOGRAM_TEMPLATES[pid]):
+        for size in LIPOGRAM_SIZES:
+            for seed in range(5):
+                params = mint_lipogram(size, "en", seed).params
+                assert not check(pid, example, lang="en", **params).satisfied, (example, params)

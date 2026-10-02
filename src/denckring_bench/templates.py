@@ -24,10 +24,16 @@ listed".
 The transform suite (spec D9) has its own templates, `data/transforms.<lang>.toml`, one per
 transform row, rendered by the same rule (`render_hint(..., suite="transforms")`). They live
 apart so the constraints templates, and the version pinned to their hash, never move with them.
+
+The lipogram suite (spec D10) has one template, `data/lipograms.<lang>.toml`, for its one row,
+`consonantal_lipogram`. It differs from the rule above in two ways, both the suite's own: it
+names each forbidden letter quoted and comma-separated (`show_letters`, `SUITE_SHOW`), never as
+the raw string, and its `{words}` is a suite placeholder (`SUITE_PLACEHOLDERS`), the floor the
+suite states itself, given to `render_hint` as `stated` rather than as a checker parameter.
 """
 
 import tomllib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache
 from importlib.resources import files
 from importlib.resources.abc import Traversable
@@ -37,9 +43,19 @@ from typing import Any, Literal, NamedTuple, get_args
 from denckring.core.protocol import Lang
 from denckring.core.registry import get
 
-#: The benchmark's suites (spec D9): constrained writing, and rewriting a given source text.
-Suite = Literal["constraints", "transforms"]
+#: The benchmark's suites (spec D9, D10): constrained writing, rewriting a given source text, and
+#: lipograms over a drawn set of letters.
+Suite = Literal["constraints", "transforms", "lipograms"]
 SUITES: tuple[Suite, ...] = get_args(Suite)
+
+#: Placeholders a suite's templates may use that name no checker parameter: values the suite
+#: states itself, passed to `render_hint` as `stated` (spec D10: the lipogram floor). The D6 guard
+#: "every placeholder names a parameter" admits these names and no others.
+SUITE_PLACEHOLDERS: dict[Suite, frozenset[str]] = {
+    "constraints": frozenset(),
+    "transforms": frozenset(),
+    "lipograms": frozenset({"words"}),
+}
 
 #: Rows whose prompt cannot be one template: `multiple_constraint` would need each named
 #: constraint's own hint rendered from its `constraint_params`.
@@ -129,15 +145,29 @@ def transform_templates(lang: Lang) -> Mapping[str, str]:
     return _load(transform_template_path(lang), lang)
 
 
+def lipogram_template_path(lang: Lang) -> Traversable:
+    """The packaged lipogram template file for `lang` (spec D10)."""
+    return data_dir().joinpath(f"lipograms.{lang}.toml")
+
+
+@cache
+def lipogram_templates(lang: Lang) -> Mapping[str, str]:
+    """The lipogram suite's template in `lang`, by procedure id; empty for a language with no
+    file."""
+    return _load(lipogram_template_path(lang), lang)
+
+
 class Omissions(NamedTuple):
-    """Parameters no template states: house-wide, per constraints row, and per transform row
-    (spec D9); each maps to its reason."""
+    """Parameters no template states: house-wide, per constraints row, per transform row
+    (spec D9) and per lipogram row (spec D10); each maps to its reason."""
 
     house: Mapping[str, str]
     rows: Mapping[str, Mapping[str, str]]
     #: Omissions of the transform templates (`data/transforms.<lang>.toml`), apart from `rows`,
     #: which explain the constraints hints.
     transforms: Mapping[str, Mapping[str, str]] = {}
+    #: Omissions of the lipogram template (`data/lipograms.<lang>.toml`), likewise apart.
+    lipograms: Mapping[str, Mapping[str, str]] = {}
 
 
 def _row_tables(data: dict[str, Any], key: str, where: str) -> dict[str, dict[str, str]]:
@@ -148,16 +178,17 @@ def _row_tables(data: dict[str, Any], key: str, where: str) -> dict[str, dict[st
 
 
 def parse_omissions(text: str, where: str) -> Omissions:
-    """An omissions file's text: a `[house]` table, `[rows.<procedure_id>]` tables and
-    `[transforms.<procedure_id>]` tables."""
+    """An omissions file's text: a `[house]` table, `[rows.<procedure_id>]` tables,
+    `[transforms.<procedure_id>]` tables and `[lipograms.<procedure_id>]` tables."""
     data = tomllib.loads(text)
-    known = {"house", "rows", "transforms"}
+    known = {"house", "rows", "transforms", "lipograms"}
     if set(data) - known:
         raise MalformedTemplateFile(f"{where}: unexpected tables {sorted(set(data) - known)}")
     return Omissions(
         house=_strings(data.get("house", {}), f"{where}: house"),
         rows=_row_tables(data, "rows", where),
         transforms=_row_tables(data, "transforms", where),
+        lipograms=_row_tables(data, "lipograms", where),
     )
 
 
@@ -171,8 +202,12 @@ def omissions() -> Omissions:
 def template(procedure_id: str, lang: Lang, suite: Suite = "constraints") -> str | None:
     """The row's template in `lang` for `suite`, or `None` if it has none (an empty one counts
     as none)."""
-    table = templates(lang) if suite == "constraints" else transform_templates(lang)
-    return table.get(procedure_id) or None
+    tables = {
+        "constraints": templates,
+        "transforms": transform_templates,
+        "lipograms": lipogram_templates,
+    }
+    return tables[suite](lang).get(procedure_id) or None
 
 
 def placeholders(text: str) -> list[str]:
@@ -187,21 +222,47 @@ def show(value: Any) -> str:
     return str(value)
 
 
+def show_letters(value: str) -> str:
+    """Each letter quoted, joined by ", ": `"e", "t"` (spec D10), so a set of letters never
+    reads as a word."""
+    return ", ".join(f'"{letter}"' for letter in value)
+
+
+#: How a suite's templates show a parameter where `show` would not do (spec D10: a lipogram
+#: prompt names each forbidden letter, never the raw string).
+SUITE_SHOW: dict[Suite, dict[str, Callable[[Any], str]]] = {
+    "lipograms": {"forbidden": show_letters},
+}
+
+
 def render_hint(
-    procedure_id: str, lang: Lang, params: Mapping[str, Any], suite: Suite = "constraints"
+    procedure_id: str,
+    lang: Lang,
+    params: Mapping[str, Any],
+    suite: Suite = "constraints",
+    stated: Mapping[str, Any] | None = None,
 ) -> str:
     """The row's template in `lang` for `suite` filled from `params` validated as `check`
-    would."""
+    would, and from `stated` for the suite's own placeholders (`SUITE_PLACEHOLDERS`)."""
     procedure = get(procedure_id)  # an unknown id raises `UnknownProcedure`, as `check` does
     if procedure_id in COMPOSITES:
         raise CompositeTemplate(procedure_id)
     text = template(procedure_id, lang, suite)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
+    stated = stated or {}
+    if extra := sorted(set(stated) - SUITE_PLACEHOLDERS[suite]):
+        raise ValueError(f"{procedure_id}: {extra} are no placeholders the {suite} suite states")
     values = dict(procedure.parse_params(dict(params)))
+    shown = SUITE_SHOW.get(suite, {})
     filled: dict[str, str] = {}
     for name in placeholders(text):
+        if name in SUITE_PLACEHOLDERS[suite]:
+            if stated.get(name) is None:
+                raise UnsetTemplateParameter(procedure_id, name)
+            filled[name] = show(stated[name])
+            continue
         if values.get(name) is None:
             raise UnsetTemplateParameter(procedure_id, name)
-        filled[name] = show(values[name])
+        filled[name] = shown.get(name, show)(values[name])
     return text.format(**filled)

@@ -48,7 +48,13 @@ from pydantic import (
 )
 
 from denckring_bench.levels import Level, word_floor
-from denckring_bench.templates import NoPromptTemplate, Suite, placeholders, template
+from denckring_bench.templates import (
+    SUITE_PLACEHOLDERS,
+    NoPromptTemplate,
+    Suite,
+    placeholders,
+    template,
+)
 from denckring_bench.tiers import Exclusion, Row, met_cases, phase1_pool
 
 #: The most common SCOWL band: everyday words, so a drawn target is a fair thing to ask for.
@@ -79,9 +85,11 @@ class Instance(BaseModel):
     #: The word floor the prompt states and the grade enforces (`levels`); `None` at easy and
     #: for a shaped row.
     word_floor: int | None = None
-    #: `"transforms"` for a transform instance (spec D9: `params` carry its `source` text); `None`,
-    #: and omitted from the JSON, for a constraints instance, so its JSON is what it always was.
-    suite: Literal["transforms"] | None = None
+    #: `"transforms"` for a transform instance (spec D9: `params` carry its `source` text),
+    #: `"lipograms"` for a lipogram instance (spec D10: `params` are its `forbidden` letters);
+    #: `None`, and omitted from the JSON, for a constraints instance, so its JSON is what it
+    #: always was.
+    suite: Literal["transforms", "lipograms"] | None = None
 
     @model_validator(mode="after")
     def _floor_fits_level(self) -> "Instance":
@@ -95,6 +103,15 @@ class Instance(BaseModel):
             or not isinstance(self.params.get("source"), str)
         ):
             raise ValueError("a transform instance is minted, has a source text and no floor")
+        if self.suite == "lipograms" and (
+            self.origin != "minted"
+            or self.level != "easy"
+            or self.word_floor is not None
+            or set(self.params) != {"forbidden"}
+            or not isinstance(self.params["forbidden"], str)
+        ):
+            # Its floor is the suite's own (`lipograms.LIPOGRAM_WORDS`), stated by its template.
+            raise ValueError("a lipogram instance is minted at easy, forbids letters, no floor")
         return self
 
     @model_serializer(mode="wrap")
@@ -627,6 +644,7 @@ def draw_params(procedure_id: str, lang: Lang, rng: random.Random, level: Level)
 CHANNELS: dict[Suite, frozenset[str]] = {
     "constraints": frozenset(),
     "transforms": frozenset({"source"}),
+    "lipograms": frozenset(),
 }
 
 
@@ -634,13 +652,14 @@ CHANNELS: dict[Suite, frozenset[str]] = {
 def placeholder_schemas(
     procedure_id: str, lang: Lang, suite: Suite = "constraints"
 ) -> tuple[tuple[str, ...], dict[str, Any]]:
-    """The row's placeholder names in `suite`'s template, sorted, and its parameters' JSON
-    schemas (read only)."""
+    """The row's placeholder names in `suite`'s template, sorted, less the suite's own
+    (`SUITE_PLACEHOLDERS`, which name no parameter), and its parameters' JSON schemas (read
+    only)."""
     procedure = get(procedure_id)
     text = template(procedure_id, lang, suite)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
-    names = sorted(set(placeholders(text)))
+    names = sorted(set(placeholders(text)) - SUITE_PLACEHOLDERS[suite])
     schema = procedure.params_schema()
     for name in sorted(set(schema.get("required", ())) - set(names) - CHANNELS[suite]):
         # Ledger R18: a required value the hint cannot state (a `source` text, a data blob)

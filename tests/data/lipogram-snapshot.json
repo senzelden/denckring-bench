@@ -1,0 +1,133 @@
+{
+ "lipogram_template_version": "1",
+ "history": {
+  "lipogram_template_version=1": "fa7d401f599453f98372275f9059fd849c1929ce0844434152edb50376107c71"
+ },
+ "content": {
+  "text": {
+   "templates_and_constants": "04957c8f965d848788eda9dfc1e6f357423d4b0253334b3522b4c295028cdc3b"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "r"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"r\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "n"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"n\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ts"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ea"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "eih"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"e\", \"i\", \"h\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "hne"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"h\", \"n\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "niae"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"n\", \"i\", \"a\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "hsoe"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Write a passage of at least 150 words that never uses any of the letters \"h\", \"s\", \"o\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   }
+  ]
+ }
+}

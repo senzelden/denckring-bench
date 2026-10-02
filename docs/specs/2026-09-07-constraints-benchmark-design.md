@@ -766,6 +766,25 @@ score@1 per rung) and the mean count of forbidden letters per failed answer, the
 telling number. Repair feedback is the constraints suite's: a stray letter's `expected` and
 `found` give no answer away.
 
+**Built 2026-10-02 (L1: minting, template, proof).** `lipograms.py`, `data/lipograms.en.toml`.
+The lexicon is `mint.lexicon` (3973 words at denckring-en-data 0.3.1); at it, every 1-, 2- and
+3-letter set clears the floor and 113 of 126 4-letter sets do. The draw is `rng.sample` over
+`LETTERS`, kept in draw order, from the suite's own generator
+(`"{seed}:lipograms:{size}:{lang}"`: no row is named `lipograms`, and each rung draws apart); a
+set below the floor is redrawn from the same generator. The witness is the set's free words,
+shuffled by a generator keyed on the instance's, cycled to 150 words. `{words}` is a suite
+placeholder (ruling R76): `templates.SUITE_PLACEHOLDERS` lists, per suite, the names its
+templates may use that are no checker parameter, filled from `render_hint(..., stated=...)`;
+only `lipograms` has one (`words`), and a test holds that none shadows a parameter, so D6's
+"every placeholder names a parameter" is unchanged for the other suites. The letters render
+through `templates.SUITE_SHOW` (`show_letters`). A lipogram instance is `suite="lipograms"`,
+minted, easy, `params == {"forbidden": ...}` and `word_floor` unset: the floor is the suite's
+constant, which the run enforces. Its omissions are `[house]` and `[lipograms.<id>]` (none
+needed: `fold_diacritics` is a house omission). `LIPOGRAM_TEMPLATE_VERSION` "1" is pinned to the
+template file, the drawing constants and `show_letters`, with `tests/data/lipogram-snapshot.json`
+(each size, seeds 1 and 2) as D9's. Until the run is wired, `plan_instances` and the CLI refuse
+`--suite lipograms` rather than run the constraints suite under its name.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

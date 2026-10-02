@@ -32,6 +32,12 @@ violation, the rule and the checker's character offset into the model's text, wi
 the checker gives no offset collapsed into one line per rule and counted. Its format messages are
 the single row's. The transform text, with the drawing constants, is versioned by
 `TRANSFORM_TEMPLATE_VERSION`.
+
+A lipogram instance (spec D10) is the suite's template (`data/lipograms.<lang>.toml`) rendered
+with its forbidden letters, each quoted, and the suite's floor (`lipograms.LIPOGRAM_WORDS`) as
+its `{words}`, then the fence instruction; it has no separate floor line, since the template
+states the floor. The template, with the drawing constants, is versioned by
+`LIPOGRAM_TEMPLATE_VERSION`.
 """
 
 import json
@@ -45,6 +51,7 @@ from denckring.core.protocol import Lang
 from denckring_bench.composition import Composite
 from denckring_bench.extract import ExtractionStatus
 from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict
+from denckring_bench.lipograms import LIPOGRAM_WORDS
 from denckring_bench.mint import Instance
 from denckring_bench.templates import render_hint
 
@@ -66,6 +73,12 @@ COMPOSITE_TEMPLATE_VERSION: str = "1"
 #: (`transforms.drawing_constants`) change; recorded in a transform run's manifest. A test pins
 #: it to all three.
 TRANSFORM_TEMPLATE_VERSION: str = "3"
+
+#: Bump whenever the lipogram template file (`data/lipograms.<lang>.toml`), the way it renders
+#: the letters (`templates.show_letters`), the lipogram wrapper or the lipogram drawing constants
+#: (`lipograms.drawing_constants`) change; a lipogram run's manifest will record it. A test pins
+#: it to them.
+LIPOGRAM_TEMPLATE_VERSION: str = "1"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -172,6 +185,8 @@ def render_prompt(instance: Instance | Composite) -> str:
         return _render_composite(instance)
     if instance.suite == "transforms":
         return _render_transform(instance)
+    if instance.suite == "lipograms":
+        return _render_lipogram(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     if instance.word_floor is None:
@@ -190,6 +205,17 @@ def _render_transform(instance: Instance) -> str:
     task = render_hint(instance.procedure_id, lang, instance.params, suite="transforms")
     source = instance.params["source"]
     return f"{task}\n\n{label}\n```\n{source}\n```\n\n{_fence_instruction(lang)}"
+
+
+def _render_lipogram(instance: Instance) -> str:
+    task = render_hint(
+        instance.procedure_id,
+        instance.lang,
+        instance.params,
+        suite="lipograms",
+        stated={"words": LIPOGRAM_WORDS},
+    )
+    return f"{task}\n\n{_fence_instruction(instance.lang)}"
 
 
 def _composite_text(lang: Lang) -> dict[str, str]:

@@ -198,6 +198,10 @@ def plan_instances(
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
+    if suite == "lipograms":
+        # Minted and proven (`lipograms`), but not yet planned, run or recorded: refused rather
+        # than run as the constraints suite under another name.
+        raise ValueError("the lipogram suite cannot be run yet (spec D10)")
     if suite == "transforms":
         if origin != "minted" or compose != 1:
             raise ValueError("transforms are minted and not composed (spec D9)")

@@ -237,6 +237,9 @@ def run_command(
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
     checked_suite = _suite(suite)
+    if checked_suite == "lipograms":
+        # Minted and proven, but not yet wired through the run (spec D10).
+        raise typer.BadParameter("the lipogram suite cannot be run yet", param_hint="--suite")
     transforms = checked_suite == "transforms"
     local = _backend(backend) == "ollama"
     if fake and local:
