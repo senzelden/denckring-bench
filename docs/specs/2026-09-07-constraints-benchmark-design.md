@@ -1010,3 +1010,16 @@ unmintable, the same 44 in the pool):
   lipograms (`excluded_letter`), made sharper: a lipogram ladder over forbidden-set size is the
   headroom lever, with deterministic, unambiguous grading. Three samples per set are too few to
   order the sets; e+i+s+t beating e+t is within noise.
+- **The lipogram suite gives headroom, 2026-10-02.** `--suite lipograms`, seed 1, n=10 per set
+  size (40 instances), 150-word floor. Sonnet 5.5 (effort high, template version 3): pass@1 0.150
+  (6 of 40, Wilson 95% 0.071–0.291) against 0.811 for the single-row benchmark; score@1 0.996,
+  every answer met the floor, nothing refused or unextracted, and every failure is
+  `excluded_letter`, a mean of 3.5 stray letters per failed answer (each checked by hand in
+  context: real occurrences, no grader noise). By size: 1 letter 0 of 10, 2 letters 2 of 10,
+  3 letters 1 of 10, 4 letters 3 of 10. The ladder does not order difficulty: with one letter
+  forbidden Sonnet writes longer (174 to 259 words) and loosens, with four it writes close to the
+  floor (158 to 168) and is more careful, so the rung is not the difficulty axis, length and
+  vigilance are. The suite's headline is its pass@1; `by_size` is reported but not to be read as a
+  ladder at this n. gemma4 e4b (think, local, template version 2, which did not yet say numerals
+  do not count) scored 0 of 40, a mean of 40 stray letters per answer, so the suite separates the
+  two models by an order of magnitude in hits.
