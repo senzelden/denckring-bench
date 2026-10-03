@@ -1134,6 +1134,48 @@ Fix round 1 (review of V4, 2026-10-03):
   which the lexicon's SHA-256 covers). A test holds each narrowed draw to vary across seeds
   where more than one setting qualifies.
 
+**Built 2026-10-03 (V5: feedback modes).** `--feedback located|count|blind` (`prompts.
+FeedbackMode`), threaded through `run`, `run_task` and `_chain` to every suite's renderer
+(`render_feedback`, `render_transform_feedback`, `render_composite_feedback`, each with a `mode`
+argument defaulting to `located`). `located` is D5's feedback, unchanged in every suite. `count`
+keeps the suite's lead and score lines and gives one line per rule, "- rule R: N violations", in
+order of first appearance, capped at 20 as `located` is. `blind` is one line, "A checker found
+that your text does not meet the task. Find what is wrong and revise it.", then the fence
+instruction. Format messages (R41) are the same in every mode. The manifest records
+`feedback_mode` and `feedback_mode_template_version`, both omitted for `located`, and refuses a
+mode without the other or without repair rounds; `run` and the CLI refuse a mode other than
+`located` without `--repair-rounds`. `fakes.locating_fake` answers as `stray_letter_fake` and
+repairs only by deleting the characters at the offsets a repair prompt names: on the lipogram
+and vigilance suites its repair@2 is 1.0 under `located` and 0.0 under `count` and `blind`.
+Rulings:
+- **R111, `blind` gives no score.** The score falls with the violation count, so a blind prompt
+  with a score would be a coarse `count` prompt. `blind` names no rule, no constraint number and
+  no window: one text for every suite and every failure. A missed floor or ceiling gets the
+  same line as a checker failure, since "too short" would say where the fault is.
+- **R112, a composite's `count` feedback still numbers its constraints:** met, or not met with
+  its score and its rules counted. The rules would name the failed component anyway, and the
+  per-constraint score is part of "the score". `blind` names none.
+- **R113, the modes are versioned apart.** The `count` and `blind` text (`_FEEDBACK_MODES`) is
+  `FEEDBACK_MODE_TEMPLATE_VERSION` "1", pinned with rendered examples. `FEEDBACK_TEMPLATE_VERSION`
+  "5", `TRANSFORM_TEMPLATE_VERSION` "4", `COMPOSITE_TEMPLATE_VERSION` "1" and
+  `LIPOGRAM_LENGTH_TEMPLATE_VERSION` "1" do not move: their pins, the reproduction test and
+  every snapshot pass unchanged. `count` reuses those versions' lead and score lines and the
+  ceiling lead, so it must move with them too. A test runs every suite (constraints easy and
+  medium, composites, transforms, both lipogram ladders, chronogram, vigilance) in each mode.
+  It holds every repair sent to the prompt rendered from its reports with every found, expected
+  and offset replaced by sentinels, and finds none of them there. The located prompt from the
+  same reports shows them, so the check can fail.
+- **R114, one mode per run.** `repair_at_k` is the run's mode's: the manifest names it
+  (`Manifest.feedback`, `located` when absent), and the CLI's repair line starts
+  `feedback=<mode>`. That line now names `located` too; it is console text, not JSON. Modes are
+  compared across runs at one seed. Their round-0 prompts are identical, but on an unseeded
+  backend their round-0 answers are not: research #4's probe (one revision turn on the same
+  failed answers) is not this, and needs those answers replayed.
+- **R115, what `count` counts.** A missed floor or ceiling is its bench rule counted once
+  (`below_word_floor`, `above_word_ceiling`), and the word count is not shown (it reaches the
+  model only through the score). A transform counts every violation per rule, placed or not:
+  R73's offsets go.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
