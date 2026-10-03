@@ -889,9 +889,9 @@ per mode; the manifest records the mode.
 **5. Accumulating turns.** `--suite turns`: one story over 4 turns of 80 to 100 words; turn t adds
 one forbidden letter and does not restate the earlier ones. Each turn is graded on its own text
 with the cumulative set; a conversation passes when every turn does. Controls: a single-turn
-instance with the final set at 320 words, minted with the same seed. The draw is D10's, so the
-final four-letter set leaves at least 250 words. Aggregates: conversation pass@1, pass by turn,
-the control's pass@1.
+instance with the final set at 320 to 352 words (R123), minted with the same seed. The draw is
+D10's, so the final four-letter set leaves at least 250 words. Aggregates: conversation pass@1,
+pass by turn, retention (R122), the control's pass@1. No repair (R119).
 
 **6. Word positions.** `--suite positions`: `telestich(unit="word")` against `acrostic(unit="word")`
 over a 40- or 60-letter target, the text exactly as many words as the target has letters. Target
@@ -1215,6 +1215,67 @@ Fix round 2 (re-review of V5, 2026-10-03):
   release, pack or data version would give the same answer another verdict, and
   `repair_at_k[0]` would no longer be the source's. `bench_source` may still differ: the bench's
   grading inputs (templates, levels, drawing constants) are covered by the versions compared.
+
+**Built 2026-10-03 (V6: accumulating turns).** `turns.py`, `data/turns.en.toml`. `--suite turns`
+(`Suite` gains `turns`): for each of `n` instance seeds, a conversation (`mint_conversation`) then
+its control (`mint_control`); minted, easy, not composed (plan, CLI and manifest refuse the rest).
+The draw is D10's 4-letter one (`lipogram_key(seed, 4, lang)`), so a conversation forbids the
+size ladder's 4-letter set for that seed, in draw order. A conversation is `suite="turns"`,
+`turns` = 4, `words` = 80; turn t (`turn_instance`, never stored) forbids the first t letters,
+in the window [80, 100]. The control is `turns` = 1, `words` = 320, window [320, 352]. Templates,
+one per part: `opening` ("Write the opening of a story, at least 80 and at most 100 words long
+(numerals do not count), that never uses the letter "n", in any case or accented form."),
+`continuation` ("Continue the story with its next part, at least 80 and at most 100 new words
+(numerals do not count); write only the new part. From now on, also never use the letter "i",
+...") and `control` (the length ladder's wording, "story" for "passage"), each then the fence
+instruction. `{words}` and `{ceiling}` are suite placeholders; the omissions are the lipogram
+suite's. A test holds that a conversation names every letter it grades exactly once, at the
+turn it joins. Proof: a witness per turn (the set's free words, seeded by instance, part and
+turn, cycled to 80) and the control's (to 320), each checked by the checker and its window at
+minting (`TurnsMismatch`, never a redraw). `TURNS_TEMPLATE_VERSION` "1" is pinned to the
+template file, `turns.constants()` (the lexicon's SHA-256 included) and the letters' rendering,
+with `tests/data/turns-snapshot.json` (seeds 1 and 2: both instances, every prompt, every
+witness's hash). The manifest records `turns_template_version`, `turns_constants` and
+`letter_frequencies_version`, `word_floor` `None`. `turn_witness_fake` passes everything;
+`forgetful_fake` avoids only each turn's newest letter (every earlier one in its text) and
+answers the control with its witness. Both are `ConversationFake`s, keyed on every prompt so
+far, since two conversations can send one continuation that asks for different sets.
+`taxonomy.turns_rules` scans the row in its own right. The model protocol needed no change:
+both backends already carry any history (R32, R58); tests send a 4-turn conversation through
+the run loop to each, every earlier answer replayed exactly. Rulings:
+- **R118, one record per conversation.** Its prompt, answer and verdict are turn 1's, as any
+  record's first answer is; turns 2 to 4 are `later_turns` (prompt, completion, error,
+  extraction, report, length), omitted from every other record's JSON. The control is its own
+  record, flagged by `turns: 1`. The plan pairs conversation i with control i, so a `limit`
+  keeps pairs whole. A result refuses a turn built from a conversation as a record, another
+  number of turns, and a floor or length verdict off the constants' windows.
+- **R119, no repair.** `--repair-rounds` is refused (run, CLI, manifest), and so `--feedback
+  count|blind` and `--first-answers`, which need it. Located feedback names each forbidden
+  letter found, restating the letters the suite withholds, and a repair inside a conversation
+  would be a turn of another kind.
+- **R120, every turn is asked.** A failed turn (refused, empty, cut off, or graded a failure)
+  continues the conversation, so retention is measured at every turn. Only a failed call ends
+  it: it leaves no answer to continue from. The turns after it are never asked, and the
+  conversation is unscored.
+- **R121, the single-row aggregates count answers.** Each turn asked and each control is one
+  answer graded alone (`manifest._answers`), so tokens, extraction, length, rules and failure
+  classes cover every call. The headline is `turns.conversations`: pass@1 with its Wilson
+  interval, over conversations whose every turn was asked and scored (the rest only in
+  `pass_at_1_strict`); score@1 is the mean product of the turns' bench scores. The pooled
+  `pass_at_1` has no interval (`pass_at_1_low` unset), since a conversation's answers are not
+  independent; the summary labels it "answers".
+- **R122, retention.** `turns.by_turn` gives each turn's pass@1 (Wilson), window and D11's
+  letter metrics over its cumulative set. From turn 2 it splits them: `earlier_letters` over
+  the letters added before the turn, which its prompt no longer states, and `newest_letter`
+  over the one it names. Each answer is re-checked by the suite's checker on that part of its
+  set, its words the window's. Both are pooled over the later turns. `control` is the controls'
+  pass@1, window and letter metrics. The forgetful fake scores newest 1.0 and earlier near 0;
+  its control passes.
+- **R123, the windows and the wording.** Turns are [80, 100] (§5). The control is [320, 352]:
+  the length ladder's ceil(1.1·W) at W = 4 × 80. That is the short end of a conversation's 320 to
+  400 words, so it asks no more length than the conversation. The continuation says "also"
+  (the earlier letters still hold, unnamed) and "write only the new part", since each turn is
+  graded on its own text.
 
 ## Risks, stated rather than discovered later
 
