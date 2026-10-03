@@ -139,10 +139,13 @@ def test_the_metrics_pool_every_answer_passed_or_failed() -> None:
     assert metrics.hits_per_100_words_poisson_high == pytest.approx(100 * high / 300)
     by_answer = ratio_interval([0, 6], [200, 100])
     assert by_answer is not None
-    assert metrics.hits_per_100_words_low == pytest.approx(max(0, 100 * by_answer[0]))
-    assert metrics.hits_per_100_words_high == pytest.approx(100 * by_answer[1])
+    # Ruling R99: the wider of the answer-level and Garwood's.
+    rate = (min(by_answer[0], low / 300), max(by_answer[1], high / 300))
+    assert metrics.hits_per_100_words_low == pytest.approx(max(0, 100 * rate[0]))
+    assert metrics.hits_per_100_words_high == pytest.approx(100 * rate[1])
     share = ratio_interval([0, 6], [expected_hits(900, "e"), expected_hits(300, "t")])
     assert share is not None
+    share = (min(share[0], low / expected), max(share[1], high / expected))
     assert metrics.avoidance_ratio_low == pytest.approx(1 - share[1])
     assert metrics.avoidance_ratio_high == pytest.approx(min(1, 1 - share[0]))
 
@@ -161,8 +164,47 @@ def test_no_answers_give_no_rates() -> None:
     assert metrics.hits_per_100_words_low is None and metrics.hits_per_100_words_high is None
     assert metrics.hits_per_100_words_poisson_low is None
     one = LetterAvoidance.from_answers([(_answer(1, 900), "e", 200)])
-    assert one.hits_per_100_words_low is None and one.avoidance_ratio_low is None, "one unit"
     assert one.hits_per_100_words_poisson_low is not None
+    # Ruling R99: one answer has no answer-level interval, so Garwood's alone.
+    assert (one.hits_per_100_words_low, one.hits_per_100_words_high) == (
+        one.hits_per_100_words_poisson_low,
+        one.hits_per_100_words_poisson_high,
+    )
+    low, high = poisson_interval(1)
+    expected = expected_hits(900, "e")
+    assert (one.avoidance_ratio_low, one.avoidance_ratio_high) == pytest.approx(
+        (1 - high / expected, 1 - low / expected)
+    )
+
+
+def test_no_hits_leave_an_interval_of_garwoods_width_not_zero() -> None:
+    """Ruling R99: with no hit the answers do not spread, so the answer-level interval is
+    0 to 0; the reported one still reaches Garwood's 3.689 / words, as the ratio's reaches
+    below 1."""
+    answers = [(_answer(0, 900), "e", 200), (_answer(0, 1800), "e", 400)]
+    metrics = LetterAvoidance.from_answers(answers)
+    assert ratio_interval([0, 0], [200, 400]) == (0.0, 0.0)
+    assert metrics.hits_per_100_words_low == 0
+    assert metrics.hits_per_100_words_high == pytest.approx(100 * -math.log(0.025) / 600)
+    assert metrics.avoidance_ratio_high == 1
+    assert metrics.avoidance_ratio_low == pytest.approx(
+        1 - -math.log(0.025) / metrics.expected_hits
+    )
+
+
+def test_hits_spread_evenly_get_garwoods_interval_and_clustered_ones_the_answers() -> None:
+    """Ruling R99: hits exactly proportional to words have no spread (a zero-width answer-level
+    interval), so Garwood's bounds it; hits piled in one answer spread wider than Garwood's."""
+    even = LetterAvoidance.from_answers([(_answer(1, 450), "e", 100), (_answer(2, 900), "e", 200)])
+    low, high = poisson_interval(3)
+    assert (even.hits_per_100_words_low, even.hits_per_100_words_high) == pytest.approx(
+        (100 * low / 300, 100 * high / 300)
+    )
+    piled = [(_answer(0, 450), "e", 100), (_answer(12, 450), "e", 100)]
+    clustered = LetterAvoidance.from_answers(piled)
+    by_answer = ratio_interval([0, 12], [100, 100])
+    assert by_answer is not None and by_answer[1] > poisson_interval(12)[1] / 200
+    assert clustered.hits_per_100_words_high == pytest.approx(100 * by_answer[1])
 
 
 # --- the run ------------------------------------------------------------------------------------

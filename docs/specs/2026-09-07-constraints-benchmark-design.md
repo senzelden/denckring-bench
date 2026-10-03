@@ -865,7 +865,8 @@ with a window of [W, ⌈1.1·W⌉] words, so a model cannot pad or run long. Abo
 bench's `above_word_ceiling` (class `length`), as `below_word_floor` is below it. Aggregates add
 `by_length` (built as `by_words`, R96) and the fitted per-word slip rate λ (maximum likelihood
 over all scored answers' hits and words) with W50 = ln 2 / λ, the length at which pass@1 would be
-one half.
+one half. W50 assumes a constant per-word slip rate (Poisson in length); the paid probe compares
+hits per 100 words per rung (`by_words`) first, and trusts W50 only if they agree.
 
 **2. Chronograms at length.** `--suite chronogram`: "at least W words whose Roman-numeral letters
 total exactly Y", W in {100, 150}, Y drawn from 1000 to 3000, checked by `chronogram(year=Y)` and
@@ -924,9 +925,9 @@ amendment), the manifest's `letter_frequencies_version` (the table's hash; lipog
   answer-level one and keeps this as the independence-assuming bound).
 
 Fix round 1 (review of V1, 2026-10-03); intervals are in `stats.py`:
-- **R87, hits per 100 words get an answer-level interval.** Hits are overdispersed (variance 7.7
-  against a mean of 3.0 per answer, research round 2), so Garwood's interval, which takes every hit
-  as independent, is too narrow. `hits_per_100_words_low`/`_high` are now the ratio estimator's
+- **R87, hits per 100 words get an answer-level interval** (never narrower than Garwood's since
+  R99). Hits are overdispersed (variance 7.7 against a mean of 3.0 per answer, research round 2),
+  so Garwood's interval, which takes every hit as independent, is too narrow. `hits_per_100_words_low`/`_high` are now the ratio estimator's
   delta-method interval with the answers as units, `n/(n-1) * sum((h_i - R w_i)^2) / W^2`
   (deterministic; chosen over a seeded bootstrap), low end clipped at 0, `None` under two answers.
   Garwood's stays as `_poisson_low`/`_high`, named the independence-assuming bound; the summary
@@ -974,16 +975,33 @@ Rulings:
   has no `by_size`; a size run has neither `by_words` nor `slip_rate`.
 - **R97, λ and W50.** `slip_rate.rate` is pooled hits over pooled words over every rung's
   round-0 scored answers (the Poisson maximum-likelihood estimate with words as exposure, so
-  hits per 100 words / 100), with R87's answer-level interval. W50 = ln 2 / λ; its interval is
-  [ln 2 / λ_high, ln 2 / λ_low], `None` (unbounded) where λ or λ_low is 0. No
-  negative-binomial fit yet.
+  hits per 100 words / 100), with that metric's interval (R99). Answers above their ceiling fail
+  on length but count in λ: their hits and words enter its exposure, as a short answer's do.
+  W50 = ln 2 / λ; its interval is [ln 2 / λ_high, ln 2 / λ_low], `None` (unbounded) where λ or
+  λ_low is 0. No negative-binomial fit yet.
 - **R98, the manifest.** Every new lipogram run records `ladder` (`None`, for results written
   before, reads as `size`: `Manifest.lipogram_ladder`). A length run adds
   `lipogram_length_template_version`, records `length_constants()` as `lipogram_constants` and
-  has no single `word_floor`. The manifest refuses a ladder outside the lipogram suite, the
+  has no single `word_floor`. A size run's manifest gains `ladder="size"`: the one place a
+  default lipogram run's JSON grew; its prompts, instances, records and snapshots are
+  byte-identical. The manifest refuses a ladder outside the lipogram suite, the
   version without the length ladder or the reverse, constants that list lengths on a size run or
   not on a length run, and a length run's `word_floor`. A result refuses a record of the other
   ladder, a rung its constants do not list, and a length verdict outside its instance's window.
+
+A constraints, transform or composite run from before V2 differs from the same run now only in
+`taxonomy_version`: the mapping file gained `above_word_ceiling`, which only a length run can
+emit, so their class counts are unchanged and compare across that hash change by this note. (A
+size lipogram run also gains `ladder`, R98, and R99's intervals.)
+
+Fix round 1 (review of V2, 2026-10-03):
+- **R99, a letter interval is never narrower than Garwood's.** The answer-level interval (R87)
+  collapses to zero width when the answers do not spread, as at zero hits, which made a clean
+  run claim W50 unbounded with certainty. Hits per 100 words, the avoidance ratio and so λ now
+  take the wider of the answer-level interval and Garwood's on the pooled hits (scaled by words
+  or by expected hits), Garwood's alone under two answers. At zero hits in N words λ runs from 0
+  to 3.689 / N: W50's point estimate and upper end stay unbounded, its lower end is
+  ln 2 · N / 3.689. The summary labels the interval "95% interval", no longer "by answer".
 
 ## Risks, stated rather than discovered later
 

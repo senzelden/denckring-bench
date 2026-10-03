@@ -483,7 +483,7 @@ def _lipogram_summary(agg: Aggregates) -> None:
     if (letters := agg.letter_avoidance) is not None:
         typer.echo(
             f"forbidden letters per 100 words={_pct(letters.hits_per_100_words)} "
-            f"(95% interval by answer {_pct(letters.hits_per_100_words_low)}"
+            f"(95% interval {_pct(letters.hits_per_100_words_low)}"
             f"-{_pct(letters.hits_per_100_words_high)}; {letters.hits} in {letters.words} words) "
             f"avoidance ratio={_pct(letters.avoidance_ratio)} "
             f"({_pct(letters.avoidance_ratio_low)}-{_pct(letters.avoidance_ratio_high)})"
@@ -511,8 +511,9 @@ def _length_ladder_summary(agg: Aggregates) -> None:
         )
         typer.echo(
             f"slip rate per word={_rate(slip.rate)} "
-            f"(95% interval by answer {_rate(slip.rate_low)}-{_rate(slip.rate_high)}; "
-            f"{slip.hits} in {slip.words} words) W50={w50} words ({bounds})"
+            f"(95% interval {_rate(slip.rate_low)}-{_rate(slip.rate_high)}; "
+            f"{slip.hits} in {slip.words} words) "
+            f"W50 at a constant slip rate={w50} words ({bounds})"
         )
 
 

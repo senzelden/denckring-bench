@@ -58,6 +58,7 @@ from denckring_bench.prompts import (
     render_prompt,
 )
 from denckring_bench.run import instance_seed, plan_instances, run
+from denckring_bench.stats import poisson_interval
 from denckring_bench.taxonomy import failure_class
 from denckring_bench.templates import (
     lipogram_length_template_path,
@@ -310,6 +311,7 @@ def test_a_clean_run_passes_every_rung_and_slips_never() -> None:
     assert agg.by_size is None, "a length run's rungs are by words"
     slip = agg.slip_rate
     assert slip is not None and (slip.hits, slip.rate, slip.w50) == (0, 0.0, None)
+    assert slip.w50_low is not None, "a clean run still bounds W50 below (R99)"
 
 
 def test_by_words_is_each_rungs_wilson_and_letter_metrics() -> None:
@@ -363,22 +365,36 @@ def test_the_slip_rate_is_pooled_hits_over_pooled_words_and_w50_follows() -> Non
     assert slip.w50_low <= slip.w50 <= (slip.w50_high or math.inf)
 
 
-def test_w50_is_unbounded_without_slips_and_has_no_interval_from_one_answer() -> None:
-    def avoidance(hits: list[int], words: list[int]) -> LetterAvoidance:
-        return LetterAvoidance(
-            answers=len(hits), words=sum(words), hits=sum(hits), expected_hits=1.0,
-            hits_per_100_words=100 * sum(hits) / sum(words),
-            hits_per_100_words_low=None if len(hits) < 2 else 0.0,
-            hits_per_100_words_high=None if len(hits) < 2 else 2.0,
-            hits_per_100_words_poisson_low=None, hits_per_100_words_poisson_high=None,
-            avoidance_ratio=None, avoidance_ratio_low=None, avoidance_ratio_high=None,
-        )  # fmt: skip
+def test_a_clean_run_bounds_w50_below_and_leaves_it_unbounded_above() -> None:
+    """Ruling R99: no hit in N words is no proof of unbounded vigilance. λ's upper end is
+    Garwood's 3.689 / N, so W50 is at least ln 2 * N / 3.689, while its point estimate and upper
+    end are unbounded."""
+    result = _run(witness_fake, n=2)
+    slip = result.aggregates.slip_rate
+    assert slip is not None and slip.hits == 0 and slip.words > 0
+    garwood = -math.log(0.025)
+    assert (slip.rate, slip.rate_low) == (0.0, 0.0)
+    assert slip.rate_high == pytest.approx(garwood / slip.words)
+    assert slip.w50_low == pytest.approx(math.log(2) * slip.words / garwood)
+    assert (slip.w50, slip.w50_high) == (None, None)
+    assert result.aggregates.by_words is not None
+    for rung in result.aggregates.by_words.values():
+        letters = rung.letter_avoidance
+        assert letters.hits_per_100_words_high == pytest.approx(100 * garwood / letters.words)
 
-    one = SlipRate.from_avoidance(avoidance([3], [300]))
-    assert one.w50 == pytest.approx(math.log(2) / 0.01)
-    assert (one.rate_low, one.w50_low, one.w50_high) == (None, None, None)
-    two = SlipRate.from_avoidance(avoidance([1, 2], [100, 200]))
-    assert two.w50_low == pytest.approx(math.log(2) / 0.02) and two.w50_high is None
+
+def test_one_answer_gets_garwoods_interval() -> None:
+    """Ruling R99: under two answers there is no answer-level interval; Garwood's stands."""
+    instance = mint_length_lipogram(300, "en", 1)
+    text = stray_letter(instance)
+    report = check(PROCEDURE_ID, text, lang="en", **instance.params)
+    one = LetterAvoidance.from_answers([(report, instance.params["forbidden"], 300)])
+    slip = SlipRate.from_avoidance(one)
+    assert slip.w50 == pytest.approx(math.log(2) / (1 / 300))
+    low, high = poisson_interval(1)
+    assert (slip.rate_low, slip.rate_high) == pytest.approx((low / 300, high / 300))
+    assert slip.w50_low == pytest.approx(math.log(2) * 300 / high)
+    assert slip.w50_high == pytest.approx(math.log(2) * 300 / low)
 
 
 def test_a_size_run_has_no_length_aggregates() -> None:
@@ -540,7 +556,11 @@ def test_a_fake_length_run_passes_and_says_so(tmp_path: Path) -> None:
     assert f"suite=lipograms ladder=length windows={windows}" in result.output
     for words in LENGTHS:
         assert f"rung {words}-{ceiling_of(words)} words: scored=2 pass@1=1.000" in result.output
-    assert "slip rate per word=0.00000" in result.output and "W50=unbounded" in result.output
+    assert "slip rate per word=0.00000" in result.output
+    assert re.search(
+        r"W50 at a constant slip rate=unbounded words \(\d+-unbounded\)", result.output
+    )
+    assert "0.000-0.000" not in result.output, "no zero-width interval at zero hits (R99)"
     assert "pass@1 by size" not in result.output
     loaded = RunResult.load(out)
     assert loaded.manifest.ladder == "length" and len(loaded.records) == 2 * len(LENGTHS)
@@ -555,7 +575,7 @@ def test_the_length_summary_prints_the_rate_and_w50(
     slip = result.aggregates.slip_rate
     assert slip is not None and slip.w50 is not None
     assert f"slip rate per word={slip.rate:.5f}" in out
-    assert f"W50={slip.w50:.0f} words" in out
+    assert f"W50 at a constant slip rate={slip.w50:.0f} words" in out
     assert "rung 75-83 words: scored=2 pass@1=0.000" in out
 
 

@@ -1,23 +1,26 @@
 """The letter-avoidance metrics every forbidden-letter suite reports (spec D11, shared metric).
 
 **Hits per 100 words** are the forbidden letters the checker found (`forbidden_letter`
-violations) over the words of every scored round-0 answer, times 100. Its interval takes the
-answers as units (`stats.ratio_interval`, ruling R87), since hits cluster within answers; Garwood's
-exact Poisson interval, which assumes them independent, is kept beside it. Unlike D10's
+violations) over the words of every scored round-0 answer, times 100. Its interval is the wider of
+two (ruling R99): the one that takes the answers as units (`stats.ratio_interval`, ruling R87),
+since hits cluster within answers, and Garwood's exact Poisson interval on the pooled hits, which
+assumes them independent but does not collapse to zero width when no answer has a hit (its upper
+end at 0 hits is 3.689 / words). Under two answers it is Garwood's alone. Garwood's is also kept
+on its own. Unlike D10's
 `mean_forbidden_hits` it does not condition on failure, so it is defined when everything passes.
 
 The **avoidance ratio** is 1 - hits / expected hits. An answer's expected hits are the number of
 letters the checker read in it (its `letters` metric, so folding and segmentation are the
 checker's) times the summed English frequency of the letters it forbids
 (`data/letter_frequencies.toml`): what unconstrained English of that many letters would contain.
-Both sums run over all answers before dividing, and the ratio has the same answer-level interval.
+Both sums run over all answers before dividing, and the ratio's interval is built the same way.
 The baseline is generic English by design (ruling R88), not the model's own unconstrained prose:
 one fixed scale for every model and set, on which a model that ignores the constraint scores
 about 0 and one that never slips 1; it compares across forbidden sets, which raw hits do not.
 
 The **slip rate** λ (spec D11 §1, the length ladder's summary) is the maximum-likelihood
 per-word rate of a Poisson slip model with each answer's words as its exposure: pooled hits over
-pooled words, the same ratio as hits per 100 words, with the same answer-level interval. W50 =
+pooled words, the same ratio as hits per 100 words, with the same interval. W50 =
 ln 2 / λ is the length at which that model's pass@1, e^(-λW), would be one half; its interval is
 λ's mapped through ln 2 / λ (ruling R97).
 """
@@ -104,9 +107,9 @@ class LetterAvoidance(BaseModel):
     expected_hits: float
     #: `100 * hits / words`; `None` with no words.
     hits_per_100_words: float | None
-    #: Its cluster-robust interval at `stats.CONFIDENCE`, the answers as units
-    #: (`stats.ratio_interval`, ruling R87), the low end clipped at 0; `None` with fewer than two
-    #: answers.
+    #: Its interval at `stats.CONFIDENCE`: the wider of the cluster-robust one, the answers as
+    #: units (`stats.ratio_interval`, ruling R87), and Garwood's below (ruling R99), Garwood's
+    #: alone under two answers; the low end clipped at 0. `None` with no words.
     hits_per_100_words_low: float | None
     hits_per_100_words_high: float | None
     #: Garwood's exact interval, which assumes every hit independent (too narrow when hits
@@ -115,7 +118,8 @@ class LetterAvoidance(BaseModel):
     hits_per_100_words_poisson_high: float | None
     #: `1 - hits / expected_hits`; `None` when nothing was expected.
     avoidance_ratio: float | None
-    #: Its cluster-robust interval (ruling R88), the high end clipped at 1; `None` as the hits'.
+    #: Its interval, built as the hits' (rulings R88, R99), the high end clipped at 1; `None`
+    #: when nothing was expected.
     avoidance_ratio_low: float | None
     avoidance_ratio_high: float | None
 
@@ -128,8 +132,8 @@ class LetterAvoidance(BaseModel):
         expected = [expected_hits(letters_read(r), f) for r, f, _ in found]
         total_hits, total_words, total_expected = sum(hits), sum(words), math.fsum(expected)
         poisson = poisson_interval(total_hits) if total_words else None
-        rate = ratio_interval(hits, words)
-        share = ratio_interval(hits, expected)
+        rate = _wider(ratio_interval(hits, words), _scaled(poisson, total_words))
+        share = _wider(ratio_interval(hits, expected), _scaled(poisson, total_expected))
         return cls(
             answers=len(found),
             words=total_words,
@@ -150,6 +154,20 @@ class LetterAvoidance(BaseModel):
         )
 
 
+def _scaled(interval: tuple[float, float] | None, by: float) -> tuple[float, float] | None:
+    """A count's interval as a rate per unit of `by`; `None` without one or with `by` 0."""
+    return None if interval is None or not by else (interval[0] / by, interval[1] / by)
+
+
+def _wider(
+    one: tuple[float, float] | None, other: tuple[float, float] | None
+) -> tuple[float, float] | None:
+    """The interval spanning both (ruling R99); either alone when the other is `None`."""
+    if one is None or other is None:
+        return one or other
+    return min(one[0], other[0]), max(one[1], other[1])
+
+
 def _half_length(rate: float | None) -> float | None:
     """ln 2 / `rate`: `None` (unbounded) at a rate of 0 or less, or with no rate."""
     return None if rate is None or rate <= 0 else math.log(2) / rate
@@ -166,15 +184,17 @@ class SlipRate(BaseModel):
     #: λ: pooled hits over pooled words, the Poisson rate's maximum-likelihood estimate with
     #: each answer's words as its exposure; `None` with no words.
     rate: float | None
-    #: Its answer-level interval (`LetterAvoidance`'s, ruling R87), the low end clipped at 0;
-    #: `None` with fewer than two answers.
+    #: Its interval (`LetterAvoidance`'s: the wider of the answer-level and Garwood's, rulings
+    #: R87, R99), the low end clipped at 0; `None` with no words. At 0 hits it runs from 0 to
+    #: 3.689 / words.
     rate_low: float | None
     rate_high: float | None
     #: W50 = ln 2 / λ, the length at which e^(-λW) is one half; `None` when λ is 0 (no slip
     #: seen: unbounded) or undefined.
     w50: float | None
     #: ln 2 / `rate_high` and ln 2 / `rate_low`: `None` without λ's interval, and `w50_high`
-    #: also when `rate_low` is 0 (unbounded above).
+    #: also when `rate_low` is 0 (unbounded above). At 0 hits `w50_low` is still finite, about
+    #: 0.19 * words: no clean run claims unbounded vigilance with certainty.
     w50_low: float | None
     w50_high: float | None
 
