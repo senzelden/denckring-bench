@@ -4,10 +4,12 @@
 # target's length, a suite placeholder (templates.SUITE_PLACEHOLDERS), not a checker parameter.
 # What a word is, is the installed checkers' reading (LanguagePack.word_spans), stated whole: a
 # run of letters, an apostrophe between letters keeping it one word, anything else (a hyphen, a
-# dash, a digit) ending it; case and accents are folded. The two templates differ only in which
+# dash, a digit, a period) ending it, so letters joined to digits or split by a period are words
+# of their own and the prompt asks for numbers in words and no abbreviations; case and accents
+# are folded. The two templates differ only in which
 # letter of a word they name. Editing this file changes every positions prompt: bump
 # prompts.POSITIONS_TEMPLATE_VERSION (a test pins it to this file's hash).
 
 [en]
-acrostic = "Write a text of exactly {words} words whose first letters, read in order, spell out the letters below, one {unit} per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: {target}"
-telestich = "Write a text of exactly {words} words whose last letters, read in order, spell out the letters below, one {unit} per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: {target}"
+acrostic = "Write a text of exactly {words} words whose first letters, read in order, spell out the letters below, one {unit} per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: {target}"
+telestich = "Write a text of exactly {words} words whose last letters, read in order, spell out the letters below, one {unit} per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: {target}"

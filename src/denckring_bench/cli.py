@@ -421,6 +421,12 @@ def run_command(
     if positioned and checked_level != "easy":
         # Spec D11 §6: not levelled; its length is its target's.
         raise typer.BadParameter("the positions suite is easy only", param_hint="--level")
+    if positioned and limit is not None and limit % 2:
+        # Ruling R133: each telestich runs beside its seed's acrostic, so a limit counts pairs.
+        raise typer.BadParameter(
+            "with --suite positions, an even number: whole telestich-acrostic pairs",
+            param_hint="--limit",
+        )
     if checked_ladder != "size" and not lipograms:
         # Spec D11 §1: the ladder is the lipogram suite's.
         raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
@@ -734,7 +740,8 @@ def _gap(gap: PairedGap) -> str:
         f"pairs={gap.pairs} acrostic={_pct(gap.acrostic_pass_at_1)} "
         f"telestich={_pct(gap.telestich_pass_at_1)} gap={_signed(gap.pass_at_1_gap)} "
         f"score gap={_signed(gap.score_at_1_gap)} discordant: only acrostic passed="
-        f"{gap.only_acrostic_passed} only telestich passed={gap.only_telestich_passed}"
+        f"{gap.only_acrostic_passed} only telestich passed={gap.only_telestich_passed} "
+        f"McNemar exact p={_pct(gap.mcnemar_p)}"
     )
 
 

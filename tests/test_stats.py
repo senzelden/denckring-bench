@@ -6,7 +6,14 @@ import math
 
 import pytest
 
-from denckring_bench.stats import CONFIDENCE, poisson_interval, ratio_interval, wilson_interval
+from denckring_bench.stats import (
+    CONFIDENCE,
+    binomial_half_cdf,
+    mcnemar_exact_p,
+    poisson_interval,
+    ratio_interval,
+    wilson_interval,
+)
 
 Z = 1.959963984540054  # the standard normal's 97.5th percentile
 TAIL = (1 - CONFIDENCE) / 2
@@ -103,3 +110,30 @@ def test_the_ratio_interval_needs_two_units_and_a_denominator() -> None:
     assert ratio_interval([0.0, 0.0], [0.0, 0.0]) is None
     with pytest.raises(ValueError):
         ratio_interval([1.0], [1.0, 2.0])
+
+
+@pytest.mark.parametrize("n", [0, 1, 5, 12])
+def test_the_binomial_half_cdf_sums_the_pmf(n: int) -> None:
+    """Against the pmf summed by hand from Pascal's triangle, independent of `math.comb`."""
+    row = [1]
+    for _ in range(n):
+        row = [a + b for a, b in zip([0, *row], [*row, 0], strict=True)]
+    for k in range(-1, n + 2):
+        expected = sum(row[: max(0, min(k, n) + 1)]) / 2**n
+        assert binomial_half_cdf(k, n) == pytest.approx(expected, abs=1e-15)
+    with pytest.raises(ValueError):
+        binomial_half_cdf(0, -1)
+
+
+@pytest.mark.parametrize(
+    ("b", "c", "p"),
+    [(0, 0, 1.0), (0, 5, 2 / 32), (1, 9, 2 * 11 / 1024), (3, 3, 1.0), (4, 0, 0.125)],
+)
+def test_mcnemars_exact_p_is_twice_the_smaller_tail_capped_at_one(b: int, c: int, p: float) -> None:
+    assert mcnemar_exact_p(b, c) == pytest.approx(p)
+    assert mcnemar_exact_p(c, b) == mcnemar_exact_p(b, c), "symmetric in b and c"
+
+
+def test_mcnemar_refuses_a_negative_count() -> None:
+    with pytest.raises(ValueError):
+        mcnemar_exact_p(-1, 2)

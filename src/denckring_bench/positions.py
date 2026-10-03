@@ -9,11 +9,13 @@ other mark end it. Case and accents are folded. Too few or too many words fail
 (`missing_unit`, `extra_unit`), and so does a wrong letter (`wrong_letter`).
 
 **The draw.** A kind's letters are those with at least `MIN_WORDS` = 9 everyday lexicon words
-ending (telestich) or beginning (acrostic) with them (`eligible_letters`). The target is drawn
-letter by letter, uniformly from them, from the suite's own generator (`positions_key`), keyed
-by seed, kind and language but not by length: a 60-letter target is drawn and a rung takes its
+ending (telestich) or beginning (acrostic) with them (`eligible_letters`); a target is drawn
+from the letters eligible for both kinds (`shared_letters`, ruling R132), letter by letter,
+uniformly, from the suite's own generator (`positions_key`), keyed by seed and language but
+neither by kind nor by length. So one seed gives both kinds the same target, and the gap
+between them is the position's alone; and a 60-letter target is drawn and a rung takes its
 prefix, so the i-th 40-letter target is the first 40 letters of the i-th 60-letter one (paired
-rungs, as R95). Each kind draws from its own letters, so the two kinds' targets differ.
+rungs, as R95).
 
 **Proof (D4).** A construction (`witness`): one eligible word per target letter, each chosen by
 a generator keyed on the instance among the lexicon words with that letter in the kind's
@@ -78,6 +80,13 @@ def eligible_letters(kind: str, lang: Lang) -> tuple[str, ...]:
     return tuple(c for c, words in positional_words(kind, lang).items() if len(words) >= MIN_WORDS)
 
 
+def shared_letters(lang: Lang) -> tuple[str, ...]:
+    """The letters eligible for every kind, in alphabet order: the letters a target is drawn
+    from (ruling R132)."""
+    sets = [set(eligible_letters(kind, lang)) for kind in KINDS]
+    return tuple(c for c in get_pack(lang).alphabet() if all(c in found for found in sets))
+
+
 def constants() -> dict[str, Any]:
     """What a draw and its witness depend on beyond the code, for the version pin
     (`POSITIONS_TEMPLATE_VERSION`) and the manifest, the English lexicon's content included."""
@@ -88,6 +97,8 @@ def constants() -> dict[str, Any]:
         "lengths": list(LENGTHS),
         "unit": UNIT,
         "min_words": MIN_WORDS,
+        "draw": "letters eligible for every kind, uniformly, one generator per seed",
+        "letters": {"en": "".join(shared_letters("en"))},
         "position": POSITION,
         "word_band": WORD_BAND,
     }
@@ -124,20 +135,26 @@ def positions_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:
     return rows, excluded
 
 
-def positions_key(seed: int, kind: str, lang: Lang) -> str:
+def positions_key(seed: int, lang: Lang) -> str:
     """The string a target draw's generator is seeded with: no procedure id is `positions`, so
-    it never equals a row's key (`mint.rng_key`); the length is not in it (paired rungs)."""
-    return f"{seed}:positions:{kind}:{lang}"
+    it never equals a row's key (`mint.rng_key`); neither the kind (one target for both,
+    ruling R132) nor the length (paired rungs) is in it."""
+    return f"{seed}:positions:{lang}"
 
 
-def draw_target(kind: str, length: int, lang: Lang, seed: int) -> str:
+def witness_key(seed: int, kind: str, lang: Lang) -> str:
+    """The string a witness's generator is seeded with: per kind, since each kind's words
+    differ."""
+    return f"{seed}:positions:{kind}:{lang}:witness"
+
+
+def draw_target(length: int, lang: Lang, seed: int) -> str:
     """The first `length` letters of a `max(LENGTHS)`-letter target, each drawn uniformly from
-    the kind's `eligible_letters` by the suite's generator; `NoPositionsDraw` if there are
-    none."""
-    letters = eligible_letters(kind, lang)
+    `shared_letters` by the suite's generator; `NoPositionsDraw` if there are none."""
+    letters = shared_letters(lang)
     if not letters:
-        raise NoPositionsDraw(f"no {lang} letter has {MIN_WORDS} words for a {kind}")
-    rng = random.Random(positions_key(seed, kind, lang))
+        raise NoPositionsDraw(f"no {lang} letter has {MIN_WORDS} words for every kind")
+    rng = random.Random(positions_key(seed, lang))
     return "".join(rng.choice(letters) for _ in range(max(LENGTHS)))[:length]
 
 
@@ -148,7 +165,7 @@ def mint_positions(kind: str, length: int, lang: Lang, seed: int) -> Instance:
     if length not in LENGTHS:
         raise ValueError(f"a positions rung is one of {LENGTHS} letters, not {length}")
     names, _ = placeholder_schemas(kind, lang, "positions")
-    params = {"target": draw_target(kind, length, lang, seed), "unit": UNIT}
+    params = {"target": draw_target(length, lang, seed), "unit": UNIT}
     if set(names) != set(params):
         raise ValueError(f"{kind}: drawn {sorted(params)}, its template states {names}")
     instance = Instance(
@@ -169,7 +186,7 @@ def witness_words(instance: Instance) -> list[str]:
     if instance.seed is None:
         raise PositionsMismatch("no seed to build a witness from")
     kind = instance.procedure_id
-    rng = random.Random(f"{positions_key(instance.seed, kind, instance.lang)}:witness")
+    rng = random.Random(witness_key(instance.seed, kind, instance.lang))
     by_letter = positional_words(kind, instance.lang)
     words: list[str] = []
     for letter in str(instance.params["target"]):

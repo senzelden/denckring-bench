@@ -1,11 +1,12 @@
 {
- "positions_template_version": "1",
+ "positions_template_version": "2",
  "history": {
-  "positions_template_version=1": "ba8bcd3f3d971e252423272458163090c142af6f46ff8cbdfc3be871c4e5ad83"
+  "positions_template_version=1": "ba8bcd3f3d971e252423272458163090c142af6f46ff8cbdfc3be871c4e5ad83",
+  "positions_template_version=2": "540246b3a040f090eedbbec951d9079f69414bc89f24ab3f9e5efe25d178ca99"
  },
  "content": {
   "text": {
-   "templates_and_constants": "7b5fddcdcd8156c03cf7f3b25a4598868ab3e0f5f11d2dbf70a935e44d80d8d0"
+   "templates_and_constants": "6284df1d176be2f19ff6f1f056ef01ddf12f2e7d70c8ab31c70c4377eaee0e03"
   },
   "entries": [
    {
@@ -13,7 +14,7 @@
      "procedure_id": "telestich",
      "lang": "en",
      "params": {
-      "target": "acpgxtyykdltfgkflgppfamhxmsaxktgkaldoxae",
+      "target": "ymoeaklaskpmkkwgyelwepgtcmhmtgcdmwpewwkw",
       "unit": "word"
      },
      "seed": 1,
@@ -22,15 +23,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 40 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: a c p g x t y y k d l t f g k f l g p p f a m h x m s a x k t g k a l d o x a e\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "b4ad62ea6f31bfa45238ca08d844fa9df795150a49af33336e3ec810856e53c1"
+    "prompt": "Write a text of exactly 40 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: y m o e a k l a s k p m k k w g y e l w e p g t c m h m t g c d m w p e w w k w\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "74d2ec2125fcdfd4475ee75e740d4488861c781e0fb13df8d7184a8ef4560b43"
    },
    {
     "instance": {
      "procedure_id": "telestich",
      "lang": "en",
      "params": {
-      "target": "dkrcrfdpgtcdxmgyaswdtagarfdhpppfsaaylsrp",
+      "target": "cnktefocdrtenfrgrgsnhktnkhawkfondpfcdawg",
       "unit": "word"
      },
      "seed": 2,
@@ -39,15 +40,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 40 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: d k r c r f d p g t c d x m g y a s w d t a g a r f d h p p p f s a a y l s r p\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "45f1af238704895ce6d67e1f6d5526050702ad8b66db951e88f29f724bcdb545"
+    "prompt": "Write a text of exactly 40 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: c n k t e f o c d r t e n f r g r g s n h k t n k h a w k f o n d p f c d a w g\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "717f9d9fa1ce2ea382780e0c29435c58387bd28698fda90c8ef73e8e0ddd20bb"
    },
    {
     "instance": {
      "procedure_id": "telestich",
      "lang": "en",
      "params": {
-      "target": "acpgxtyykdltfgkflgppfamhxmsaxktgkaldoxaedfmmemsctdyoxflrgyse",
+      "target": "ymoeaklaskpmkkwgyelwepgtcmhmtgcdmwpewwkwmresoprkosyptkclfhww",
       "unit": "word"
      },
      "seed": 1,
@@ -56,15 +57,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 60 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: a c p g x t y y k d l t f g k f l g p p f a m h x m s a x k t g k a l d o x a e d f m m e m s c t d y o x f l r g y s e\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "fb5c22f284923e77faed7d16d602ec8db3b218e7b2e4337e4e592c5ddfec0123"
+    "prompt": "Write a text of exactly 60 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: y m o e a k l a s k p m k k w g y e l w e p g t c m h m t g c d m w p e w w k w m r e s o p r k o s y p t k c l f h w w\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "5e8586fa6dbb84b0409adbf0b44686849e3cf1f42c3828ff18bcab075f51f611"
    },
    {
     "instance": {
      "procedure_id": "telestich",
      "lang": "en",
      "params": {
-      "target": "dkrcrfdpgtcdxmgyaswdtagarfdhpppfsaaylsrppxdcewmfownrrpewwoam",
+      "target": "cnktefocdrtenfrgrgsnhktnkhawkfondpfcdawgswssgghpalwdfprwfmrf",
       "unit": "word"
      },
      "seed": 2,
@@ -73,15 +74,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 60 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: d k r c r f d p g t c d x m g y a s w d t a g a r f d h p p p f s a a y l s r p p x d c e w m f o w n r r p e w w o a m\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "6016c5b2aca07f3745141573da2b66d8fbb121aef9a7f9be2fa8862cf49f1b3e"
+    "prompt": "Write a text of exactly 60 words whose last letters, read in order, spell out the letters below, one word per letter: the first word ends with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: c n k t e f o c d r t e n f r g r g s n h k t n k h a w k f o n d p f c d a w g s w s s g g h p a l w d f p r w f m r f\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "f1c4c1b2fa3b273b425153ece77533bdc406a79246d58a586dc5ee960ca9454f"
    },
    {
     "instance": {
      "procedure_id": "acrostic",
      "lang": "en",
      "params": {
-      "target": "ojqdhbawdlqtfeaihychbanhpbsfpjnbafcbweyq",
+      "target": "ymoeaklaskpmkkwgyelwepgtcmhmtgcdmwpewwkw",
       "unit": "word"
      },
      "seed": 1,
@@ -90,15 +91,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 40 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: o j q d h b a w d l q t f e a i h y c h b a n h p b s f p j n b a f c b w e y q\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "856804c7db4dcd3bd8d8f1b8c00b91c70b3e16b56783f755d2d754e99f93dbe6"
+    "prompt": "Write a text of exactly 40 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: y m o e a k l a s k p m k k w g y e l w e p g t c m h m t g c d m w p e w w k w\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "111d0d3415c664eea1e161365031191d0c52b706cced2efe0f4c16eaa1c9936a"
    },
    {
     "instance": {
      "procedure_id": "acrostic",
      "lang": "en",
      "params": {
-      "target": "kvrhongjupymvwadjgambgsotjedrppnblfvjobi",
+      "target": "cnktefocdrtenfrgrgsnhktnkhawkfondpfcdawg",
       "unit": "word"
      },
      "seed": 2,
@@ -107,15 +108,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 40 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: k v r h o n g j u p y m v w a d j g a m b g s o t j e d r p p n b l f v j o b i\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "d0a8dda5a296b3b1fcb2a1a6a680d17ac7cdad53d2c111f96bb681be2ec2d925"
+    "prompt": "Write a text of exactly 40 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: c n k t e f o c d r t e n f r g r g s n h k t n k h a w k f o n d p f c d a w g\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "59800ab9e9ac8eeba72dfc4767354d8de3ea08a12d91d0a086b7f8595e573a34"
    },
    {
     "instance": {
      "procedure_id": "acrostic",
      "lang": "en",
      "params": {
-      "target": "ojqdhbawdlqtfeaihychbanhpbsfpjnbafcbweyqqhvurpufknjhoylflqit",
+      "target": "ymoeaklaskpmkkwgyelwepgtcmhmtgcdmwpewwkwmresoprkosyptkclfhww",
       "unit": "word"
      },
      "seed": 1,
@@ -124,15 +125,15 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 60 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: o j q d h b a w d l q t f e a i h y c h b a n h p b s f p j n b a f c b w e y q q h v u r p u f k n j h o y l f l q i t\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "126807e99071efb7b5cf1d8f6ecfda9d66f0a6bc7608f16b6ed8642decaeefb0"
+    "prompt": "Write a text of exactly 60 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: y m o e a k l a s k p m k k w g y e l w e p g t c m h m t g c d m w p e w w k w m r e s o p r k o s y p t k c l f h w w\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "47570b7945533626ea87757867137a0dde3f436efa1425fd0739e4b5847b54ce"
    },
    {
     "instance": {
      "procedure_id": "acrostic",
      "lang": "en",
      "params": {
-      "target": "kvrhongjupymvwadjgambgsotjedrppnblfvjobijtsmgieopcjnbkdwnvuo",
+      "target": "cnktefocdrtenfrgrgsnhktnkhawkfondpfcdawgswssgghpalwdfprwfmrf",
       "unit": "word"
      },
      "seed": 2,
@@ -141,8 +142,8 @@
      "word_floor": null,
      "suite": "positions"
     },
-    "prompt": "Write a text of exactly 60 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Case and accents do not matter.\n\nLetters: k v r h o n g j u p y m v w a d j g a m b g s o t j e d r p p n b l f v j o b i j t s m g i e o p c j n b k d w n v u o\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "4d84bfec08b16a77bb947d98449eaf6fbc8403357cf859a8abea6bf2f1668c8b"
+    "prompt": "Write a text of exactly 60 words whose first letters, read in order, spell out the letters below, one word per letter: the first word begins with the first letter, the second word with the second, and so on to the last. A word is a run of letters: an apostrophe between letters keeps it one word (\"don't\"), and anything else ends it, so a hyphen splits a word in two (\"well-known\" is two words) and numerals are not words. Letters joined to digits or split by a period count on their own (\"3rd\" is the word \"rd\", \"U.S.\" is two words), so write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters: c n k t e f o c d r t e n f r g r g s n h k t n k h a w k f o n d p f c d a w g s w s s g g h p a l w d f p r w f m r f\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "bfac125573e97619bdcadc08d19d2f5fb4026aabde8d9552cffab1dded090fbe"
    }
   ]
  }

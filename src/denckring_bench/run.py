@@ -289,10 +289,10 @@ def plan_instances(
     whole (ruling R118); minted, easy and never composed.
 
     With `suite="positions"` (spec D11 §6), `rows` are the suite's kinds (`positions.
-    positions_rows`) and the plan is, for each kind in turn, `n` instances per target length,
-    lengths in `positions.LENGTHS` order, each by `positions.mint_positions` from the same
-    instance seeds: the i-th instance of both kinds and every length shares one seed, so the
-    kinds pair; minted, easy and never composed.
+    positions_rows`) and the plan is, for each of `n` instance seeds in turn, each target length
+    in `positions.LENGTHS` order, each kind: the two kinds of one seed and length (one target,
+    ruling R132) are adjacent, so a `limit` keeps the pairs whole (ruling R133); each by
+    `positions.mint_positions`; minted, easy and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
@@ -357,9 +357,9 @@ def plan_instances(
             raise ValueError(f"the positions suite's kinds are {POSITION_KINDS}, not {stray}")
         return [
             mint_positions(row.procedure_id, length, lang, instance_seed(seed, index))
-            for row in rows
-            for length in POSITION_LENGTHS
             for index in range(n)
+            for length in POSITION_LENGTHS
+            for row in rows
         ]
     if suite == "transforms":
         if origin != "minted" or compose != 1:
@@ -769,6 +769,10 @@ def run(
     if suite == "turns" and limit is not None and limit % 2:
         # Ruling R124: a conversation is compared with its control, so a limit counts pairs.
         raise ValueError(f"a turns limit is whole conversation-control pairs, even, not {limit}")
+    if suite == "positions" and limit is not None and limit % 2:
+        # Ruling R133: a telestich is compared with the acrostic of its seed, so a limit
+        # counts pairs.
+        raise ValueError(f"a positions limit is whole telestich-acrostic pairs, even, not {limit}")
     if repair_rounds < 0:
         raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
     if feedback not in FEEDBACK_MODES:

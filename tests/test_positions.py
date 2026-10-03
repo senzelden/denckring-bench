@@ -41,7 +41,9 @@ from denckring_bench.positions import (
     positional_words,
     positions_key,
     positions_rows,
+    shared_letters,
     witness,
+    witness_key,
     witness_words,
 )
 from denckring_bench.prompts import (
@@ -52,6 +54,7 @@ from denckring_bench.prompts import (
     render_prompt,
 )
 from denckring_bench.run import instance_seed, plan_instances, run
+from denckring_bench.stats import mcnemar_exact_p
 from denckring_bench.taxonomy import failure_class, mapped_rules, positions_rules
 from denckring_bench.templates import (
     positions_template_path,
@@ -111,6 +114,9 @@ def test_the_prompts_word_rule_is_the_checkers(kind: str) -> None:
     assert passes("well-known", "wk" if at == 0 else "ln")
     assert passes("cat 1999 dog", "cd" if at == 0 else "tg")
     assert passes("ÉCLAIR Naïve", "en" if at == 0 else "re")
+    assert '("3rd" is the word "rd", "U.S." is two words)' in template
+    assert passes("3rd", "r" if at == 0 else "d") and passes("U.S.", "us")
+    assert "write numbers as words and avoid abbreviations" in template
     assert not passes("cat dog cow", "cd" if at == 0 else "tg"), "an extra word fails"
     assert not passes("cat", "cd" if at == 0 else "tg"), "a missing word fails"
 
@@ -150,19 +156,36 @@ def test_a_letter_is_eligible_exactly_when_it_has_min_words_words(kind: str) -> 
     assert len(eligible_letters(kind, "en")) > 1, "a misplaced answer needs another letter"
 
 
+def test_the_shared_letters_are_those_eligible_for_every_kind() -> None:
+    """Ruling R132: a target is drawn from the letters both kinds can write."""
+    both = set.intersection(*(set(eligible_letters(kind, "en")) for kind in KINDS))
+    assert set(shared_letters("en")) == both and len(both) > 1
+    assert constants()["letters"] == {"en": "".join(shared_letters("en"))}
+
+
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("length", LENGTHS)
-def test_every_target_is_its_length_of_eligible_letters(kind: str, length: int) -> None:
+def test_every_target_is_its_length_of_shared_letters(kind: str, length: int) -> None:
     for seed in PROOF_SEEDS:
         target = mint_positions(kind, length, "en", seed).params["target"]
-        assert len(target) == length and set(target) <= set(eligible_letters(kind, "en"))
+        assert len(target) == length and set(target) <= set(shared_letters("en"))
+
+
+@pytest.mark.parametrize("length", LENGTHS)
+def test_one_seed_gives_both_kinds_the_same_target_and_their_own_words(length: int) -> None:
+    """Ruling R132: the kind is not in the draw's key, so the gap is the position's alone;
+    each kind's witness words are its own."""
+    for seed in range(10):
+        telestich, acrostic = (mint_positions(kind, length, "en", seed) for kind in KINDS)
+        assert telestich.params["target"] == acrostic.params["target"]
+        assert witness_words(telestich) != witness_words(acrostic)
 
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_the_target_is_drawn_letter_by_letter_from_the_suites_generator(kind: str) -> None:
-    letters = eligible_letters(kind, "en")
+    letters = shared_letters("en")
     for seed in range(5):
-        rng = random.Random(positions_key(seed, kind, "en"))
+        rng = random.Random(positions_key(seed, "en"))
         drawn = "".join(rng.choice(letters) for _ in range(max(LENGTHS)))
         assert mint_positions(kind, 60, "en", seed).params["target"] == drawn
 
@@ -176,17 +199,17 @@ def test_a_shorter_rungs_target_and_witness_are_the_longers_prefix(kind: str) ->
         assert witness_words(long)[: LENGTHS[0]] == witness_words(short)
 
 
-def test_the_draw_covers_the_eligible_letters_and_varies_across_seeds() -> None:
+def test_the_draw_covers_the_shared_letters_and_varies_across_seeds() -> None:
     for kind in KINDS:
         seen = "".join(mint_positions(kind, 60, "en", s).params["target"] for s in range(20))
-        assert set(seen) == set(eligible_letters(kind, "en")), kind
+        assert set(seen) == set(shared_letters("en")), kind
     assert mint_positions("acrostic", 40, "en", 3) == mint_positions("acrostic", 40, "en", 3)
 
 
 def test_the_suite_has_its_own_generator() -> None:
     assert "positions" not in all_procedures()
-    keys = {positions_key(1, kind, "en") for kind in KINDS}
-    assert len(keys) == 2 and not keys & {rng_key(pid, "en", 1) for pid in all_procedures()}
+    keys = {positions_key(1, "en"), *(witness_key(1, kind, "en") for kind in KINDS)}
+    assert len(keys) == 3 and not keys & {rng_key(pid, "en", 1) for pid in all_procedures()}
 
 
 def test_no_eligible_letter_is_a_clean_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -335,9 +358,9 @@ def test_positions_text_and_draws_are_pinned_to_their_version() -> None:
     """The version covers the template file, the drawing constants and the target's
     rendering; the draw and witness code are covered by the snapshot below."""
     assert (POSITIONS_TEMPLATE_VERSION, show_spelled("abc"), _positions_digest()) == (
-        "1",
+        "2",
         "a b c",
-        "7b5fddcdcd8156c03cf7f3b25a4598868ab3e0f5f11d2dbf70a935e44d80d8d0",
+        "6284df1d176be2f19ff6f1f056ef01ddf12f2e7d70c8ab31c70c4377eaee0e03",
     ), "positions text or draws changed: bump POSITIONS_TEMPLATE_VERSION and update this pin"
 
 
@@ -421,13 +444,14 @@ def test_the_suite_has_its_two_kinds_proven_by_construction() -> None:
     assert rows == [] and sorted(e.procedure_id for e in excluded) == sorted(KINDS)
 
 
-def test_the_plan_is_n_per_kind_and_length_from_the_instance_seeds() -> None:
+def test_the_plan_is_seed_major_with_each_pair_adjacent() -> None:
+    """Ruling R133: per instance seed, per length, both kinds side by side."""
     plan = _plan(n=2, seed=7)
     expected = [
         mint_positions(kind, length, "en", instance_seed(7, k))
-        for kind in KINDS
-        for length in LENGTHS
         for k in range(2)
+        for length in LENGTHS
+        for kind in KINDS
     ]
     assert plan == expected
 
@@ -488,25 +512,39 @@ def test_the_paired_gap_is_acrostic_minus_telestich_over_pairs() -> None:
     gap = parts.paired_gap
     assert (gap.pairs, gap.acrostic_pass_at_1, gap.telestich_pass_at_1) == (4, 1.0, 0.0)
     assert (gap.pass_at_1_gap, gap.only_acrostic_passed, gap.only_telestich_passed) == (1, 4, 0)
+    assert gap.mcnemar_p == mcnemar_exact_p(4, 0) == 0.125
     assert gap.score_at_1_gap == pytest.approx((1 / 40 + 1 / 60) / 2)
     assert parts.paired_gap_by_length["40"].score_at_1_gap == pytest.approx(1 / 40)
     assert parts.by_kind["acrostic"].pass_at_1 == 1.0
     assert parts.by_kind["telestich"].pass_at_1 == 0.0
 
 
-def test_only_instances_of_one_seed_and_length_pair() -> None:
-    """A limit that keeps no acrostic leaves no pair; an unscored acrostic leaves its pair out."""
-    parts = _run(witness_fake, n=2, limit=4).aggregates.positions
-    assert parts is not None and parts.paired_gap.pairs == 0
-    assert parts.paired_gap.pass_at_1_gap is None
+@pytest.mark.parametrize("limit", [2, 4, 6])
+def test_a_limited_run_keeps_whole_pairs_and_its_gap(limit: int) -> None:
+    """Ruling R133: every seed and length a limit keeps has both kinds, so the gap is
+    defined over all of them."""
+    result = _run(witness_fake, n=2, limit=limit)
+    kept: dict[tuple[int | None, int], set[str]] = {}
+    for record in result.records:
+        assert isinstance(record.instance, Instance)
+        key = (record.instance.seed, len(record.instance.params["target"]))
+        kept.setdefault(key, set()).add(record.instance.procedure_id)
+    assert all(kinds == set(KINDS) for kinds in kept.values()), kept
+    parts = result.aggregates.positions
+    assert parts is not None and parts.paired_gap.pairs == limit // 2
+    assert parts.paired_gap.pass_at_1_gap == 0.0
 
-    def text(t: Instance) -> str:
-        return witness(t)
 
-    result = _run(_answering(text), n=2)
+def test_an_odd_limit_is_refused() -> None:
+    with pytest.raises(ValueError, match="pairs"):
+        _run(witness_fake, n=2, limit=3)
+
+
+def test_an_unscored_answer_leaves_its_pair_out() -> None:
+    result = _run(witness_fake, n=2)
     unscored = [
         r.model_copy(update={"report": None, "extraction": None, "completion": None, "error": "x"})
-        if isinstance(r.instance, Instance) and r.instance.procedure_id == "acrostic" and i % 2
+        if isinstance(r.instance, Instance) and r.instance.procedure_id == "acrostic" and i % 4 == 1
         else r
         for i, r in enumerate(result.records)
     ]
@@ -683,3 +721,10 @@ def test_a_failed_draw_at_plan_time_is_a_clean_error(
     output = " ".join(result.output.split())
     assert "error: cannot plan --suite positions" in output and "nothing written" in output
     assert not out.exists() and not out.with_name(out.name + ".jsonl").exists()
+
+
+def test_an_odd_limit_is_a_usage_error(tmp_path: Path) -> None:
+    out = tmp_path / "result.json"
+    args = ["run", "--fake", "--seed", "1", "--suite", "positions", "--limit", "3"]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 2 and "--limit" in result.output and not out.exists()

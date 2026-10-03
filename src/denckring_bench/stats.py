@@ -102,3 +102,22 @@ def poisson_interval(count: int, confidence: float = CONFIDENCE) -> tuple[float,
     # The lower limit: the mean at which P(X >= count) rises to the tail.
     lower = _solve(lambda m: tail - (1 - _poisson_cdf(count - 1, m)), 0.0, high_bound)
     return lower, upper
+
+
+def binomial_half_cdf(k: int, n: int) -> float:
+    """P(X <= k) for X ~ Binomial(n, 1/2), exactly (`math.comb`); 0 below 0, 1 from n."""
+    if n < 0:
+        raise ValueError(f"n must be at least 0, got {n}")
+    if k < 0:
+        return 0.0
+    return math.fsum(math.comb(n, i) for i in range(min(k, n) + 1)) / float(2**n)
+
+
+def mcnemar_exact_p(b: int, c: int) -> float:
+    """McNemar's exact two-sided p on the discordant pairs `b` and `c`: min(1, 2 P(X <=
+    min(b, c))) for X ~ Binomial(b + c, 1/2); 1 with no discordant pair."""
+    if b < 0 or c < 0:
+        raise ValueError(f"discordant counts are at least 0, got {b} and {c}")
+    if b + c == 0:
+        return 1.0
+    return min(1.0, 2 * binomial_half_cdf(min(b, c), b + c))

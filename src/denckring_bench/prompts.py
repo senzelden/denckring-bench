@@ -169,7 +169,9 @@ TURN_PLACEHOLDER: dict[Lang, str] = {"en": "(No text.)"}
 #: rendering (`templates.show_spelled`), its wrapper or the drawing constants
 #: (`positions.constants`) change (spec D11 §6); a positions run's manifest records it. A test
 #: pins it to them.
-POSITIONS_TEMPLATE_VERSION: str = "1"
+#: "2": both kinds draw one target from their shared letters (ruling R132); the template says
+#: digits and periods split words, so numbers go in words and abbreviations are avoided.
+POSITIONS_TEMPLATE_VERSION: str = "2"
 
 
 def turn_placeholder(lang: Lang) -> str:

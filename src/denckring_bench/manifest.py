@@ -130,7 +130,7 @@ from denckring_bench.lipograms import (
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams
 from denckring_bench.prompts import FeedbackMode
-from denckring_bench.stats import wilson_interval
+from denckring_bench.stats import mcnemar_exact_p, wilson_interval
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.templates import Ladder
 from denckring_bench.tiers import Exclusion
@@ -1188,10 +1188,11 @@ class PositionsCell(Breakdown):
 
 
 class PairedGap(BaseModel):
-    """Acrostic against telestich over paired instances (spec D11 §6, ruling R130): the i-th
-    instance of each kind at one target length shares its instance seed, and a pair counts
-    when both were scored at round 0. The gap is acrostic minus telestich, so it is positive
-    when the word-final letter is the harder one (the tokenisation effect)."""
+    """Acrostic against telestich over paired instances (spec D11 §6, rulings R130, R132): the
+    i-th instance of each kind at one target length shares its instance seed and so its
+    target, and a pair counts when both were scored at round 0. The gap is acrostic minus
+    telestich, so it is positive when the word-final letter is the harder one (the
+    tokenisation effect)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -1206,6 +1207,9 @@ class PairedGap(BaseModel):
     #: counts; the gap is their difference over `pairs`).
     only_acrostic_passed: int
     only_telestich_passed: int
+    #: McNemar's exact two-sided p on those counts (`stats.mcnemar_exact_p`); 1 with no
+    #: discordant pair.
+    mcnemar_p: float
 
     @classmethod
     def from_records(cls, records: list["InstanceRecord"]) -> "PairedGap":
@@ -1236,6 +1240,9 @@ class PairedGap(BaseModel):
             score_at_1_gap=_rate(math.fsum(gaps), len(pairs)),
             only_acrostic_passed=sum(a and not t for a, t in verdicts),
             only_telestich_passed=sum(t and not a for a, t in verdicts),
+            mcnemar_p=mcnemar_exact_p(
+                sum(a and not t for a, t in verdicts), sum(t and not a for a, t in verdicts)
+            ),
         )
 
 
@@ -1249,7 +1256,7 @@ class PositionsAggregates(BaseModel):
     by_kind: dict[str, PositionsCell]
     #: Keyed by the target's length in letters, in rung order.
     by_target_length: dict[str, PositionsCell]
-    #: Keyed `<kind>:<length>`, in plan order.
+    #: Keyed `<kind>:<length>`, kinds in plan order, then lengths in rung order.
     by_kind_and_length: dict[str, PositionsCell]
     paired_gap: PairedGap
     #: Keyed by the target's length, in rung order.
@@ -1272,7 +1279,12 @@ class PositionsAggregates(BaseModel):
             by_target_length={
                 str(w): PositionsCell.for_records(group) for w, group in sorted(lengths.items())
             },
-            by_kind_and_length={k: PositionsCell.for_records(g) for k, g in cells.items()},
+            by_kind_and_length={
+                key: PositionsCell.for_records(cells[key])
+                for kind in kinds
+                for length in sorted(lengths)
+                if (key := f"{kind}:{length}") in cells
+            },
             paired_gap=PairedGap.from_records(records),
             paired_gap_by_length={
                 str(w): PairedGap.from_records(group) for w, group in sorted(lengths.items())
