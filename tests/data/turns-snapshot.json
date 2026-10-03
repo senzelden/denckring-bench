@@ -1,0 +1,117 @@
+{
+ "turns_template_version": "1",
+ "history": {
+  "turns_template_version=1": "b2867a2e4eb13ff3f997926041451e7f19a178977a0d4c2561cfd0b065621f98"
+ },
+ "content": {
+  "text": {
+   "templates_and_constants": "85412bfea02ca2e5bffd4aed9085cac960f84e385437149b05da5b8d9107a7f0"
+  },
+  "entries": [
+   {
+    "conversation": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "niae"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "turns",
+     "words": 80,
+     "turns": 4
+    },
+    "turns": [
+     {
+      "prompt": "Write the opening of a story, at least 80 and at most 100 words long (numerals do not count), that never uses the letter \"n\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "8297f79330df9c1b3d0a4d44be958f2a9a3e4c9d4de1dc9e8eb3cea91aa4279a"
+     },
+     {
+      "prompt": "Continue the story with its next part, at least 80 and at most 100 new words (numerals do not count); write only the new part. From now on, also never use the letter \"i\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "89aad604edea15e6257054982ff8393c1d2c3ae42a313bc34eb59e0a103cff6d"
+     },
+     {
+      "prompt": "Continue the story with its next part, at least 80 and at most 100 new words (numerals do not count); write only the new part. From now on, also never use the letter \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "fe07def19365302ed7cf93362e32b55efb20a4acacab08e5acaaa80ead4793ca"
+     },
+     {
+      "prompt": "Continue the story with its next part, at least 80 and at most 100 new words (numerals do not count); write only the new part. From now on, also never use the letter \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "e91bcd4852051b6f11c73c846e44160653e5edc5138280e48fd3e696ef8fdc47"
+     }
+    ],
+    "control": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "niae"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "turns",
+     "words": 320,
+     "turns": 1
+    },
+    "control_turn": {
+     "prompt": "Write a story of at least 320 and at most 352 words (numerals do not count) that never uses any of the letters \"n\", \"i\", \"a\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+     "witness_sha256": "1fe47a0db85c1c053625b572d583c0a7577971223916cfba69ba8b2903e50886"
+    }
+   },
+   {
+    "conversation": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "hsoe"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "turns",
+     "words": 80,
+     "turns": 4
+    },
+    "turns": [
+     {
+      "prompt": "Write the opening of a story, at least 80 and at most 100 words long (numerals do not count), that never uses the letter \"h\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "5cb1fb46dc2c609a93880c8b4cb8e7edb6a23cc1972b23fb10ae3f80b7f76191"
+     },
+     {
+      "prompt": "Continue the story with its next part, at least 80 and at most 100 new words (numerals do not count); write only the new part. From now on, also never use the letter \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "9407a17108877c38139da2d27d73272a49537c7ec5b8e76a115fa59dcf814054"
+     },
+     {
+      "prompt": "Continue the story with its next part, at least 80 and at most 100 new words (numerals do not count); write only the new part. From now on, also never use the letter \"o\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "07f6ba05bba680780b30d1b3b099489bc7a791159be686e8ab5fad0208196e25"
+     },
+     {
+      "prompt": "Continue the story with its next part, at least 80 and at most 100 new words (numerals do not count); write only the new part. From now on, also never use the letter \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+      "witness_sha256": "f2b2901e60c986c5cb58dcf466c887758ed19522251b0b931d073d4bec3d7f2c"
+     }
+    ],
+    "control": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "hsoe"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "turns",
+     "words": 320,
+     "turns": 1
+    },
+    "control_turn": {
+     "prompt": "Write a story of at least 320 and at most 352 words (numerals do not count) that never uses any of the letters \"h\", \"s\", \"o\", \"e\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+     "witness_sha256": "17fdb9601d26f4a4d195a9612f7e2298b0da3abb2798228114219dc1df197325"
+    }
+   }
+  ]
+ }
+}

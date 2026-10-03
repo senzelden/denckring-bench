@@ -1,0 +1,16 @@
+# The turns suite's prompt templates (spec D11 §5), owned by the bench, for its one row,
+# consonantal_lipogram, one per part (templates.TurnPart). A conversation's first turn reads
+# `opening`, each later turn `continuation`, and its single-turn control `control`.
+# {forbidden} is the checker's parameter, rendered as the lipogram suite renders it
+# (templates.show_letters): in `opening` the conversation's first letter, in `continuation` only
+# the letter that turn adds, never the earlier ones (D11 §5: a turn does not restate them; "also"
+# says they still hold), in `control` the whole set. {words} and {ceiling} are the window, suite
+# placeholders (templates.SUITE_PLACEHOLDERS), no checker parameter: 80 and 100 for a turn, 320
+# and 352 for the control. "(numerals do not count)" is the levels floor line's counting rule
+# (ruling R82). Editing this file changes every turns prompt: bump
+# prompts.TURNS_TEMPLATE_VERSION (a test pins it to this file's hash).
+
+[en.consonantal_lipogram]
+opening = "Write the opening of a story, at least {words} and at most {ceiling} words long (numerals do not count), that never uses {forbidden}, in any case or accented form."
+continuation = "Continue the story with its next part, at least {words} and at most {ceiling} new words (numerals do not count); write only the new part. From now on, also never use {forbidden}, in any case or accented form."
+control = "Write a story of at least {words} and at most {ceiling} words (numerals do not count) that never uses {forbidden}, in any case or accented form."

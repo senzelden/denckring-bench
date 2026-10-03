@@ -14,11 +14,12 @@ from denckring.lang import get_pack
 from denckring_bench import __version__
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
-from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
+from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
+from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
-from denckring_bench.manifest import Aggregates, Distance, RunResult
-from denckring_bench.mint import mintable_pool
+from denckring_bench.manifest import Aggregates, Distance, RunResult, TurnBreakdown
+from denckring_bench.mint import Instance, mintable_pool
 from denckring_bench.models import (
     DEFAULT_NUM_CTX,
     DEFAULT_OLLAMA_URL,
@@ -35,6 +36,7 @@ from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
 from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
+from denckring_bench.turns import CONTROL_WORDS, TURN_CEILING, TURN_WORDS, TURNS, turns_rows
 from denckring_bench.upstream import upstream_source
 from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw, vigilance_rows
 
@@ -180,7 +182,7 @@ def run_command(
         typer.Option(
             min=1,
             help="Instances minted per row (per rung with --suite lipograms or chronogram, per "
-            "row with --suite vigilance); "
+            "row with --suite vigilance, conversations and their controls with --suite turns); "
             "only 1 with "
             "--fixture-params.",
         ),
@@ -265,7 +267,11 @@ def run_command(
             + " words whose Roman-numeral letters total a drawn year (its own headline; --n "
             "instances per length, easy only); vigilance: the pool's whole-alphabet letter rows "
             f"at {VIGILANCE_WORDS} words, serial_lipogram without a floor (its own headline; "
-            "--n instances per row, easy only)."
+            f"--n instances per row, easy only); turns: a story over {TURNS} turns of "
+            f"{TURN_WORDS}-{TURN_CEILING} words, each forbidding one more letter without "
+            f"restating the earlier ones, with a single-turn control at {CONTROL_WORDS}-"
+            f"{ceiling_of(CONTROL_WORDS)} words (its own headline; --n conversations, easy only, "
+            "no repair)."
         ),
     ] = "constraints",
     ladder: Annotated[
@@ -311,6 +317,7 @@ def run_command(
     lipograms = checked_suite == "lipograms"
     chronogram = checked_suite == "chronogram"
     vigilance = checked_suite == "vigilance"
+    turned = checked_suite == "turns"
     local = _backend(backend) == "ollama"
     if fake and local:
         raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
@@ -372,6 +379,18 @@ def run_command(
     if vigilance and checked_level != "easy":
         # Spec D11 §3: not levelled; its length is the suite's floor.
         raise typer.BadParameter("the vigilance suite is easy only", param_hint="--level")
+    if turned and compose != 1:
+        # Spec D11 §5: the suite is its own headline, not composed.
+        raise typer.BadParameter("turns are not composed", param_hint="--compose")
+    if turned and fixture_params:
+        # Its instances are drawn letter sets, proven by their witnesses; no golden case.
+        raise typer.BadParameter("turns are minted only", param_hint="--fixture-params")
+    if turned and checked_level != "easy":
+        # Spec D11 §5: not levelled; its lengths are its windows.
+        raise typer.BadParameter("the turns suite is easy only", param_hint="--level")
+    if turned and repair_rounds:
+        # Ruling R119: repair feedback would restate the letters the suite withholds.
+        raise typer.BadParameter("the turns suite has no repair", param_hint="--repair-rounds")
     if checked_ladder != "size" and not lipograms:
         # Spec D11 §1: the ladder is the lipogram suite's.
         raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
@@ -390,6 +409,8 @@ def run_command(
         rows, excluded = chronogram_rows(checked_lang)
     elif vigilance:
         rows, excluded = vigilance_rows(checked_lang)
+    elif turned:
+        rows, excluded = turns_rows(checked_lang)
     else:
         rows, excluded = mintable_pool(checked_lang)
     try:
@@ -409,8 +430,11 @@ def run_command(
         typer.echo(f"error: cannot plan --compose {compose}: {error}; nothing written", err=True)
         raise typer.Exit(2) from error
     except NoLipogramDraw as error:
-        # Before any model call: the lexicon no longer leaves enough words for a set (spec D10).
-        typer.echo(f"error: cannot plan --suite lipograms: {error}; nothing written", err=True)
+        # Before any model call: the lexicon no longer leaves enough words for a set (spec D10;
+        # the turns suite draws its sets as D10 does, D11 §5).
+        typer.echo(
+            f"error: cannot plan --suite {checked_suite}: {error}; nothing written", err=True
+        )
         raise typer.Exit(2) from error
     except NoChronogramDraw as error:
         # Before any model call: no year in range had a witness (spec D11 §2).
@@ -441,10 +465,15 @@ def run_command(
         )
         raise typer.Exit(2)
     client: Model
-    # Each repair round is one more call for every instance still unsatisfied.
-    most = len(plan) * (1 + repair_rounds)
-    calls = f"{len(plan)}" if most == len(plan) else f"{len(plan)} to {most}"
-    if fake and transforms:
+    # Each repair round is one more call for every instance still unsatisfied; a conversation is
+    # one call per turn (spec D11 §5).
+    asks = sum(task.turns or 1 if isinstance(task, Instance) else 1 for task in plan)
+    most = asks * (1 + repair_rounds)
+    calls = f"{asks}" if most == asks else f"{asks} to {most}"
+    if fake and turned:
+        # A turn's or a control's answer is the witness it was proven by (spec D11 §5).
+        client = turn_witness_fake(plan)
+    elif fake and transforms:
         # A transform's answer is `apply`'s, proven when it was minted.
         client = apply_fake(plan)
     elif fake and (lipograms or chronogram or vigilance):
@@ -656,6 +685,62 @@ def _vigilance_summary(agg: Aggregates) -> None:
     typer.echo(f"failure classes: {classes or 'none'}")
 
 
+def _letters(letters: LetterAvoidance | None) -> str:
+    """D11's letter metrics on one line: hits per 100 words and the avoidance ratio, each with
+    its interval."""
+    if letters is None:
+        return "n/a"
+    return (
+        f"per 100 words={_pct(letters.hits_per_100_words)} "
+        f"({_pct(letters.hits_per_100_words_low)}-{_pct(letters.hits_per_100_words_high)}; "
+        f"{letters.hits} in {letters.words} words) "
+        f"avoidance ratio={_pct(letters.avoidance_ratio)} "
+        f"({_pct(letters.avoidance_ratio_low)}-{_pct(letters.avoidance_ratio_high)})"
+    )
+
+
+def _turn_line(name: str, part: TurnBreakdown) -> str:
+    return (
+        f"{name} ({part.floor}-{part.ceiling} words): scored={part.scored} "
+        f"pass@1={_pct(part.pass_at_1)} ({_pct(part.pass_at_1_low)}-{_pct(part.pass_at_1_high)}) "
+        f"forbidden letters {_letters(part.letter_avoidance)}"
+    )
+
+
+def _turns_summary(agg: Aggregates) -> None:
+    """A turns run's lines (spec D11 §5): the conversations' pass@1 with its Wilson interval,
+    each turn's pass@1 and letter metrics, retention (the letters a turn no longer states
+    against the one it names), and the control's."""
+    parts = agg.turns
+    if parts is None:
+        typer.echo("conversations: n/a")
+        return
+    talks = parts.conversations
+    typer.echo(
+        f"conversations={talks.conversations} scored={talks.scored} "
+        f"pass@1={_pct(talks.pass_at_1)} (95% Wilson interval {_pct(talks.pass_at_1_low)}-"
+        f"{_pct(talks.pass_at_1_high)}) pass@1 strict={_pct(talks.pass_at_1_strict)} "
+        f"score@1={_pct(talks.score_at_1)}"
+    )
+    for number, turn in parts.by_turn.items():
+        typer.echo(_turn_line(f"turn {number}", turn))
+        if turn.earlier_letters is not None:
+            typer.echo(
+                f"  earlier letters {_letters(turn.earlier_letters)}; "
+                f"newest letter {_letters(turn.newest_letter)}"
+            )
+    typer.echo(
+        f"retention, later turns pooled: earlier letters {_letters(parts.earlier_letters)}; "
+        f"newest letter {_letters(parts.newest_letter)}"
+    )
+    if parts.control is None:
+        typer.echo("control: n/a")
+    else:
+        typer.echo(_turn_line("control", parts.control))
+    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+    typer.echo(f"failure classes (answers): {classes or 'none'}")
+
+
 def _distance(distance: Distance) -> str:
     """The totals' distance from the year (total minus year): signed, then absolute."""
 
@@ -701,10 +786,19 @@ def _summary(result: RunResult, path: Path) -> None:
             f"suite=vigilance word floor={result.manifest.word_floor} "
             f"(none for {', '.join(unfloored) or 'no row'})"
         )
+    elif result.manifest.suite == "turns":
+        found = result.manifest.turns_constants or {}
+        typer.echo(
+            f"suite=turns turns={found.get('turns')} turn window={found.get('turn_words')}-"
+            f"{found.get('turn_ceiling')} control window={found.get('control_words')}-"
+            f"{found.get('control_ceiling')}"
+        )
     else:
         typer.echo(f"level={level} word floor={result.manifest.word_floor}")
+    # Ruling R121: a turns run's single-row aggregates count answers, not conversations.
     typer.echo(
-        f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
+        ("answers (each turn and control): " if result.manifest.suite == "turns" else "")
+        + f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
         f"extraction failure rate={_pct(agg.extraction_failure_rate)} truncated={agg.truncated}"
     )
@@ -736,6 +830,8 @@ def _summary(result: RunResult, path: Path) -> None:
         _chronogram_summary(agg)
     elif result.manifest.suite == "vigilance":
         _vigilance_summary(agg)
+    elif result.manifest.suite == "turns":
+        _turns_summary(agg)
     else:
         shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
         typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")

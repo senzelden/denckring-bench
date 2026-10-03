@@ -23,6 +23,12 @@ included, is journalled once its chain is complete. The `feedback` mode (spec D1
 much score feedback tells: `located` (the default), `count` or `blind`; format messages are the
 same in every mode.
 
+A turns conversation (spec D11 §5) is one chain of its own: each turn's prompt after the
+earlier turns and answers, through each model's turn objects as a repair chain is (ruling R32),
+every turn asked whatever the earlier ones scored; only a failed call, which leaves no answer to
+continue from, ends it (ruling R120). Its record holds every turn (`InstanceRecord.later_turns`).
+The suite has no repair rounds (ruling R119).
+
 Every model call carries the instance's seed (`call_seed`), which a seeded backend (Ollama,
 ruling R57) sends to the model and the others ignore; the manifest records the rule
 (`CALL_SEED_RULE`) when the backend used it.
@@ -77,6 +83,7 @@ from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ID
 from denckring_bench.lipograms import word_source as lipogram_word_source
 from denckring_bench.manifest import (
     Aggregates,
+    ConversationTurn,
     FirstAnswers,
     InstanceRecord,
     Manifest,
@@ -110,6 +117,7 @@ from denckring_bench.prompts import (
     LIPOGRAM_TEMPLATE_VERSION,
     PROMPT_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
+    TURNS_TEMPLATE_VERSION,
     VIGILANCE_TEMPLATE_VERSION,
     FeedbackMode,
     render_composite_feedback,
@@ -123,6 +131,15 @@ from denckring_bench.templates import Ladder, Suite
 from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.transforms import graded_text, mint_transform, raw_text_offset
 from denckring_bench.transforms import word_source as transform_word_source
+from denckring_bench.turns import PROCEDURE_ID as TURNS_ID
+from denckring_bench.turns import constants as turns_constants
+from denckring_bench.turns import (
+    is_conversation,
+    mint_control,
+    mint_conversation,
+    turn_instance,
+)
+from denckring_bench.turns import word_source as turns_word_source
 from denckring_bench.upstream import bench_source, upstream_source
 from denckring_bench.vigilance import ROWS as VIGILANCE_ROWS
 from denckring_bench.vigilance import VIGILANCE_WORDS, mint_vigilance
@@ -138,6 +155,7 @@ __all__ = [
     "run",
     "composite_seed",
     "run_composite",
+    "run_conversation",
     "run_instance",
     "run_task",
 ]
@@ -255,6 +273,11 @@ def plan_instances(
     With `suite="vigilance"` (spec D11 §3), `rows` are the suite's rows (`vigilance.
     vigilance_rows`) and the plan is `n` instances per row, rows in order, each by
     `vigilance.mint_vigilance` from the same instance seeds; minted, easy and never composed.
+
+    With `suite="turns"` (spec D11 §5), `rows` is the suite's one row (`turns.turns_rows`) and
+    the plan is, for each of `n` instance seeds in turn, its conversation (`turns.
+    mint_conversation`) then its control (`turns.mint_control`), so a `limit` keeps the pairs
+    whole (ruling R118); minted, easy and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
@@ -299,6 +322,18 @@ def plan_instances(
             mint_vigilance(row.procedure_id, lang, instance_seed(seed, index))
             for row in rows
             for index in range(n)
+        ]
+    if suite == "turns":
+        if origin != "minted" or compose != 1 or level != "easy":
+            raise ValueError("turns are minted, easy and not composed (spec D11 §5)")
+        if stray := sorted({row.procedure_id for row in rows} - {TURNS_ID}):
+            raise ValueError(f"the turns suite has one row, {TURNS_ID}, not {stray}")
+        if not rows:
+            return []
+        return [
+            mint(lang, instance_seed(seed, index))
+            for index in range(n)
+            for mint in (mint_conversation, mint_control)
         ]
     if suite == "transforms":
         if origin != "minted" or compose != 1:
@@ -505,6 +540,52 @@ def run_instance(
     )
 
 
+def run_conversation(
+    conversation: Instance, row: Row, model: Model, params: SamplingParams
+) -> InstanceRecord:
+    """A turns conversation's record (spec D11 §5): every turn asked in one conversation, each
+    graded on its own text with its cumulative set and window (`turns.turn_instance`); a failed
+    call ends it, since its turn left no answer to continue from (ruling R120)."""
+    assert conversation.turns is not None  # a conversation's
+    history: list[Turn] = []
+    answers: list[tuple[str, Attempt]] = []
+    for number in range(1, conversation.turns + 1):
+        task = turn_instance(conversation, number)
+        prompt = render_prompt(task)
+        attempt = _attempt(task, model, history, prompt, params)
+        answers.append((prompt, attempt))
+        turn = attempt[0]
+        if turn is None:
+            break
+        history.append(turn)
+    later = [
+        ConversationTurn(
+            prompt=prompt,
+            completion=_completion(turn),
+            error=error,
+            extraction=extraction,
+            report=_stored(conversation, reports)[0],
+            length=length,
+        )
+        for prompt, (turn, error, extraction, reports, length) in answers[1:]
+    ]
+    prompt, (turn, error, extraction, reports, length) = answers[0]
+    return InstanceRecord(
+        instance=conversation,
+        row_external_proof=row.external_proof,
+        family=row.family,
+        prompt=prompt,
+        completion=_completion(turn),
+        error=error,
+        extraction=extraction,
+        report=_stored(conversation, reports)[0],
+        length=length,
+        row_shape="open",
+        level_proof=None,
+        later_turns=later,
+    )
+
+
 def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
     """A single-row record's shape and level proof. A transform's length is its rule's (spec D9)
     and its proof above easy `apply`, checked at minting; a lipogram's length is open, floored by
@@ -513,7 +594,7 @@ def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
     `data/levels.toml`."""
     if instance.suite == "transforms":
         return "shaped", None if instance.level == "easy" else "construction"
-    if instance.suite in ("lipograms", "chronogram"):
+    if instance.suite in ("lipograms", "chronogram", "turns"):
         return "open", None
     if instance.suite == "vigilance":
         # Spec D11 §3: the row's own shape; its proof is the witness built at minting.
@@ -573,6 +654,10 @@ def run_task(
     }
     if isinstance(task, Composite):
         return run_composite(task, rows, model, params, **options)
+    if is_conversation(task):
+        if repair_rounds or source is not None:
+            raise ValueError("a conversation has no repair rounds (ruling R119)")
+        return run_conversation(task, rows[task.procedure_id], model, params)
     return run_instance(task, rows[task.procedure_id], model, params, **options)
 
 
@@ -625,7 +710,9 @@ def run(
     `"transforms"` runs the transform suite over transform `rows` (spec D9), `"lipograms"` the
     lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1),
     `"chronogram"` the chronogram suite over its one row (D11 §2), `"vigilance"` the vigilance
-    suite over its rows (D11 §3). `feedback` is the score feedback's mode (D11 §4); a mode
+    suite over its rows (D11 §3), `"turns"` conversations of accumulating lipograms and their
+    controls over its one row (D11 §5; no repair rounds). `feedback` is the score feedback's
+    mode (D11 §4); a mode
     other than `located` needs repair rounds, since a single-turn run sends no feedback.
 
     With `first_answers`, a saved run of the same model, settings and plan, round 0 makes no
@@ -643,6 +730,9 @@ def run(
         raise ValueError(f"feedback {feedback} needs repair rounds: no feedback is sent without")
     if first_answers is not None and not repair_rounds:
         raise ValueError("replayed first answers need repair rounds: nothing else is asked")
+    if suite == "turns" and repair_rounds:
+        # Ruling R119: a turn's feedback would restate its letters, which the suite withholds.
+        raise ValueError("the turns suite has no repair rounds (spec D11 §5, ruling R119)")
     if repair_rounds and lang not in FEEDBACK_LANGS:
         # Before any model call: failing at the first repair would waste the answers paid for.
         raise ValueError(f"no feedback template for language {lang!r}")
@@ -674,6 +764,7 @@ def run(
     lipograms = suite == "lipograms"
     chronogram = suite == "chronogram"
     vigilance = suite == "vigilance"
+    turned = suite == "turns"
     if transforms:
         words = transform_word_source(lang)
     elif lipograms:
@@ -682,6 +773,8 @@ def run(
         words = chronogram_word_source(lang)
     elif vigilance:
         words = vigilance_word_source(lang)
+    elif turned:
+        words = turns_word_source(lang)
     else:
         words = word_source(lang, level)
     length = lipograms and ladder == "length"
@@ -689,7 +782,7 @@ def run(
     # A vigilance run's is the floor its open rows had (spec D11 §3; as ruling R79).
     floor = (
         None
-        if transforms or length or chronogram
+        if transforms or length or chronogram or turned
         else LIPOGRAM_WORDS
         if lipograms
         else VIGILANCE_WORDS
@@ -734,7 +827,7 @@ def run(
             lipogram_template_version=LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
             lipogram_constants=ladder_constants(ladder) if lipograms else None,
             letter_frequencies_version=(
-                letter_frequencies_version() if lipograms or vigilance else None
+                letter_frequencies_version() if lipograms or vigilance or turned else None
             ),
             ladder=ladder if lipograms else None,
             lipogram_length_template_version=LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
@@ -742,6 +835,8 @@ def run(
             chronogram_constants=chronogram_constants() if chronogram else None,
             vigilance_template_version=VIGILANCE_TEMPLATE_VERSION if vigilance else None,
             vigilance_constants=vigilance_constants() if vigilance else None,
+            turns_template_version=TURNS_TEMPLATE_VERSION if turned else None,
+            turns_constants=turns_constants() if turned else None,
             first_answers_from=replay,
         )
 

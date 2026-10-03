@@ -69,6 +69,17 @@ the rows whose failures are forbidden letters, per row and pooled). Its manifest
 `vigilance_template_version`, `vigilance_constants` and `letter_frequencies_version`; every other
 run omits the first three, and that aggregate, from the JSON.
 
+**Turns** (spec D11 §5, `turns`). A turns run is its own suite: its records are conversations
+(an `Instance` with `turns` > 1) and their single-turn controls (`turns` = 1), never one turn
+built from a conversation. A conversation's record is its first turn, as any record's first
+answer is, with its later turns in `later_turns` (omitted from every other record's JSON); each
+turn is graded on its own text with the turn's cumulative set and window. The single-row
+aggregates count answers, each turn asked and each control (`_answers`, ruling R121), so its
+tokens, extraction and failure classes are every call's; `turns` adds the headline, conversation
+pass@1 with its Wilson interval, and each turn's, retention and the control's. Its manifest
+records `suite`, `turns_template_version`, `turns_constants` and `letter_frequencies_version`;
+every other run omits them, and that aggregate, from the JSON.
+
 **Feedback modes** (spec D11 §4). A run's repair rounds give `located` feedback (D5's) unless
 its manifest records `feedback_mode` `count` or `blind`, with `feedback_mode_template_version`;
 a located run omits both from the JSON. One run has one mode, so its `repair_at_k` is that
@@ -115,6 +126,9 @@ from denckring_bench.stats import wilson_interval
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.templates import Ladder
 from denckring_bench.tiers import Exclusion
+from denckring_bench.turns import ceiling_words as turn_ceiling
+from denckring_bench.turns import is_control, is_conversation, turn_instance
+from denckring_bench.turns import letter_report as turn_letter_report
 from denckring_bench.upstream import BenchSource, UpstreamSource
 from denckring_bench.vigilance import LETTER_ROWS, forbidden_letters, letter_report
 
@@ -138,16 +152,19 @@ def floor_of(instance: Instance | Composite) -> int | None:
     levels) or its length rung's W (D11 §1), any other's its own `word_floor`."""
     if isinstance(instance, Instance) and instance.suite == "lipograms":
         return floor_words(instance)
-    if isinstance(instance, Instance) and instance.suite in ("chronogram", "vigilance"):
-        return instance.words  # spec D11 §2: the rung's floor; §3: the row's, if it has one
+    if isinstance(instance, Instance) and instance.suite in ("chronogram", "vigilance", "turns"):
+        # Spec D11 §2: the rung's floor; §3: the row's, if it has one; §5: a turn's or control's.
+        return instance.words
     return instance.word_floor
 
 
 def ceiling_of(instance: Instance | Composite) -> int | None:
     """The word ceiling an answer to `instance` is graded against: a length-ladder lipogram's
-    window's (spec D11 §1); no other instance has one."""
+    window's (spec D11 §1), a turn's or a turns control's (§5); no other instance has one."""
     if isinstance(instance, Instance) and instance.suite == "lipograms":
         return ceiling_words(instance)
+    if isinstance(instance, Instance) and instance.suite == "turns":
+        return turn_ceiling(instance)
     return None
 
 
@@ -185,6 +202,21 @@ class RepairAttempt(BaseModel):
     def reports(self) -> list[Report] | None:
         """The answer's checker reports (`_graded`); `None` when it was not scored."""
         return _graded(self.report, self.component_reports)
+
+
+class ConversationTurn(BaseModel):
+    """A later turn of a conversation (spec D11 §5): its prompt, which names only the letter it
+    adds, and the model's answer, graded on its own text with the turn's cumulative set and
+    window."""
+
+    model_config = ConfigDict(frozen=True)
+
+    prompt: str
+    completion: Completion | None
+    error: str | None
+    extraction: Extraction | None
+    report: Report | None
+    length: LengthVerdict | None = None
 
 
 Graded = Report | Sequence[Report]
@@ -249,6 +281,29 @@ class InstanceRecord(BaseModel):
     #: `None` for a single row (whose verdict is `report`) and for an unscored answer. Omitted
     #: from the JSON when unset.
     component_reports: list[Report] | None = None
+    #: A conversation's turns after the first (spec D11 §5), in order; the record's own prompt,
+    #: answer and verdict are its first turn's. A conversation ends early only at a failed
+    #: call, the turns after it never asked. `None`, and omitted from the JSON, for every other
+    #: record.
+    later_turns: list[ConversationTurn] | None = None
+
+    @model_validator(mode="after")
+    def _turns_fit_the_instance(self) -> "InstanceRecord":
+        conversation = isinstance(self.instance, Instance) and is_conversation(self.instance)
+        if conversation and (self.later_turns is None or self.repairs):
+            raise ValueError("a conversation records its later turns and no repairs")
+        if not conversation and self.later_turns is not None:
+            raise ValueError("only a conversation has later turns")
+        if conversation:
+            assert isinstance(self.instance, Instance) and self.instance.turns is not None
+            errors = [self.error, *(t.error for t in self.later_turns or [])]
+            short = len(errors) < self.instance.turns and errors[-1] is None
+            if len(errors) > self.instance.turns or short or any(errors[:-1]):
+                raise ValueError(
+                    f"a conversation asks its {self.instance.turns} turns and ends early only "
+                    "at a failed call"
+                )
+        return self
 
     @model_validator(mode="after")
     def _reports_fit_the_instance(self) -> "InstanceRecord":
@@ -266,7 +321,7 @@ class InstanceRecord(BaseModel):
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), ("component_reports",))
+        return _omit_none(handler(self), ("component_reports", "later_turns"))
 
     @property
     def reports(self) -> list[Report] | None:
@@ -319,8 +374,9 @@ class Manifest(BaseModel):
     #: The run id instances are minted from. A fixture run mints nothing, so there it only
     #: names the run: fixture instances do not depend on it.
     seed: int
-    #: Instances minted per row (per set size in a lipogram run, spec D10); `None` for a fixture
-    #: run, whose plan is every fixture instance whatever `n` is.
+    #: Instances minted per row (per set size in a lipogram run, spec D10; conversations, each
+    #: with its control, in a turns run, D11 §5); `None` for a fixture run, whose plan is every
+    #: fixture instance whatever `n` is.
     n: int | None
     lang: Lang
     origin: Literal["minted", "fixture"]
@@ -384,7 +440,7 @@ class Manifest(BaseModel):
     #: `"transforms"` for a transform run (spec D9), `"lipograms"` for a lipogram run (D10);
     #: `None`, and omitted from the JSON, for a constraints run (and every result written before
     #: transforms).
-    suite: Literal["transforms", "lipograms", "chronogram", "vigilance"] | None = None
+    suite: Literal["transforms", "lipograms", "chronogram", "vigilance", "turns"] | None = None
     #: `prompts.TRANSFORM_TEMPLATE_VERSION`: the transform wrapper, templates and drawing
     #: constants; with `suite="transforms"` only.
     transform_template_version: str | None = None
@@ -417,6 +473,12 @@ class Manifest(BaseModel):
     #: `vigilance.constants()` as the run drew with them (rows, floor, narrowed draws, the
     #: lexicon's SHA-256); with `suite="vigilance"` only.
     vigilance_constants: dict[str, Any] | None = None
+    #: `prompts.TURNS_TEMPLATE_VERSION`: the turns templates and drawing constants; with
+    #: `suite="turns"` only (spec D11 §5).
+    turns_template_version: str | None = None
+    #: `turns.constants()` as the run drew with them (turns, the turn and control windows, the
+    #: letters, the lexicon's SHA-256); with `suite="turns"` only.
+    turns_constants: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -437,8 +499,11 @@ class Manifest(BaseModel):
         if self.letter_frequencies_version is not None and self.suite not in (
             "lipograms",
             "vigilance",
+            "turns",
         ):
-            raise ValueError("letter_frequencies_version goes with suite lipograms or vigilance")
+            raise ValueError(
+                "letter_frequencies_version goes with suite lipograms, vigilance or turns"
+            )
         if (self.feedback_mode is None) != (self.feedback_mode_template_version is None):
             raise ValueError("feedback_mode and feedback_mode_template_version go together")
         if self.feedback_mode is not None and not self.repair_rounds:
@@ -485,7 +550,30 @@ class Manifest(BaseModel):
             or self.word_floor != self.vigilance_constants["vigilance_words"]
         ):
             raise ValueError("a vigilance run's constants list its rows, and its floor is theirs")
+        self._check_turns()
         return self
+
+    def _check_turns(self) -> None:
+        """A turns run (spec D11 §5) records its version, constants and letter table together,
+        at easy, with a floor per turn and per control, and no repair rounds."""
+        turned = self.suite == "turns"
+        fields = (self.turns_template_version, self.turns_constants)
+        if any((f is not None) != turned for f in fields) or (
+            turned and self.letter_frequencies_version is None
+        ):
+            raise ValueError(
+                "suite turns, turns_template_version, turns_constants and "
+                "letter_frequencies_version go together"
+            )
+        if not turned:
+            return
+        if self.level != "easy" or self.word_floor is not None:
+            raise ValueError("the turns suite is easy, with a floor per turn and per control")
+        if self.repair_rounds:
+            raise ValueError("a turns run has no repair rounds (ruling R119)")
+        found = self.turns_constants or {}
+        if not {"turns", "turn_words", "turn_ceiling", "control_words"} <= set(found):
+            raise ValueError("a turns run's constants give its turns and their windows")
 
     @property
     def feedback(self) -> FeedbackMode:
@@ -523,6 +611,8 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "chronogram_constants",
     "vigilance_template_version",
     "vigilance_constants",
+    "turns_template_version",
+    "turns_constants",
 )
 
 
@@ -848,6 +938,192 @@ def _vigilance_letters(records: list["InstanceRecord"]) -> LetterAvoidance:
     return LetterAvoidance.from_answers(answers)
 
 
+def _answers(records: list[InstanceRecord]) -> list[InstanceRecord]:
+    """`records` with each conversation (spec D11 §5) replaced by its answers: one record per
+    turn asked, its instance that turn's (`turns.turn_instance`, the cumulative set and the
+    turn's window), its prompt, answer and verdict the turn's. Every other record is kept."""
+    out: list[InstanceRecord] = []
+    for record in records:
+        if isinstance(record.instance, Instance) and is_conversation(record.instance):
+            out += _turn_records(record)
+        else:
+            out.append(record)
+    return out
+
+
+def _turn_records(record: InstanceRecord) -> list[InstanceRecord]:
+    """A conversation's answers, one record per turn asked, in turn order."""
+    conversation = record.instance
+    assert isinstance(conversation, Instance)  # a conversation is a single row
+    first = record.model_copy(
+        update={"instance": turn_instance(conversation, 1), "later_turns": None}
+    )
+    later = [
+        record.model_copy(
+            update={
+                "instance": turn_instance(conversation, number),
+                "later_turns": None,
+                "prompt": turn.prompt,
+                "completion": turn.completion,
+                "error": turn.error,
+                "extraction": turn.extraction,
+                "report": turn.report,
+                "length": turn.length,
+            }
+        )
+        for number, turn in enumerate(record.later_turns or [], start=2)
+    ]
+    return [first, *later]
+
+
+class TurnBreakdown(Breakdown):
+    """One turn of the turns suite's conversations, or its controls (spec D11 §5): the bench's
+    verdict on those answers, pass@1's Wilson interval, D11's letter metrics over the set they
+    were graded with and, from the second turn, retention: the same metrics split between the
+    letters the turn's prompt no longer states and the one it names (ruling R122)."""
+
+    #: The window the answers were held to.
+    floor: int
+    ceiling: int
+    #: Wilson's interval on `pass_at_1` (ruling R92); `None` with nothing scored.
+    pass_at_1_low: float | None
+    pass_at_1_high: float | None
+    letter_avoidance: LetterAvoidance
+    #: Over the letters added before this turn (not restated); `None` at the first turn and for
+    #: the control, whose prompt states every letter.
+    earlier_letters: LetterAvoidance | None
+    #: Over the one letter this turn adds and names; `None` where `earlier_letters` is.
+    newest_letter: LetterAvoidance | None
+
+    @classmethod
+    def for_answers(cls, records: list["InstanceRecord"], *, split: bool) -> "TurnBreakdown":
+        """Over turn (or control) answer `records` of one window; `split` for a later turn."""
+        floors = {(floor_of(r.instance), ceiling_of(r.instance)) for r in records}
+        if len(floors) != 1:
+            raise ValueError(f"one turn's answers need one window, not {floors}")
+        floor, ceiling = floors.pop()
+        assert floor is not None and ceiling is not None  # every turns answer has a window
+        low, high = _wilson(records)
+        earlier, newest = _retention(records) if split else (None, None)
+        return cls(
+            **Breakdown.from_records(records).model_dump(),
+            floor=floor,
+            ceiling=ceiling,
+            pass_at_1_low=low,
+            pass_at_1_high=high,
+            letter_avoidance=_letter_avoidance(records),
+            earlier_letters=earlier,
+            newest_letter=newest,
+        )
+
+
+def _retention(records: list["InstanceRecord"]) -> tuple[LetterAvoidance, LetterAvoidance]:
+    """D11's letter metrics over the round-0 scored later-turn answers among `records`, once
+    for the letters added before each answer's turn and once for the letter it adds: each
+    answer re-checked by the suite's checker on that part of its set (`turns.letter_report`),
+    its words the window's."""
+    earlier: list[tuple[Report, str, int]] = []
+    newest: list[tuple[Report, str, int]] = []
+    for record in records:
+        if record.report is None:
+            continue
+        instance, extraction, length = record.instance, record.extraction, record.length
+        assert isinstance(instance, Instance) and (instance.turn or 0) > 1  # a later turn
+        assert extraction is not None and extraction.text is not None  # it was scored
+        assert length is not None  # every turn has a window
+        letters = str(instance.params["forbidden"])
+        for share, part in ((earlier, letters[:-1]), (newest, letters[-1])):
+            report = turn_letter_report(extraction.text, part, instance.lang)
+            share.append((report, part, length.words))
+    return LetterAvoidance.from_answers(earlier), LetterAvoidance.from_answers(newest)
+
+
+class Conversations(BaseModel):
+    """The turns suite's headline (spec D11 §5): a conversation passes when every one of its
+    turns does. It is scored when every turn was asked and scored; one ended by a failed call,
+    or with a turn unscored, counts only in `pass_at_1_strict`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    conversations: int
+    scored: int
+    pass_at_1: float | None
+    #: Wilson's interval on `pass_at_1` (ruling R92); `None` with nothing scored.
+    pass_at_1_low: float | None
+    pass_at_1_high: float | None
+    #: The mean over scored conversations of the product of their turns' bench scores.
+    score_at_1: float | None
+    pass_at_1_strict: float | None
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "Conversations":
+        """Over conversation `records`."""
+        scored: list[list[InstanceRecord]] = []
+        for record in records:
+            answers = _turn_records(record)
+            instance = record.instance
+            assert isinstance(instance, Instance) and instance.turns is not None
+            if len(answers) == instance.turns and all(a.reports is not None for a in answers):
+                scored.append(answers)
+        verdicts = [all(passed(a.reports, a.length) for a in answers) for answers in scored]
+        scores = [
+            math.prod(bench_score(a.reports or [], a.length) for a in answers) for answers in scored
+        ]
+        wilson = wilson_interval(sum(verdicts), len(scored))
+        return cls(
+            conversations=len(records),
+            scored=len(scored),
+            pass_at_1=_rate(sum(verdicts), len(scored)),
+            pass_at_1_low=None if wilson is None else wilson[0],
+            pass_at_1_high=None if wilson is None else wilson[1],
+            score_at_1=_rate(math.fsum(scores), len(scored)),
+            pass_at_1_strict=_rate(sum(verdicts), len(records)),
+        )
+
+
+class TurnsAggregates(BaseModel):
+    """What a turns run adds (spec D11 §5): conversation pass@1, each turn, retention pooled
+    over the later turns, and the control."""
+
+    model_config = ConfigDict(frozen=True)
+
+    conversations: Conversations
+    #: Keyed by turn number, in turn order: each turn's answers.
+    by_turn: dict[str, TurnBreakdown]
+    #: The later turns' answers pooled: the letters their prompts no longer state against the
+    #: one each names (ruling R122); `None` with no later turn asked.
+    earlier_letters: LetterAvoidance | None
+    newest_letter: LetterAvoidance | None
+    #: The single-turn controls (the whole set at the conversation's length); `None` when the
+    #: run has none (a `limit` that stops before the first).
+    control: TurnBreakdown | None
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "TurnsAggregates":
+        """Over a turns run's conversation and control `records`."""
+        conversations: list[InstanceRecord] = []
+        controls: list[InstanceRecord] = []
+        for record in records:
+            assert isinstance(record.instance, Instance)  # a turns record is a single row
+            (controls if is_control(record.instance) else conversations).append(record)
+        by_turn: dict[int, list[InstanceRecord]] = {}
+        for answer in _answers(conversations):
+            assert isinstance(answer.instance, Instance) and answer.instance.turn is not None
+            by_turn.setdefault(answer.instance.turn, []).append(answer)
+        later = [a for t, answers in by_turn.items() if t > 1 for a in answers]
+        earlier, newest = _retention(later) if later else (None, None)
+        return cls(
+            conversations=Conversations.from_records(conversations),
+            by_turn={
+                str(t): TurnBreakdown.for_answers(answers, split=t > 1)
+                for t, answers in sorted(by_turn.items())
+            },
+            earlier_letters=earlier,
+            newest_letter=newest,
+            control=TurnBreakdown.for_answers(controls, split=False) if controls else None,
+        )
+
+
 class Aggregates(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -954,6 +1230,10 @@ class Aggregates(BaseModel):
     #: A vigilance run's own aggregates (spec D11 §3); `None`, and omitted from the JSON, in
     #: every other run.
     vigilance: VigilanceAggregates | None = None
+    #: A turns run's own aggregates (spec D11 §5): conversation pass@1, the turns, retention
+    #: and the control; `None`, and omitted from the JSON, in every other run. The fields above
+    #: count a turns run's answers (each turn asked and each control), not its conversations.
+    turns: TurnsAggregates | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -972,6 +1252,7 @@ class Aggregates(BaseModel):
                 "slip_rate",
                 "chronogram",
                 "vigilance",
+                "turns",
             ),
         )
 
@@ -999,9 +1280,12 @@ class Aggregates(BaseModel):
 
     @classmethod
     def from_records(cls, records: list[InstanceRecord], *, repair_rounds: int = 0) -> "Aggregates":
-        """Aggregate `records` of a run that allowed `repair_rounds` rounds of feedback."""
+        """Aggregate `records` of a run that allowed `repair_rounds` rounds of feedback. A
+        conversation counts as its answers, one per turn asked (`_answers`, ruling R121)."""
         if repair_rounds < 0:
             raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
+        turned = [r for r in records if _suite(r.instance) == "turns"]
+        records = _answers(records)
         statuses = Counter(r.extraction.status for r in records if r.extraction is not None)
         errors = sum(r.error is not None for r in records)
         completions = [r.completion for r in records if r.completion is not None]
@@ -1072,6 +1356,7 @@ class Aggregates(BaseModel):
             slip_rate=SlipRate.from_avoidance(_letter_avoidance(rungs)) if rungs else None,
             chronogram=ChronogramAggregates.from_records(chronograms) if chronograms else None,
             vigilance=VigilanceAggregates.from_records(vigilance) if vigilance else None,
+            turns=TurnsAggregates.from_records(turned) if turned else None,
         )
 
 
@@ -1309,6 +1594,33 @@ class RunResult(BaseModel):
             verdicts = [record.length, *(a.length for a in record.repairs)]
             if any(v is not None and (v.floor, v.ceiling) != (floor, None) for v in verdicts):
                 raise ValueError(f"{_name(instance)}: a length verdict off its floor {floor}")
+        return self
+
+    @model_validator(mode="after")
+    def _turns_records_match_constants(self) -> "RunResult":
+        """A turns record is a conversation of the run's turns or a control, at the windows the
+        run's constants give, each of its answers graded against that window (spec D11 §5)."""
+        if self.manifest.suite != "turns":
+            return self  # `_records_match_suite` refuses a turns record here
+        found = self.manifest.turns_constants or {}
+        turn_window = (found.get("turn_words"), found.get("turn_ceiling"))
+        control_window = (found.get("control_words"), found.get("control_ceiling"))
+        for record in self.records:
+            instance = record.instance
+            if not isinstance(instance, Instance) or instance.suite != "turns":
+                continue
+            control = is_control(instance)
+            window = control_window if control else turn_window
+            if not (control or is_conversation(instance)) or (
+                not control and instance.turns != found.get("turns")
+            ):
+                raise ValueError(f"{_name(instance)}: neither a control nor a conversation of "
+                                 f"{found.get('turns')} turns")  # fmt: skip
+            if instance.words != window[0]:
+                raise ValueError(f"{_name(instance)}: a floor of {instance.words}, not {window[0]}")
+            verdicts = [record.length, *(t.length for t in record.later_turns or [])]
+            if any(v is not None and (v.floor, v.ceiling) != window for v in verdicts):
+                raise ValueError(f"{_name(instance)}: a length verdict outside its window {window}")
         return self
 
     @model_validator(mode="after")

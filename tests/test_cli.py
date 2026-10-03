@@ -523,3 +523,12 @@ def test_a_plan_that_cannot_compose_is_a_clean_error(
     assert result.exit_code == 2, result.output  # an uncaught exception exits 1
     assert "error: cannot plan --compose 2" in result.output and "Traceback" not in result.output
     assert not out.exists()
+
+
+def test_a_live_turns_run_counts_a_call_per_turn(path_install: list[str], tmp_path: Path) -> None:
+    """Spec D11 §5: a conversation is one call per turn, its control one more."""
+    out = tmp_path / "run.json"
+    args = ["run", "--seed", "1", "--suite", "turns", "--n", "2", "--out", str(out)]
+    result = CliRunner().invoke(app, [*args, "--allow-unreleased-upstream"])
+    assert result.exit_code == 0, result.output
+    assert "planned: 4 instances against claude-sonnet-5-5 (10 real API calls)" in result.output

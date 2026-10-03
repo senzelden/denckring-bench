@@ -51,6 +51,7 @@ from denckring_bench.templates import (
     Ladder,
     NoPromptTemplate,
     Suite,
+    TurnPart,
     placeholders,
     suite_placeholders,
     template,
@@ -88,15 +89,26 @@ class Instance(BaseModel):
     #: `"transforms"` for a transform instance (spec D9: `params` carry its `source` text),
     #: `"lipograms"` for a lipogram instance (spec D10: `params` are its `forbidden` letters),
     #: `"chronogram"` for a chronogram instance (D11 §2: `params` are its `year`),
-    #: `"vigilance"` for a vigilance instance (D11 §3: a pool row's own `params`);
+    #: `"vigilance"` for a vigilance instance (D11 §3: a pool row's own `params`),
+    #: `"turns"` for a conversation or its control (D11 §5: `params` are its `forbidden` letters);
     #: `None`, and omitted from the JSON, for a constraints instance, so its JSON is what it
     #: always was.
-    suite: Literal["transforms", "lipograms", "chronogram", "vigilance"] | None = None
+    suite: Literal["transforms", "lipograms", "chronogram", "vigilance", "turns"] | None = None
     #: A length-ladder lipogram's rung (spec D11 §1): the floor W its window starts at, the
     #: ceiling being `lipograms.ceiling_of(W)`; a chronogram's rung (D11 §2), its floor W; a
-    #: floored vigilance row's floor (D11 §3). `None`, and omitted from the JSON, for every
-    #: other instance, a size-ladder lipogram's included (its floor is the suite's).
+    #: floored vigilance row's floor (D11 §3); a turns instance's floor (D11 §5: each turn's, or
+    #: the control's). `None`, and omitted from the JSON, for every other instance, a
+    #: size-ladder lipogram's included (its floor is the suite's).
     words: int | None = None
+    #: A turns instance's number of turns (spec D11 §5): a conversation's (more than 1), its
+    #: `forbidden` letters one per turn in the order they join; or 1, its single-turn control.
+    #: `None`, and omitted from the JSON, for every other instance.
+    turns: int | None = None
+    #: The one turn of a conversation this instance stands for (`turns.turn_instance`): its
+    #: `forbidden` letters are the first `turn` of the conversation's, the set that turn is
+    #: graded with. Built to render and grade a turn, never stored in a record; `None`, and
+    #: omitted from the JSON, otherwise.
+    turn: int | None = None
 
     @model_validator(mode="after")
     def _floor_fits_level(self) -> "Instance":
@@ -135,19 +147,46 @@ class Instance(BaseModel):
         ):
             # Its floor, if its row has one, is `words`, stated by the levels' floor line.
             raise ValueError("a vigilance instance is minted at easy, its floor in words")
-        rungs = ("lipograms", "chronogram", "vigilance")
+        if self.suite == "turns":
+            self._check_turns()
+        elif self.turns is not None or self.turn is not None:
+            raise ValueError("only a turns instance has turns")
+        rungs = ("lipograms", "chronogram", "vigilance", "turns")
         if self.words is not None and (self.suite not in rungs or self.words < 1):
             raise ValueError(
-                "only a length-ladder lipogram, a chronogram or a vigilance row has a rung, a "
-                "positive word count"
+                "only a length-ladder lipogram, a chronogram, a vigilance row or a turns "
+                "instance has a rung, a positive word count"
             )
         return self
+
+    def _check_turns(self) -> None:
+        """A turns instance (spec D11 §5) is minted at easy with a floor in `words`, forbids
+        letters, one per turn: a conversation as many as its turns, one turn of it as many as
+        its number, a control (one turn) any."""
+        forbidden = self.params.get("forbidden")
+        if (
+            self.origin != "minted"
+            or self.level != "easy"
+            or self.word_floor is not None
+            or set(self.params) != {"forbidden"}
+            or not isinstance(forbidden, str)
+            or not forbidden
+            or self.words is None
+            or self.turns is None
+            or self.turns < 1
+        ):
+            raise ValueError("a turns instance is minted at easy, forbids letters, has turns")
+        if self.turn is not None and not (self.turns > 1 and 1 <= self.turn <= self.turns):
+            raise ValueError(f"turn {self.turn} is no turn of a {self.turns}-turn conversation")
+        expected = self.turn if self.turn is not None else self.turns if self.turns > 1 else None
+        if expected is not None and len(forbidden) != expected:
+            raise ValueError(f"turn {expected} of a conversation forbids {expected} letters")
 
     @model_serializer(mode="wrap")
     def _omit_unset_suite(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = handler(self)
         if isinstance(data, dict):
-            for key in ("suite", "words"):
+            for key in ("suite", "words", "turns", "turn"):
                 if data.get(key, 0) is None:
                     data.pop(key)
         return data
@@ -686,18 +725,23 @@ CHANNELS: dict[Suite, frozenset[str]] = {
     "lipograms": frozenset(),
     "chronogram": frozenset(),
     "vigilance": frozenset(),
+    "turns": frozenset(),
 }
 
 
 @cache
 def placeholder_schemas(
-    procedure_id: str, lang: Lang, suite: Suite = "constraints", ladder: Ladder = "size"
+    procedure_id: str,
+    lang: Lang,
+    suite: Suite = "constraints",
+    ladder: Ladder = "size",
+    part: TurnPart | None = None,
 ) -> tuple[tuple[str, ...], dict[str, Any]]:
-    """The row's placeholder names in `suite`'s template (`ladder`'s, for the lipogram suite),
-    sorted, less the suite's own (`suite_placeholders`, which name no parameter), and its
-    parameters' JSON schemas (read only)."""
+    """The row's placeholder names in `suite`'s template (`ladder`'s, for the lipogram suite;
+    `part`'s, for the turns suite), sorted, less the suite's own (`suite_placeholders`, which
+    name no parameter), and its parameters' JSON schemas (read only)."""
     procedure = get(procedure_id)
-    text = template(procedure_id, lang, suite, ladder)
+    text = template(procedure_id, lang, suite, ladder, part)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
     names = sorted(set(placeholders(text)) - suite_placeholders(suite, ladder))

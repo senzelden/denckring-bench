@@ -27,6 +27,7 @@ from denckring_bench.taxonomy import (
     scan_sources,
     taxonomy_version,
     transform_rules,
+    turns_rules,
     version_of,
     vigilance_rules,
 )
@@ -66,7 +67,7 @@ def test_every_rule_the_lipogram_row_can_emit_is_mapped() -> None:
 
 def test_every_mapped_rule_can_still_be_emitted() -> None:
     emitted = pool_rules("en") | transform_rules("en") | lipogram_rules("en")
-    emitted |= chronogram_rules("en") | vigilance_rules("en")
+    emitted |= chronogram_rules("en") | vigilance_rules("en") | turns_rules("en")
     stale = mapped_rules() - emitted - BENCH_RULES
     assert not stale, f"no pool or suite row emits these any more: {sorted(stale)}"
 

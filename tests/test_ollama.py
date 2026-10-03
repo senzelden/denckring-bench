@@ -26,7 +26,9 @@ from denckring_bench.models import (
     Turn,
 )
 from denckring_bench.prompts import render_prompt
-from denckring_bench.run import CALL_SEED_RULE, call_seed, run
+from denckring_bench.run import CALL_SEED_RULE, call_seed, plan_instances, run
+from denckring_bench.turns import turn_instance, turns_rows
+from denckring_bench.turns import witness as turns_witness
 from denckring_bench.upstream import UpstreamSource
 
 PARAMS = SamplingParams(max_tokens=64)
@@ -299,6 +301,35 @@ def test_a_repair_chain_replays_each_answers_content_and_never_its_thinking() ->
     for earlier, later in zip(sent, sent[1:], strict=False):
         assert later[: len(earlier)] == earlier  # append-only
     assert all(body["options"]["seed"] == 5 and body["think"] is True for body in server.chats)
+
+
+def test_a_turns_conversation_carries_its_four_turn_history() -> None:
+    """Spec D11 §5 through the run loop: each turn goes after every earlier prompt and answer's
+    content, its thinking never (ruling R58), every call with the instance's seed; the control
+    is a conversation of its own."""
+    rows = turns_rows("en")[0]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="turns")
+    conversation, control = plan
+    tasks = [*(turn_instance(conversation, t) for t in range(1, 5)), control]
+    answers = [f"```\n{turns_witness(task)}\n```" for task in tasks]
+    server = Server([_chat(answer, thinking=f"t{i}") for i, answer in enumerate(answers)])
+    model = _model(server, think=True, num_ctx=32768)
+    result = run(rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None,
+                 excluded=[], suite="turns")  # fmt: skip
+    prompts = [render_prompt(task) for task in tasks]
+    sent = [body["messages"] for body in server.chats]
+    assert [len(m) for m in sent] == [1, 3, 5, 7, 1]
+    expected = []
+    for prompt, answer in zip(prompts[:3], answers[:3], strict=True):
+        expected += [
+            {"role": "user", "content": prompt},
+            {"role": "assistant", "content": answer},
+        ]
+    assert sent[3] == [*expected, {"role": "user", "content": prompts[3]}]
+    assert sent[4] == [{"role": "user", "content": prompts[4]}]
+    assert {body["options"]["seed"] for body in server.chats} == {conversation.seed}
+    assert result.aggregates.turns is not None
+    assert result.aggregates.turns.conversations.pass_at_1 == 1.0
 
 
 def test_a_turn_from_another_model_cannot_be_replayed() -> None:

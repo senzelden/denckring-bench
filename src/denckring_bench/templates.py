@@ -44,6 +44,14 @@ checker's parameter, rendered as the constraints rule renders it.
 The vigilance suite (spec D11 §3, ruling R105) has no template file: its rows read the
 constraints templates, and their omissions the constraints rows' (`[rows.<procedure_id>]`); its
 floor is the levels' wrapper line, not a placeholder.
+
+The turns suite (spec D11 §5) has three templates for its one row, `consonantal_lipogram`, in
+`data/turns.<lang>.toml` under `[<lang>.<procedure_id>]`, one per `TurnPart`: a conversation's
+`opening` (turn 1), its `continuation` (every later turn, naming only the letter that turn adds)
+and the single-turn `control`. Each states its window as `{words}` and `{ceiling}`
+(`SUITE_PLACEHOLDERS`) and names its letters as the lipogram suite does (`SUITE_SHOW`); its
+omissions are the lipogram suite's (`[lipograms.<procedure_id>]`: one row, one set of
+parameters).
 """
 
 import tomllib
@@ -56,10 +64,10 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from denckring import Lang, get
 
-#: The benchmark's suites (spec D9, D10, D11 §2, §3): constrained writing, rewriting a given
-#: source text, lipograms over a drawn set of letters, chronograms at length, and the pool's
-#: letter rows at length.
-Suite = Literal["constraints", "transforms", "lipograms", "chronogram", "vigilance"]
+#: The benchmark's suites (spec D9, D10, D11 §2, §3, §5): constrained writing, rewriting a given
+#: source text, lipograms over a drawn set of letters, chronograms at length, the pool's letter
+#: rows at length, and lipograms accumulating over the turns of one conversation.
+Suite = Literal["constraints", "transforms", "lipograms", "chronogram", "vigilance", "turns"]
 SUITES: tuple[Suite, ...] = get_args(Suite)
 
 #: Placeholders a suite's templates may use that name no checker parameter: values the suite
@@ -71,7 +79,13 @@ SUITE_PLACEHOLDERS: dict[Suite, frozenset[str]] = {
     "lipograms": frozenset({"words"}),
     "chronogram": frozenset({"words"}),
     "vigilance": frozenset(),
+    "turns": frozenset({"words", "ceiling"}),
 }
+
+#: The turns suite's templates (spec D11 §5): a conversation's first turn, each later turn, and
+#: the single-turn control.
+TurnPart = Literal["opening", "continuation", "control"]
+TURN_PARTS: tuple[TurnPart, ...] = get_args(TurnPart)
 
 #: The lipogram suite's ladders (spec D11 §1): `size` (D10's rungs, 1 to 4 letters at one floor)
 #: or `length` (two letters at four lengths, each in a window).
@@ -216,6 +230,39 @@ def chronogram_templates(lang: Lang) -> Mapping[str, str]:
     return _load(chronogram_template_path(lang), lang)
 
 
+def turns_template_path(lang: Lang) -> Traversable:
+    """The packaged turns template file for `lang` (spec D11 §5)."""
+    return data_dir().joinpath(f"turns.{lang}.toml")
+
+
+def parse_turn_templates(text: str, lang: str, where: str) -> dict[str, dict[TurnPart, str]]:
+    """A turns template file's text as `procedure_id -> part -> template`: exactly one `[lang]`
+    table, holding one table per row with exactly the `TURN_PARTS`."""
+    data = tomllib.loads(text)
+    if set(data) != {lang} or not isinstance(data[lang], dict):
+        raise MalformedTemplateFile(f"{where}: expected only a [{lang}] table, got {sorted(data)}")
+    rows: dict[str, dict[TurnPart, str]] = {}
+    for pid, table in data[lang].items():
+        parts = _strings(table, f"{where}: {lang}.{pid}")
+        if sorted(parts) != sorted(TURN_PARTS):
+            raise MalformedTemplateFile(
+                f"{where}: {lang}.{pid}: expected the parts {sorted(TURN_PARTS)}, got "
+                f"{sorted(parts)}"
+            )
+        rows[pid] = {part: parts[part] for part in TURN_PARTS}
+    return rows
+
+
+@cache
+def turn_templates(lang: Lang) -> Mapping[str, Mapping[TurnPart, str]]:
+    """The turns suite's templates in `lang`, by procedure id and part; empty for a language
+    with no file."""
+    path = turns_template_path(lang)
+    if not path.is_file():
+        return {}
+    return parse_turn_templates(path.read_text(encoding="utf-8"), lang, path.name)
+
+
 class Omissions(NamedTuple):
     """Parameters no template states: house-wide, per constraints row, per transform row
     (spec D9) and per lipogram row (spec D10); each maps to its reason."""
@@ -264,10 +311,19 @@ def omissions() -> Omissions:
 
 
 def template(
-    procedure_id: str, lang: Lang, suite: Suite = "constraints", ladder: Ladder = "size"
+    procedure_id: str,
+    lang: Lang,
+    suite: Suite = "constraints",
+    ladder: Ladder = "size",
+    part: TurnPart | None = None,
 ) -> str | None:
     """The row's template in `lang` for `suite` (with the lipogram suite's `length` ladder, that
-    ladder's), or `None` if it has none (an empty one counts as none)."""
+    ladder's; in the turns suite, its `part`), or `None` if it has none (an empty one counts as
+    none). A part is the turns suite's alone, and that suite needs one."""
+    if (part is not None) != (suite == "turns"):
+        raise ValueError(f"a template part goes with the turns suite, not {suite} part {part}")
+    if part is not None:
+        return turn_templates(lang).get(procedure_id, {}).get(part) or None
     if ladder == "length":
         suite_placeholders(suite, ladder)  # refuses a length ladder outside the lipogram suite
         return lipogram_length_templates(lang).get(procedure_id) or None
@@ -305,6 +361,7 @@ def show_letters(value: str) -> str:
 #: prompt names each forbidden letter, never the raw string).
 SUITE_SHOW: dict[Suite, dict[str, Callable[[Any], str]]] = {
     "lipograms": {"forbidden": show_letters},
+    "turns": {"forbidden": show_letters},
 }
 
 
@@ -315,14 +372,16 @@ def render_hint(
     suite: Suite = "constraints",
     stated: Mapping[str, Any] | None = None,
     ladder: Ladder = "size",
+    part: TurnPart | None = None,
 ) -> str:
-    """The row's template in `lang` for `suite` (and `ladder`) filled from `params` validated as
-    `check` would, and from `stated` for the suite's own placeholders (`suite_placeholders`)."""
+    """The row's template in `lang` for `suite` (and `ladder`, or the turns suite's `part`)
+    filled from `params` validated as `check` would, and from `stated` for the suite's own
+    placeholders (`suite_placeholders`)."""
     procedure = get(procedure_id)  # an unknown id raises `UnknownProcedure`, as `check` does
     if procedure_id in COMPOSITES:
         raise CompositeTemplate(procedure_id)
     own = suite_placeholders(suite, ladder)
-    text = template(procedure_id, lang, suite, ladder)
+    text = template(procedure_id, lang, suite, ladder, part)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
     stated = stated or {}

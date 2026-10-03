@@ -36,6 +36,15 @@ proven by (`vigilance.witness`, at its row's floor, never cut), so a vigilance f
 everything. `stray_letter_fake` answers with `vigilance.stray`, that witness with one letter put
 before its first word that its row's checker fails, so every answer fails and meets its floor.
 
+Turns (spec D11 §5): a turn's prompt names only the letter it adds, so two conversations can
+send one prompt that asks for different sets; a turns fake (`ConversationFake`) answers by the
+whole conversation so far, its earlier prompts and this one. `turn_witness_fake` answers each
+turn with that turn's witness (`turns.witness`, free of its cumulative set) and each control
+with the control's, so a turns fake run passes everything. `forgetful_fake` answers each turn
+avoiding only the letter that turn names, every earlier one in it (`forgetful`), and each
+control with its witness: its first turns and its controls pass, every later turn fails on the
+earlier letters, so retention is measured apart from the newest letter.
+
 Feedback modes (spec D11 §4): `locating_fake` answers first prompts as `stray_letter_fake` does
 and repairs only when told where: a repair prompt that gives character offsets gets the previous
 answer with the character at each offset removed, any other the previous answer unchanged. So
@@ -43,9 +52,11 @@ its stray-letter answers are repaired in one round under `located` feedback and 
 `count` or `blind`.
 """
 
+import random
 import re
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from itertools import cycle, islice
 
 from denckring import check
 
@@ -61,12 +72,15 @@ from denckring_bench.composition import (
 )
 from denckring_bench.extract import extract
 from denckring_bench.levels import count_words
+from denckring_bench.lipograms import free_words
 from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.mint import Instance
 from denckring_bench.models import FAKE_BACKEND, Completion, FakeModel, SamplingParams, Turn
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
 from denckring_bench.transforms import answer
+from denckring_bench.turns import is_control, turn_instance
+from denckring_bench.turns import witness as turns_witness
 from denckring_bench.vigilance import stray
 from denckring_bench.vigilance import witness as vigilance_witness
 from denckring_bench.witnesses import DEFAULT_WORDS, NoWitness, witness
@@ -279,6 +293,86 @@ def overshoot_fake(instances: Sequence[Task]) -> FakeModel:
         responses[render_prompt(instance)] = answer_text
 
     return _mapped_fake(responses, "overshoot-fake")
+
+
+class ConversationFake:
+    """A model that answers by the whole conversation so far (spec D11 §5): the prompts of
+    `history`, then `prompt`, looked up in `answers`; a miss raises `KeyError`."""
+
+    backend = FAKE_BACKEND
+
+    def __init__(self, answers: Mapping[tuple[str, ...], str], id: str) -> None:
+        self.id = id
+        self._answers = dict(answers)
+
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
+        return self.converse((), prompt, params=params).completion
+
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
+        text = self._answers[(*(turn.prompt for turn in history), prompt)]
+        return FakeModel(lambda _: text, id=self.id).converse(history, prompt, params=params)
+
+
+def _turns_fake(
+    instances: Sequence[Task], answer: Callable[[Instance], str], model_id: str
+) -> ConversationFake:
+    """A `ConversationFake` that answers each control's prompt, and each conversation's turn
+    after its earlier turns, with `answer` for that control or turn (`turns.turn_instance`), in
+    a fence (every third instance's with commentary around it). Conversations that send one
+    prompt sequence forbid one set at every turn, so the first one's answers serve them all."""
+    answers: dict[tuple[str, ...], str] = {}
+    for index, instance in enumerate(instances, start=1):
+        if not isinstance(instance, Instance) or instance.suite != "turns":
+            continue
+        if is_control(instance):
+            answers.setdefault((render_prompt(instance),), _fenced(answer(instance), index))
+            continue
+        assert instance.turns is not None  # a conversation's
+        prompts: tuple[str, ...] = ()
+        for number in range(1, instance.turns + 1):
+            task = turn_instance(instance, number)
+            prompts = (*prompts, render_prompt(task))
+            answers.setdefault(prompts, _fenced(answer(task), index))
+    return ConversationFake(answers, model_id)
+
+
+def turn_witness_fake(instances: Sequence[Task]) -> ConversationFake:
+    """Every turn and every control answered with its witness (`turns.witness`): a turns run
+    that passes everything."""
+    return _turns_fake(instances, turns_witness, "turns-witness-fake")
+
+
+def forgetful(instance: Instance) -> str:
+    """A turn's answer from a model that keeps only the letter the turn names: everyday words
+    free of that letter, in an order seeded from the instance and turn, repeated to the turn's
+    floor, after one word holding each earlier letter, so every earlier letter is in it. A
+    first turn's answer passes; a later one fails on the earlier letters alone."""
+    letters = str(instance.params["forbidden"])
+    newest, earlier = letters[-1], letters[:-1]
+    words = list(free_words(newest, instance.lang))
+    random.Random(f"forgetful:{instance.seed}:{instance.turn}").shuffle(words)
+    carriers = [next(w for w in words if letter in w) for letter in earlier]
+    floor = instance.words or 0
+    return " ".join([*carriers, *islice(cycle(words), floor - len(carriers))])
+
+
+def forgetful_fake(instances: Sequence[Task]) -> ConversationFake:
+    """Each turn answered by `forgetful`, each control with its witness: retention fails at
+    every later turn while every letter a prompt names is avoided."""
+
+    def answer(instance: Instance) -> str:
+        return turns_witness(instance) if is_control(instance) else forgetful(instance)
+
+    return _turns_fake(instances, answer, "forgetful-fake")
 
 
 #: Where a located feedback line places a violation (`prompts._FEEDBACK`'s `offset`).

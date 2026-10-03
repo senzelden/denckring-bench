@@ -18,6 +18,10 @@ from denckring_bench.models import (
     SamplingParams,
     Turn,
 )
+from denckring_bench.prompts import render_prompt
+from denckring_bench.run import plan_instances, run
+from denckring_bench.turns import turn_instance, turns_rows
+from denckring_bench.turns import witness as turns_witness
 
 
 def _message(content: list[dict[str, Any]], **overrides: Any) -> Message:
@@ -244,6 +248,34 @@ def test_earlier_answers_are_replayed_exactly_as_returned() -> None:
     assert last[1]["content"] is first.content
     assert last[3]["content"] is second.content
     assert first.content[0].type == "thinking" and first.content[0].signature == "sig-1"
+
+
+def test_a_turns_conversation_carries_its_four_turn_history() -> None:
+    """Spec D11 §5 through the run loop: each turn goes after every earlier prompt and the
+    exact content blocks of every earlier answer (thinking and signatures untouched, ruling
+    R32); the control is a conversation of its own."""
+    rows = turns_rows("en")[0]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="turns")
+    conversation, control = plan
+    tasks = [*(turn_instance(conversation, t) for t in range(1, 5)), control]
+    responses = [
+        _message([_thinking("", f"sig-{i}"), _text(f"```\n{turns_witness(task)}\n```")])
+        for i, task in enumerate(tasks)
+    ]
+    model, messages = _conversing(responses)
+    result = run(rows, model, SamplingParams(), lang="en", seed=1, n=1, origin="minted",
+                 limit=None, excluded=[], suite="turns")  # fmt: skip
+    prompts = [render_prompt(task) for task in tasks]
+    sent = [call["messages"] for call in messages.calls]
+    assert [len(m) for m in sent] == [1, 3, 5, 7, 1]
+    fourth = sent[3]
+    assert [m["role"] for m in fourth] == ["user", "assistant"] * 3 + ["user"]
+    assert [m["content"] for m in fourth[::2]] == prompts[:4]
+    for index, message in enumerate(fourth[1::2]):
+        assert message["content"] is responses[index].content
+    assert sent[4] == [{"role": "user", "content": prompts[4]}]
+    assert result.aggregates.turns is not None
+    assert result.aggregates.turns.conversations.pass_at_1 == 1.0
 
 
 def test_a_conversation_is_append_only() -> None:

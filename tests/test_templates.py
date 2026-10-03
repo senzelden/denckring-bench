@@ -30,9 +30,11 @@ from denckring_bench.templates import (
     LADDER_PLACEHOLDERS,
     SUITE_PLACEHOLDERS,
     SUITES,
+    TURN_PARTS,
     CompositeTemplate,
     MalformedTemplateFile,
     NoPromptTemplate,
+    TurnPart,
     UnsetTemplateParameter,
     chronogram_templates,
     lipogram_length_templates,
@@ -40,6 +42,7 @@ from denckring_bench.templates import (
     omissions,
     parse_omissions,
     parse_templates,
+    parse_turn_templates,
     placeholders,
     render_hint,
     show,
@@ -47,7 +50,9 @@ from denckring_bench.templates import (
     template,
     templates,
     transform_templates,
+    turn_templates,
 )
+from denckring_bench.turns import mint_control, mint_conversation, turn_instance
 
 PROCEDURES = all_procedures()
 TEMPLATES = dict(templates("en"))
@@ -418,14 +423,15 @@ def test_the_example_guard_judges_every_pool_row() -> None:
 
 LIPOGRAM_TEMPLATES = dict(lipogram_templates("en"))
 LIPOGRAM_IDS = sorted(LIPOGRAM_TEMPLATES)
+TURN_TEMPLATES = dict(turn_templates("en"))
 
 
-def test_only_the_lipogram_and_chronogram_suites_state_placeholders_of_their_own() -> None:
+def test_only_the_lipogram_chronogram_and_turns_suites_state_placeholders_of_their_own() -> None:
     """For the constraints and transform templates the guard is unchanged: every placeholder
     names a parameter."""
     assert set(SUITE_PLACEHOLDERS) == set(SUITES)
     stating = {suite for suite in SUITES if SUITE_PLACEHOLDERS[suite]}
-    assert stating == {"lipograms", "chronogram"}
+    assert stating == {"lipograms", "chronogram", "turns"}
 
 
 def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
@@ -434,6 +440,7 @@ def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
     tables["lipograms"] = LIPOGRAM_TEMPLATES
     tables["chronogram"] = dict(chronogram_templates("en"))
     tables["vigilance"] = TEMPLATES  # spec D11 §3, ruling R105: the constraints templates
+    tables["turns"] = dict.fromkeys(TURN_TEMPLATES, "")  # the row ids alone are read
     for suite, names in SUITE_PLACEHOLDERS.items():
         for pid in tables[suite]:
             assert not names & set(_properties(pid)), f"{suite}:{pid} has a parameter {names}"
@@ -661,3 +668,83 @@ def test_no_example_in_the_chronogram_template_is_a_passing_answer(pid: str) -> 
             for seed in range(5):
                 params = mint_chronogram(words, "en", seed).params
                 assert not check(pid, example, lang="en", **params).satisfied, (example, params)
+
+
+# --- the turns templates (spec D11 §5) ------------------------------------------------------
+#
+# The same guards over `data/turns.<lang>.toml`: one row, three parts. Each part's suite
+# placeholders are the window (`{words}`, `{ceiling}`); its omissions are the lipogram suite's.
+
+TURN_CASES: list[tuple[str, TurnPart]] = [
+    (pid, part) for pid in sorted(TURN_TEMPLATES) for part in TURN_PARTS
+]
+
+
+def test_the_turns_templates_are_the_lipogram_row_in_every_part() -> None:
+    assert sorted(TURN_TEMPLATES) == LIPOGRAM_IDS
+    assert all(sorted(parts) == sorted(TURN_PARTS) for parts in TURN_TEMPLATES.values())
+
+
+def _unnamed_turn_placeholders(pid: str, text: str) -> list[str]:
+    return sorted(set(placeholders(text)) - set(_properties(pid)) - SUITE_PLACEHOLDERS["turns"])
+
+
+@pytest.mark.parametrize(("pid", "part"), TURN_CASES)
+def test_every_turns_placeholder_names_a_parameter_or_the_window(pid: str, part: TurnPart) -> None:
+    text = TURN_TEMPLATES[pid][part]
+    assert not _unnamed_turn_placeholders(pid, text)
+    assert SUITE_PLACEHOLDERS["turns"] <= set(placeholders(text)), "each part states its window"
+
+
+def test_the_turns_placeholder_guard_names_an_unknown_placeholder() -> None:
+    """Red-proof: a placeholder naming neither a parameter nor an end of the window fails."""
+    text = "Continue with {words} to {ceiling} words, never {forbidden} nor {earlier}."
+    assert _unnamed_turn_placeholders(LIPOGRAM_ROW, text) == ["earlier"]
+
+
+@pytest.mark.parametrize(("pid", "part"), TURN_CASES)
+def test_every_turns_parameter_is_stated_or_listed_as_omitted(pid: str, part: TurnPart) -> None:
+    assert not _unexplained_lipogram(pid, TURN_TEMPLATES[pid][part]), (pid, part)
+
+
+def test_the_turns_suite_mints_exactly_the_parameters_its_templates_state() -> None:
+    for part in TURN_PARTS:
+        names, _ = placeholder_schemas(LIPOGRAM_ROW, "en", "turns", part=part)
+        assert names == ("forbidden",), "the window is no drawn parameter"
+    assert (
+        set(mint_conversation("en", 1).params) == set(mint_control("en", 1).params) == {"forbidden"}
+    )
+
+
+def test_a_template_part_is_the_turns_suites_alone() -> None:
+    for suite in SUITES:
+        if suite != "turns":
+            with pytest.raises(ValueError, match="part"):
+                template(LIPOGRAM_ROW, "en", suite, part="opening")
+    with pytest.raises(ValueError, match="part"):
+        template(LIPOGRAM_ROW, "en", "turns")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '[en]\nconsonantal_lipogram = "Write."\n',
+        '[en.consonantal_lipogram]\nopening = "a"\ncontinuation = "b"\n',
+        '[en.consonantal_lipogram]\nopening = "a"\ncontinuation = "b"\ncontrol = "c"\nx = "d"\n',
+        '[en.consonantal_lipogram]\nopening = "a"\ncontinuation = ""\ncontrol = "c"\n',
+        '[de.consonantal_lipogram]\nopening = "a"\ncontinuation = "b"\ncontrol = "c"\n',
+    ],
+)
+def test_a_malformed_turns_template_file_is_refused_on_load(text: str) -> None:
+    with pytest.raises(MalformedTemplateFile):
+        parse_turn_templates(text, "en", "turns.en.toml")
+
+
+@pytest.mark.parametrize(("pid", "part"), TURN_CASES)
+def test_no_example_in_a_turns_template_is_a_passing_answer(pid: str, part: TurnPart) -> None:
+    for example in template_examples(TURN_TEMPLATES[pid][part]):
+        for seed in range(5):
+            conversation = mint_conversation("en", seed)
+            tasks = [turn_instance(conversation, t) for t in range(1, 5)]
+            for task in [*tasks, mint_control("en", seed)]:
+                assert not check(pid, example, lang="en", **task.params).satisfied, example

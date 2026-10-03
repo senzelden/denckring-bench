@@ -51,6 +51,13 @@ then the fence instruction: a pool row's prompt at medium or hard, at the suite'
 repair feedback is the constraints suite's. The rows' templates, the floor line and the drawing
 constants are versioned by `VIGILANCE_TEMPLATE_VERSION`.
 
+A turns instance (spec D11 §5) is one turn of a conversation or its control, rendered from the
+suite's template for its part (`data/turns.<lang>.toml`, `turns.part_of`) with the letters it
+names (`turns.stated_letters`: a later turn only the one it adds) and its window as `{words}` and
+`{ceiling}`, then the fence instruction. A turn's earlier prompts and answers are the
+conversation's history, never repeated in its prompt. The suite has no repair. The templates,
+with the drawing constants, are versioned by `TURNS_TEMPLATE_VERSION`.
+
 Every suite's score feedback has three modes (spec D11 §4, `FeedbackMode`). `located`, the
 default, is everything above, unchanged. `count` keeps the suite's lead and score lines (a
 composite's per-constraint lines too) and replaces the violation lines with one line per rule
@@ -75,6 +82,9 @@ from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR, LengthV
 from denckring_bench.lipograms import ceiling_words, floor_words, ladder_of
 from denckring_bench.mint import Instance
 from denckring_bench.templates import render_hint
+from denckring_bench.turns import ceiling_words as turn_ceiling
+from denckring_bench.turns import floor_words as turn_floor
+from denckring_bench.turns import part_of, stated_letters
 
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
@@ -135,6 +145,11 @@ CHRONOGRAM_TEMPLATE_VERSION: str = "1"
 #: "2": tautogram initials leave at least 100 words, letter-bank witnesses are words (R110).
 #: It moves with `PROMPT_TEMPLATE_VERSION` whenever one of the six rows' templates changes.
 VIGILANCE_TEMPLATE_VERSION: str = "2"
+
+#: Bump whenever the turns template file (`data/turns.<lang>.toml`), the letters' rendering, the
+#: turns wrapper or the drawing constants (`turns.constants`) change (spec D11 §5); a turns run's
+#: manifest records it. A test pins it to them.
+TURNS_TEMPLATE_VERSION: str = "1"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -272,6 +287,8 @@ def render_prompt(instance: Instance | Composite) -> str:
         return _render_lipogram(instance)
     if instance.suite == "chronogram":
         return _render_chronogram(instance)
+    if instance.suite == "turns":
+        return _render_turn(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     # A vigilance row states its floor as a floored pool row does (spec D11 §3, ruling R105).
@@ -315,6 +332,20 @@ def _render_chronogram(instance: Instance) -> str:
         instance.params,
         suite="chronogram",
         stated={"words": instance.words},
+    )
+    return f"{task}\n\n{_fence_instruction(instance.lang)}"
+
+
+def _render_turn(instance: Instance) -> str:
+    """One turn of a conversation, or its control, from the suite's template for its part,
+    naming the letters it states and its window (spec D11 §5)."""
+    task = render_hint(
+        instance.procedure_id,
+        instance.lang,
+        {"forbidden": stated_letters(instance)},
+        suite="turns",
+        stated={"words": turn_floor(instance), "ceiling": turn_ceiling(instance)},
+        part=part_of(instance),
     )
     return f"{task}\n\n{_fence_instruction(instance.lang)}"
 
