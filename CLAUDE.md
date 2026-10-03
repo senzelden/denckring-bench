@@ -71,6 +71,11 @@ snapshot `tests/data/lipogram-snapshot.json` pins the draws and prompts to that 
 drawing constants include a digest of the everyday lexicon, so new upstream word data fails it
 too: bump the version and append to the snapshot history, never rewrite it.
 
+The positions template is in `src/denckring_bench/data/positions.en.toml`, versioned by
+`POSITIONS_TEMPLATE_VERSION`, held to `telestich` and `acrostic` by the same guards (spec D11 §6)
+and pinned by `tests/data/positions-snapshot.json`. Its word rule is `LanguagePack.word_spans`',
+which no API promises, so re-check the template's claims against each release.
+
 The `violation.rule` strings are not a published API either. `src/denckring_bench/data/
 failure_classes.toml` maps every rule a pool row, a transform row or the lipogram row can emit to
 a failure class (spec D5; ruling R71); re-check it per release. The lipogram suite's
