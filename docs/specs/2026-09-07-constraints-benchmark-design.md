@@ -895,9 +895,10 @@ pass by turn, retention (R122), the control's pass@1. No repair (R119).
 
 **6. Word positions.** `--suite positions`: `telestich(unit="word")` against `acrostic(unit="word")`
 over a 40- or 60-letter target, the text exactly as many words as the target has letters. Target
-letters come from those with at least 9 word-final (telestich) or word-initial (acrostic)
-lexicon words; the witness is one such word per letter. Aggregates by kind and target length; the
-gap between the two kinds is the tokenisation effect.
+letters come from those with at least 9 word-final and at least 9 word-initial lexicon words,
+and one seed gives both kinds the same target (amended 2026-10-03, R132); the witness is one
+word per letter with that letter in the kind's position. Aggregates by kind and target length;
+the gap between the two kinds is the tokenisation effect.
 
 **Versioning.** Each new suite has its own template file and version and a committed snapshot
 with an append-only history, as D9 and D10. Defaults (`--suite constraints`, `--ladder size`,
@@ -1316,7 +1317,7 @@ interval), `paired_gap` and `paired_gap_by_length`. `witness_fake` passes everyt
 kind's position, so every answer fails with one `wrong_letter` and its words.
 `taxonomy.positions_rules` scans both rows in their own right (all three rules were mapped).
 Rulings:
-- **R126, each kind draws from its own letters,** as §6 says. At denckring-en-data 0.3.1 that is
+- **R126, superseded by R132.** Each kind drew from its own letters, as §6 then said. At denckring-en-data 0.3.1 that is
   19 word-final letters (no b, i, j, q, u, v, z) against 24 word-initial (no x, z). So the i-th
   telestich and acrostic share an instance seed but not a target: the paired gap compares the
   kinds over the same seeds and lengths, not the same letters. Drawing both from the 18 letters
