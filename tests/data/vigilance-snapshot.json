@@ -1,11 +1,12 @@
 {
- "vigilance_template_version": "1",
+ "vigilance_template_version": "2",
  "history": {
-  "vigilance_template_version=1": "7803cffe7dc5d0e89a123bd59f050475906eaa860fab6a2ef513f4a4d8a611ee"
+  "vigilance_template_version=1": "7803cffe7dc5d0e89a123bd59f050475906eaa860fab6a2ef513f4a4d8a611ee",
+  "vigilance_template_version=2": "b7b6fe4180af1a7f2e7c51e9fd6d40a668cd4f360a18e578ed96cbbd0f882ade"
  },
  "content": {
   "text": {
-   "templates_and_constants": "3c0ea4cc7e8eb7411c22e6151d461e37acbc418309dfcf59574be1e6ee3a1aea"
+   "templates_and_constants": "9574919d15c23ab6dcbdd5fee9143236ee623601d71453c295fe4d11087967fc"
   },
   "entries": [
    {
@@ -91,7 +92,7 @@
      "words": 150
     },
     "prompt": "Write using only the letters of \"adehinorst\", using every one of them at least once.\n\nWrite at least 150 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "55fc7c181fe03ee5c9dc9d8441cee19a7a248551565c41cf98548b408ccc1859"
+    "witness_sha256": "da06a7c6d80f726634ccc7fb8b30621fef8f21b876174c781f92c96e82d43b6b"
    },
    {
     "instance": {
@@ -108,7 +109,7 @@
      "words": 150
     },
     "prompt": "Write using only the letters of \"adehinrst\", using every one of them at least once.\n\nWrite at least 150 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "2ae8b1f0acef2efefbe66dfde071181c39743bcfd5856563504944ab0909b384"
+    "witness_sha256": "d854b3d9431dabb43be2380bdebbf22c394337bdeb219f7f4546215001f0242d"
    },
    {
     "instance": {
@@ -145,7 +146,7 @@
      "procedure_id": "tautogram",
      "lang": "en",
      "params": {
-      "initial": "d"
+      "initial": "f"
      },
      "seed": 1,
      "origin": "minted",
@@ -154,15 +155,15 @@
      "suite": "vigilance",
      "words": 150
     },
-    "prompt": "Write a passage in which every single word begins with the letter \"d\".\n\nWrite at least 150 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "7d88827a3f2608caea9fb81e6ff2d9db51d33cbd0f4f4766b8ab2750a8777f08"
+    "prompt": "Write a passage in which every single word begins with the letter \"f\".\n\nWrite at least 150 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "0c0ddfd2d220cc3a32e3a15171f8db7e507fbb2bd1cb2e4074c650febf636156"
    },
    {
     "instance": {
      "procedure_id": "tautogram",
      "lang": "en",
      "params": {
-      "initial": "b"
+      "initial": "e"
      },
      "seed": 2,
      "origin": "minted",
@@ -171,8 +172,8 @@
      "suite": "vigilance",
      "words": 150
     },
-    "prompt": "Write a passage in which every single word begins with the letter \"b\".\n\nWrite at least 150 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
-    "witness_sha256": "bd12e1f52e7fc492f1687e67edc79816ec093b19e7d9546f565e70fe38cc8067"
+    "prompt": "Write a passage in which every single word begins with the letter \"e\".\n\nWrite at least 150 words (numerals do not count).\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "witness_sha256": "3ceb863edd0270dd07bc15e3cfebaa5e386c9bcfce0236e7ffc05c645cd1eea9"
    },
    {
     "instance": {

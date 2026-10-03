@@ -877,7 +877,9 @@ choice of valued words summing to Y, checked at minting. Reports the total's dis
 `univocalic` (vowel a, e, i or o; u leaves too few words), `bivocalic`, `letter_bank` (banks of 8
 to 10 common letters, each leaving at least 100 lexicon words), `prisoners_constraint` and
 `tautogram`; `serial_lipogram` joins without a floor (its 26 parts fix the length). Each row's
-existing sampler, template and witness, with the suite's floor; aggregates `by_row`.
+existing sampler, template and witness, with the suite's floor; aggregates `by_row`. (Amended
+2026-10-03, R110: every draw leaves at least 100 lexicon words, so tautogram's initial is
+narrowed too.)
 
 **4. Feedback modes for repair.** `--feedback located|count|blind` (default `located`: today's
 feedback, byte-identical). `count` gives the score and the number of violations per rule and no
@@ -1059,7 +1061,7 @@ order, each `mint_vigilance(row, lang, instance_seed(seed, i))`; minted, easy, n
 (plan, CLI and manifest refuse the rest). An instance is `suite="vigilance"`, the row's own
 `params`, and `words` = 150 (`serial_lipogram`: unset), `word_floor` unset; `floor_of` is
 `words`. Proof: the row's `witnesses` construction built to `words` (`witnesses._target` reads
-it), checked by the row's checker and the floor at minting (`VigilanceMismatch`, never a
+it; a letter bank's is `vigilance.bank_witness`, R110), checked by the row's checker and the floor at minting (`VigilanceMismatch`, never a
 redraw). Record shape is the row's `levels.toml` shape, level proof `None`. The manifest records
 `vigilance_template_version`, `vigilance_constants`, `letter_frequencies_version` and
 `word_floor` = 150 (the floor its open rows had, as R79); a result refuses a record of a row
@@ -1077,12 +1079,14 @@ right. Rulings:
   file per suite), on the brief's preference: the suite still has its own version,
   `VIGILANCE_TEMPLATE_VERSION` "1", pinned to the six rows' template text, the floor line, the
   fence instruction and `vigilance.constants()` (the lexicon's SHA-256 included), and its own
-  snapshot `tests/data/vigilance-snapshot.json` (each row, seeds 1 and 2). Editing one of those
-  rows' constraints templates bumps both versions. Repair is the constraints feedback.
-- **R106, which draws are D11's.** `univocalic` draws its vowel from a, e, i, o and
-  `letter_bank` its bank (below), each from the suite's generator
-  (`"{seed}:vigilance:{row}:{lang}"`); every other row's params are `mint.mint`'s at the
-  instance seed, the constraints suite's for that seed (a test holds it). A bank: a size from 8
+  snapshot `tests/data/vigilance-snapshot.json` (each row, seeds 1 and 2). So the two versions
+  are not independent: editing one of those six rows' constraints templates moves
+  `PROMPT_TEMPLATE_VERSION` and `VIGILANCE_TEMPLATE_VERSION` together (a test holds the
+  vigilance pin to the constraints file's text). Repair is the constraints feedback.
+- **R106, which draws are the suite's.** `univocalic` draws its vowel from a, e, i, o,
+  `letter_bank` its bank (below) and, since R110, `tautogram` its initial, each from the suite's
+  generator (`"{seed}:vigilance:{row}:{lang}"`); the other three rows' params are `mint.mint`'s
+  at the instance seed, the constraints suite's for that seed (a test holds it). A bank: a size from 8
   to 10, then that many letters of `etaoinshrd` (the ten commonest in Lewand's table, a test
   holds it), sorted; redrawn at that size while it leaves under `MIN_WORDS` = 100 lexicon words
   or one of its letters is in none of them (so "use every letter" is met by everyday words),
@@ -1102,14 +1106,33 @@ right. Rulings:
   by the lipogram suite's checker (`consonantal_lipogram`) with the row's set gives its hits and
   letters, folded as D10's; a test holds each set to the row's checker (every letter in it, put
   once into the witness, is one violation of the row's rule, every other letter none) and the
-  counted hits to the row's own violations on ASCII text. Words are the floor verdict's.
-- **R108, tautogram keeps the pool's draw, x included.** Its sampler draws any letter, and x, y
-  and z start 0, 11 and 1 everyday words: the witness then reads the whole lexicon (xenon,
-  xylophone), which proves the instance but not that 150 words of it are prose. D11 keeps each
-  row's sampler, so this stands, and about 3 in 26 tautogram instances are of that kind; the
-  probe should read tautogram's pass@1 with it.
+  counted hits to the row's own violations on ASCII text. Words are the floor verdict's. On
+  accented text `prisoners_constraint` diverges: its checker counts an accented letter as tall
+  (the accent rises above the x-height), the lipogram checker folds it to its base letter, so
+  its counted hits may be fewer than its own violations ("é" is a violation and no hit; an
+  answer can fail with 0 hits). Verdicts are the row checker's either way; a test pins the
+  divergence (hits never exceed violations, a hit always fails the row). The other three rows
+  fold accents in their own checkers and agree.
+- **R108, superseded by R110.** It kept tautogram's pool draw (any letter), so x, y and z,
+  which start 0, 11 and 1 everyday words, were drawn and their witnesses read the whole
+  lexicon (xenophobe, xylene): proof of the instance, not of 150 words of prose.
 - **R109, `prisoners_constraint` has no parameter,** so its `n` instances differ only in seed
   and render one prompt; they are `n` samples of one task.
+
+Fix round 1 (review of V4, 2026-10-03):
+- **R110, every vigilance draw leaves at least `MIN_WORDS` = 100 everyday words** (controller's
+  ruling, amending D11 §3's "each row's existing sampler"). Tautogram draws its initial from
+  `vigilance.tautogram_initials`, the letters that start at least 100 lexicon words, computed
+  from the lexicon (a b c d e f h i l m o p r s t w at denckring-en-data 0.3.1; g, j, k, n, q,
+  u, v, x, y and z fall below), so its params no longer equal the constraints suite's at the
+  seed. The other rows already meet the rule (bivocalic pairs at least 310 words, prisoners
+  278, every serial-lipogram part far more); a test holds every row's draws to it, and every
+  witness to everyday words. The letter-bank witness is built from the bank's words alone
+  (`bank_witness`: a cover of the bank's letters first, then the rest, cycled to the floor),
+  not the bank string first. `VIGILANCE_TEMPLATE_VERSION` "2"; the snapshot history is
+  appended. The constants record the narrowed rows and the initials rule (not the letters,
+  which the lexicon's SHA-256 covers). A test holds each narrowed draw to vary across seeds
+  where more than one setting qualifies.
 
 ## Risks, stated rather than discovered later
 

@@ -11,16 +11,19 @@ medium or hard; `serial_lipogram` renders as at easy. So a vigilance prompt is a
 that already ran live, at another floor (ruling R105). The rows' text, the floor and the
 drawing constants are versioned together by `VIGILANCE_TEMPLATE_VERSION`.
 
-**Draws.** A row keeps its own easy sampler (`mint.mint` at the instance seed, so its params
-are the constraints suite's for that seed), except where D11 narrows it (ruling R106):
-`univocalic` draws its vowel from `UNIVOCALIC_VOWELS` (a, e, i, o; u leaves fewer than
-`MIN_WORDS` everyday words), and `letter_bank` draws a bank of 8 to 10 letters from
-`BANK_LETTERS`, the ten commonest English letters, redrawn while it leaves fewer than
-`MIN_WORDS` lexicon words or one of its letters is in none of them (`NoVigilanceDraw` after
-`MAX_ATTEMPTS`). Both draw from the suite's own generator (`vigilance_key`).
+**Draws.** Every draw leaves at least `MIN_WORDS` = 100 everyday words (ruling R110). A row
+keeps its own easy sampler (`mint.mint` at the instance seed, so its params are the constraints
+suite's for that seed), except where that rule narrows it (rulings R106, R110): `univocalic`
+draws its vowel from `UNIVOCALIC_VOWELS` (a, e, i, o; u leaves fewer than `MIN_WORDS` everyday
+words), `letter_bank` draws a bank of 8 to 10 letters from `BANK_LETTERS`, the ten commonest
+English letters, redrawn while it leaves fewer than `MIN_WORDS` lexicon words or one of its
+letters is in none of them (`NoVigilanceDraw` after `MAX_ATTEMPTS`), and `tautogram` draws its
+initial from `tautogram_initials`, the letters that start at least `MIN_WORDS` lexicon words.
+They draw from the suite's own generator (`vigilance_key`).
 
-**Proof (D4).** The row's construction in `witnesses` at the instance's floor, checked by the
-row's checker and the floor at minting; a failure raises `VigilanceMismatch`, never a redraw.
+**Proof (D4).** The row's construction in `witnesses` at the instance's floor (a letter bank's
+from its everyday words alone, `bank_witness`), checked by the row's checker and the floor at
+minting; a failure raises `VigilanceMismatch`, never a redraw.
 
 **Letter metrics.** The rows whose violations are forbidden letters of one fixed set over the
 whole text (`LETTER_ROWS`: univocalic, bivocalic, letter_bank, prisoners_constraint) report
@@ -32,6 +35,7 @@ hits and letters with the lipogram suite's checker on that set, so they count as
 import hashlib
 import json
 import random
+from itertools import cycle, islice
 from typing import Any
 
 from denckring import Lang, Report, check, get
@@ -71,8 +75,12 @@ BANK_LETTERS = "etaoinshrd"
 #: A bank's size, both ends included.
 BANK_SIZES: tuple[int, int] = (8, 10)
 
-#: A narrowed draw must leave at least this many everyday lexicon words to write with.
+#: Every draw must leave at least this many everyday lexicon words to write with (R110).
 MIN_WORDS = 100
+
+#: The rows whose draw the suite narrows to settings that leave `MIN_WORDS` words; every other
+#: row's pool draw already does (a test holds it).
+NARROWED: tuple[str, ...] = ("univocalic", "letter_bank", "tautogram")
 
 #: Bank draws below `MIN_WORDS` before minting gives up.
 MAX_ATTEMPTS = 100
@@ -107,6 +115,8 @@ def constants() -> dict[str, Any]:
         "bank_letters": BANK_LETTERS,
         "bank_sizes": list(BANK_SIZES),
         "min_words": MIN_WORDS,
+        "narrowed": list(NARROWED),
+        "tautogram_initials": "letters starting at least min_words lexicon words",
         "max_attempts": MAX_ATTEMPTS,
         "letter_rows": LETTER_ROWS,
         "word_band": WORD_BAND,
@@ -184,14 +194,26 @@ def draw_bank(rng: random.Random, lang: Lang) -> str:
     )
 
 
+def tautogram_initials(lang: Lang) -> tuple[str, ...]:
+    """The letters that start at least `MIN_WORDS` everyday lexicon words, in alphabet order."""
+    words = lexicon(lang)
+    return tuple(
+        c for c in get_pack(lang).alphabet() if sum(w.startswith(c) for w in words) >= MIN_WORDS
+    )
+
+
 def draw_params(procedure_id: str, lang: Lang, seed: int) -> dict[str, Any]:
-    """The row's parameters for `seed`: D11's narrowed draw for univocalic and letter_bank,
-    the row's own easy draw (`mint.mint`) for every other row."""
+    """The row's parameters for `seed`: the narrowed draw for a `NARROWED` row, the row's own
+    easy draw (`mint.mint`) for every other row."""
     rng = random.Random(vigilance_key(seed, procedure_id, lang))
     if procedure_id == "univocalic":
         return {"vowel": rng.choice(UNIVOCALIC_VOWELS)}
     if procedure_id == "letter_bank":
         return {"bank": draw_bank(rng, lang)}
+    if procedure_id == "tautogram":
+        if not (initials := tautogram_initials(lang)):
+            raise NoVigilanceDraw(f"no letter starts {MIN_WORDS} {lang} words")
+        return {"initial": rng.choice(initials)}
     return mint(procedure_id, lang, seed).params
 
 
@@ -221,8 +243,27 @@ def mint_vigilance(procedure_id: str, lang: Lang, seed: int) -> Instance:
     return instance
 
 
+def bank_witness(instance: Instance) -> str:
+    """A letter bank's construction from its everyday words alone: for each bank letter in
+    turn, the first word holding it not yet covered, then the rest of the bank's words, cycled
+    to the floor as one sentence. `usable_bank` guarantees every letter is in some word."""
+    bank = str(instance.params["bank"])
+    words = list(bank_words(bank, instance.lang))
+    cover: list[str] = []
+    for letter in bank:
+        if not any(letter in w for w in cover):
+            cover += [w for w in words if letter in w][:1]
+    ordered = cover + [w for w in words if w not in cover]
+    if not ordered or instance.words is None:
+        raise VigilanceMismatch(f"letter_bank {bank}: no words or no floor to build to")
+    return " ".join(islice(cycle(ordered), instance.words)) + "."
+
+
 def witness(instance: Instance) -> str:
-    """The row's construction (`witnesses.witness`) at the instance's floor."""
+    """The row's construction (`witnesses.witness`) at the instance's floor; a letter bank's
+    from words alone (`bank_witness`)."""
+    if instance.procedure_id == "letter_bank":
+        return bank_witness(instance)
     text = row_witness(instance)
     if text is None:
         raise VigilanceMismatch(f"{instance.procedure_id}: no witness for {instance.params}")
@@ -264,7 +305,11 @@ def forbidden_letters(instance: Instance) -> str | None:
 
 def letter_report(instance: Instance, text: str) -> Report:
     """`text` checked for the row's forbidden letters by the lipogram suite's checker: its
-    `forbidden_letter` hits and `letters` metric, counted as D10 counts them (ruling R107)."""
+    `forbidden_letter` hits and `letters` metric, counted as D10 counts them (ruling R107).
+    It folds an accented letter to its base letter; `prisoners_constraint`'s own checker counts
+    one as tall (the accent rises above the x-height), so on accented text the hits may be fewer
+    than that row's own violations ("é" is no hit here, a violation there).
+    """
     forbidden = forbidden_letters(instance)
     if forbidden is None:
         raise ValueError(f"{instance.procedure_id} is no letter row of the vigilance suite")

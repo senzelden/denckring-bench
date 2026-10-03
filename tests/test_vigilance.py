@@ -44,6 +44,7 @@ from denckring_bench.vigilance import (
     LETTER_ROWS,
     MAX_ATTEMPTS,
     MIN_WORDS,
+    NARROWED,
     ROWS,
     UNFLOORED,
     UNIVOCALIC_VOWELS,
@@ -57,6 +58,7 @@ from denckring_bench.vigilance import (
     letter_report,
     mint_vigilance,
     stray,
+    tautogram_initials,
     univocalic_words,
     usable_bank,
     vigilance_key,
@@ -67,8 +69,8 @@ from denckring_bench.vigilance import (
 #: Seeds per row the proof and the draw tests run over.
 PROOF_SEEDS = range(60)
 
-#: The rows that keep their own pool sampler (ruling R106).
-POOL_DRAWN = [pid for pid in ROWS if pid not in ("univocalic", "letter_bank")]
+#: The rows that keep their own pool sampler (rulings R106, R110).
+POOL_DRAWN = [pid for pid in ROWS if pid not in NARROWED]
 
 
 def test_the_constants_are_spec_d11s() -> None:
@@ -79,6 +81,7 @@ def test_the_constants_are_spec_d11s() -> None:
     assert (150, frozenset({"serial_lipogram"})) == (VIGILANCE_WORDS, UNFLOORED)
     assert UNIVOCALIC_VOWELS == ("a", "e", "i", "o")
     assert (BANK_SIZES, MIN_WORDS) == ((8, 10), 100)
+    assert NARROWED == ("univocalic", "letter_bank", "tautogram")
 
 
 def test_the_bank_letters_are_the_ten_commonest_in_english() -> None:
@@ -164,9 +167,87 @@ def test_exhausting_the_bank_draws_raises(monkeypatch: pytest.MonkeyPatch) -> No
     assert len(calls) == MAX_ATTEMPTS
 
 
+def _usable_words(instance: Instance) -> int:
+    """The everyday words that meet the instance's letter rule on their own (for a serial
+    lipogram, the fewest of any part's)."""
+    pack, words, params = get_pack("en"), lexicon("en"), instance.params
+    vowels = pack.vowels()
+    if instance.procedure_id == "univocalic":
+        return len(univocalic_words(params["vowel"], "en"))
+    if instance.procedure_id == "bivocalic":
+        return sum(
+            bool(set(w) & vowels) and set(w) & vowels <= set(params["vowels"]) for w in words
+        )
+    if instance.procedure_id == "letter_bank":
+        return len(bank_words(params["bank"], "en"))
+    if instance.procedure_id == "prisoners_constraint":
+        return sum(not any(pack.exceeds_x_height(c) for c in w) for w in words)
+    if instance.procedure_id == "tautogram":
+        return sum(w.startswith(params["initial"]) for w in words)
+    return min(sum(c not in w for w in words) for c in pack.alphabet())
+
+
+@pytest.mark.parametrize("pid", ROWS)
+def test_every_draw_leaves_enough_everyday_words(pid: str) -> None:
+    """Ruling R110: every vigilance draw leaves at least `MIN_WORDS` everyday words."""
+    for seed in PROOF_SEEDS:
+        instance = mint_vigilance(pid, "en", seed)
+        assert _usable_words(instance) >= MIN_WORDS, (pid, instance.params)
+
+
+def test_the_tautogram_initials_are_the_letters_starting_enough_words() -> None:
+    words = lexicon("en")
+    for letter in get_pack("en").alphabet():
+        enough = sum(w.startswith(letter) for w in words) >= MIN_WORDS
+        assert (letter in tautogram_initials("en")) == enough, letter
+    assert "x" not in tautogram_initials("en")
+    for seed in PROOF_SEEDS:
+        initial = mint_vigilance("tautogram", "en", seed).params["initial"]
+        rng = random.Random(vigilance_key(seed, "tautogram", "en"))
+        assert initial == rng.choice(tautogram_initials("en"))
+
+
+@pytest.mark.parametrize("pid", ["univocalic", "letter_bank", "tautogram"])
+def test_every_narrowed_draw_varies_across_seeds(pid: str) -> None:
+    """More than one setting qualifies for each narrowed row, so the draws must not collapse
+    to one (a 10-letter bank alone may: one bank qualifies)."""
+    params = [mint_vigilance(pid, "en", seed).params for seed in PROOF_SEEDS]
+    assert len({json.dumps(p, sort_keys=True) for p in params}) > 1
+    if pid == "letter_bank":
+        for size in range(BANK_SIZES[0], BANK_SIZES[1] + 1):
+            qualifying = [
+                b for b in ("".join(c) for c in combinations(sorted(BANK_LETTERS), size))
+                if usable_bank(b, "en")
+            ]  # fmt: skip
+            drawn = {p["bank"] for p in params if len(p["bank"]) == size}
+            assert drawn <= set(qualifying)
+            if len(qualifying) > 1:
+                assert len(drawn) > 1, size
+
+
+@pytest.mark.parametrize("pid", ROWS)
+def test_every_witness_is_built_from_everyday_words(pid: str) -> None:
+    """Ruling R110 and review M3: no witness reaches past the everyday lexicon, and a letter
+    bank's is words, not the bank string."""
+    words = set(lexicon("en"))
+    for seed in PROOF_SEEDS[:20]:
+        instance = mint_vigilance(pid, "en", seed)
+        used = set(witness(instance).replace(".", " ").split())
+        assert used <= words, (pid, sorted(used - words)[:5])
+
+
+def test_a_bank_witness_uses_every_bank_letter_before_it_repeats() -> None:
+    """Review M3: the cover comes first, so every bank letter is used whatever the floor."""
+    for seed in PROOF_SEEDS:
+        instance = mint_vigilance("letter_bank", "en", seed)
+        bank = instance.params["bank"]
+        head = witness(instance).rstrip(".").split()[: len(bank)]
+        assert set(bank) <= set("".join(head)), (bank, head)
+
+
 @pytest.mark.parametrize("pid", POOL_DRAWN)
 def test_every_other_row_draws_as_the_constraints_suite_does(pid: str) -> None:
-    """Ruling R106: only D11's two narrowed draws replace a pool sampler."""
+    """Rulings R106, R110: only the narrowed rows' draws replace a pool sampler."""
     for seed in PROOF_SEEDS[:20]:
         assert mint_vigilance(pid, "en", seed).params == mint(pid, "en", seed).params
 
@@ -269,8 +350,8 @@ def test_vigilance_text_and_draws_are_pinned_to_their_version() -> None:
     """The version covers the rows' text and the drawing constants; the draw and witness code
     are covered by the snapshot below."""
     assert (VIGILANCE_TEMPLATE_VERSION, _vigilance_digest()) == (
-        "1",
-        "3c0ea4cc7e8eb7411c22e6151d461e37acbc418309dfcf59574be1e6ee3a1aea",
+        "2",
+        "9574919d15c23ab6dcbdd5fee9143236ee623601d71453c295fe4d11087967fc",
     ), "vigilance text or draws changed: bump VIGILANCE_TEMPLATE_VERSION and update this pin"
 
 
@@ -354,6 +435,32 @@ def test_the_lipogram_checker_counts_the_rows_own_hits(pid: str) -> None:
             counted = letter_report(instance, text)
             hits = sum(v.rule == FORBIDDEN_LETTER for v in counted.violations)
             assert hits == sum(v.rule == LETTER_ROWS[pid] for v in own.violations), text
+
+
+def test_on_accented_text_prisoners_hits_may_be_fewer_than_its_violations() -> None:
+    """Ruling R107: the prisoners checker counts an accented letter as tall (its accent rises
+    above the x-height), the lipogram checker folds it to its base letter. The counted hits
+    never exceed the row's own violations, a counted hit always fails the row, and "é" is a
+    violation there and no hit here."""
+    instance = mint_vigilance("prisoners_constraint", "en", 1)
+    for text in ("a nice ease, ménage, é", "a nice é", "a nice ease", "ménage"):
+        own = check("prisoners_constraint", text, lang="en")
+        violations = sum(v.rule == LETTER_ROWS["prisoners_constraint"] for v in own.violations)
+        hits = sum(v.rule == FORBIDDEN_LETTER for v in letter_report(instance, text).violations)
+        assert hits <= violations and (hits == 0 or not own.satisfied), text
+    own = check("prisoners_constraint", "a nice é", lang="en")
+    assert not own.satisfied and letter_report(instance, "a nice é").satisfied
+
+
+def test_the_vigilance_pin_reads_the_constraints_template_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review M4: a vigilance row's template is the constraints file's (which
+    `PROMPT_TEMPLATE_VERSION` pins), and editing it moves the vigilance pin too."""
+    before = _vigilance_digest()
+    edited = {**templates("en"), "tautogram": "Write only words starting {initial}."}
+    monkeypatch.setitem(globals(), "templates", lambda lang: edited)
+    assert _vigilance_digest() != before
 
 
 def test_only_the_letter_rows_have_a_forbidden_set() -> None:

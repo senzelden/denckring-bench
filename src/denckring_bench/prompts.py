@@ -110,7 +110,9 @@ CHRONOGRAM_TEMPLATE_VERSION: str = "1"
 #: Bump whenever a vigilance row's constraints template, the floor line (`_WORD_FLOOR`), the
 #: fence instruction or the drawing constants (`vigilance.constants`) change (spec D11 §3,
 #: ruling R105); a vigilance run's manifest records it. A test pins it to them.
-VIGILANCE_TEMPLATE_VERSION: str = "1"
+#: "2": tautogram initials leave at least 100 words, letter-bank witnesses are words (R110).
+#: It moves with `PROMPT_TEMPLATE_VERSION` whenever one of the six rows' templates changes.
+VIGILANCE_TEMPLATE_VERSION: str = "2"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
