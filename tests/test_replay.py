@@ -2,7 +2,7 @@
 saved round 0. FakeModel only, no network."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -11,9 +11,18 @@ import pytest
 from anthropic.types import TextBlock
 from typer.testing import CliRunner
 
+from denckring_bench.chronograms import chronogram_rows
 from denckring_bench.cli import app
 from denckring_bench.composition import Task
-from denckring_bench.fakes import LocatingFake, locating_fake, stray_letter
+from denckring_bench.fakes import (
+    LocatingFake,
+    locating_fake,
+    misplaced_fake,
+    overshoot_fake,
+    stray_letter,
+    stray_letter_fake,
+    witness_fake,
+)
 from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.manifest import Manifest, RunResult, records_digest
@@ -30,6 +39,7 @@ from denckring_bench.models import (
     Turn,
     replay_turn,
 )
+from denckring_bench.positions import positions_rows
 from denckring_bench.prompts import FEEDBACK_MODES, is_feedback, render_prompt
 from denckring_bench.run import (
     REPLAY_MAY_DIFFER,
@@ -38,7 +48,10 @@ from denckring_bench.run import (
     replay_mismatch,
     run,
 )
+from denckring_bench.templates import Suite
 from denckring_bench.tiers import Row
+from denckring_bench.upstream import UpstreamSource
+from denckring_bench.vigilance import vigilance_rows
 
 PARAMS = SamplingParams(max_tokens=64)
 CLOCK = datetime(2026, 10, 3, tzinfo=UTC)
@@ -367,3 +380,93 @@ def test_cli_refuses_a_replay_that_does_not_fit(
     assert result.exit_code == 2
     assert message in result.output
     assert not out.exists() and not out.with_name(out.name + ".jsonl").exists()
+
+
+# --- every suite with repair, not only lipograms (final review M8) ----------------------------
+
+#: Each suite replay covers: its rows, the fake its answers fail with, and its own aggregate.
+SUITES: dict[Suite, tuple[Callable[[], list[Row]], Callable[[Sequence[Task]], FakeModel], str]] = {
+    "positions": (lambda: positions_rows("en")[0], misplaced_fake, "positions"),
+    "vigilance": (lambda: vigilance_rows("en")[0], stray_letter_fake, "vigilance"),
+    "chronogram": (lambda: chronogram_rows("en")[0], overshoot_fake, "chronogram"),
+}
+
+
+def _suite_run(suite: Suite, model: Any, **options: Any) -> RunResult:
+    rows, _, _ = SUITES[suite]
+    settings: dict[str, Any] = dict(
+        lang="en", seed=1, n=2, origin="minted", limit=None, excluded=[], clock=lambda: CLOCK,
+        suite=suite,
+    )  # fmt: skip
+    return run(rows(), model, PARAMS, **{**settings, **options})
+
+
+def _suite_source(suite: Suite, tmp_path: Path) -> RunResult:
+    """A single-turn run of `suite` whose every third answer fails, saved and loaded back."""
+    rows, failing, _ = SUITES[suite]
+    plan = plan_instances(rows(), lang="en", seed=1, n=2, origin="minted", suite=suite)
+    passing, broken = witness_fake(plan), failing(plan)
+    answers = {
+        render_prompt(task): (broken if index % 3 == 1 else passing)
+        .complete(render_prompt(task), params=PARAMS)
+        .text
+        for index, task in enumerate(plan)
+    }
+    return _saved(_suite_run(suite, FakeModel(answers.__getitem__, id="mixed")), tmp_path)
+
+
+def _repairs_only(prompt: str) -> str:
+    if not is_feedback(prompt):
+        raise AssertionError(f"a replayed round 0 called the model: {prompt[:40]!r}")
+    return "```\nstill wrong\n```"
+
+
+@pytest.mark.parametrize("suite", sorted(SUITES))
+def test_a_replay_reuses_every_first_answer_verbatim_and_regrades_it(
+    suite: Suite, tmp_path: Path
+) -> None:
+    """Ruling R116 in every suite with repair: round 0 is the source's answers, copied
+    unchanged and graded afresh to the same verdicts, so the suite's own round-0 aggregates
+    (the paired gap, the letter metrics, the distance) are the source's."""
+    source = _suite_source(suite, tmp_path)
+    first = source.aggregates.pass_at_1
+    assert first is not None and 0 < first < 1
+    model = FakeModel(_repairs_only, id="mixed")
+    for mode in FEEDBACK_MODES:
+        replayed = _suite_run(suite, model, repair_rounds=1, feedback=mode, first_answers=source)
+        assert len(replayed.records) == len(source.records)
+        for ours, theirs in zip(replayed.records, source.records, strict=True):
+            assert (ours.instance, ours.prompt, ours.completion, ours.extraction) == (
+                theirs.instance,
+                theirs.prompt,
+                theirs.completion,
+                theirs.extraction,
+            )
+            assert (ours.report, ours.length) == (theirs.report, theirs.length)
+        own = SUITES[suite][2]
+        assert getattr(replayed.aggregates, own) == getattr(source.aggregates, own)
+        assert replayed.aggregates.repair_at_k[0] == source.aggregates.pass_at_1
+
+
+@pytest.mark.parametrize("suite", sorted(SUITES))
+@pytest.mark.parametrize("field", ["denckring_provenance", "upstream_source"])
+def test_a_replay_needs_the_sources_checker_in_every_suite(
+    suite: Suite, field: str, tmp_path: Path
+) -> None:
+    """Ruling R117 in every suite with repair: another checker would grade round 0 anew."""
+    source = _suite_source(suite, tmp_path)
+    other = (
+        {**(source.manifest.denckring_provenance or {}), "denckring": "0.0.0"}
+        if field == "denckring_provenance"
+        else UpstreamSource(direct_url={"url": "file:///elsewhere"}, git_head="0" * 40, dirty=True)
+    )
+    journal = tmp_path / "run.jsonl"
+    with pytest.raises(FirstAnswersMismatch, match=field):
+        _suite_run(
+            suite,
+            FakeModel(_repairs_only, id="mixed"),
+            repair_rounds=1,
+            first_answers=_manifest_change(source, **{field: other}),
+            journal=journal,
+        )
+    assert not journal.exists()
