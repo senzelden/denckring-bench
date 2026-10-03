@@ -436,10 +436,11 @@ def test_the_suite_has_one_row_proven_by_construction() -> None:
     assert rows == [] and [e.procedure_id for e in excluded] == [PROCEDURE_ID]
 
 
-def test_the_plan_is_n_instances_per_rung_from_the_instance_seeds() -> None:
+def test_the_plan_is_each_seeds_every_rung_in_turn() -> None:
+    """Ruling R134: seed-major, so one seed's rungs are adjacent and a limit keeps them."""
     plan = _plan(n=3, seed=7)
-    assert [i.words for i in plan] == [w for w in RUNGS for _ in range(3)]
-    assert plan == [mint_chronogram(w, "en", instance_seed(7, k)) for w in RUNGS for k in range(3)]
+    assert [i.words for i in plan] == [w for _ in range(3) for w in RUNGS]
+    assert plan == [mint_chronogram(w, "en", instance_seed(7, k)) for k in range(3) for w in RUNGS]
 
 
 @pytest.mark.parametrize("change", [{"level": "medium"}, {"compose": 2}, {"origin": "fixture"}])
@@ -495,7 +496,8 @@ def test_wrong_total_is_the_rule_the_installed_checker_emits() -> None:
 
 
 def test_the_distance_is_signed_and_absolute_medians_and_means() -> None:
-    """Answers totalling Y - 30, Y + 10, Y and Y + 200: each a witness for that total."""
+    """Answers totalling Y - 30, Y + 10, Y and Y + 200 in plan order (seed 0 at 100 and 150
+    words, then seed 1): each a witness for that total."""
     offsets = [-30, 10, 0, 200]
 
     def text(i: int, t: Instance) -> str:
@@ -511,8 +513,8 @@ def test_the_distance_is_signed_and_absolute_medians_and_means() -> None:
     assert distance.absolute_median == statistics.median(map(abs, offsets))
     assert agg.pass_at_1 == 0.25
     by_words = agg.chronogram.by_words
-    assert by_words["100"].distance.signed_mean == statistics.fmean(offsets[:2])
-    assert by_words["150"].distance.signed_mean == statistics.fmean(offsets[2:])
+    assert by_words["100"].distance.signed_mean == statistics.fmean(offsets[0::2])
+    assert by_words["150"].distance.signed_mean == statistics.fmean(offsets[1::2])
 
 
 def test_a_distance_needs_a_whole_total() -> None:

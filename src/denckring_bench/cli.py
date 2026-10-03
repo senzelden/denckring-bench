@@ -17,6 +17,7 @@ from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
 from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import LEVELS, Level
+from denckring_bench.limits import limit_refusal
 from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
 from denckring_bench.manifest import (
     Aggregates,
@@ -199,7 +200,14 @@ def run_command(
     ] = 1,
     lang: Annotated[str, typer.Option(help="Language code.")] = "en",
     limit: Annotated[
-        int | None, typer.Option(min=1, help="Run only the first N instances.")
+        int | None,
+        typer.Option(
+            min=1,
+            help="Run only the first N instances. A paired plan keeps whole groups, so N is a "
+            "multiple of one: 2 with --suite turns (a conversation and its control) or "
+            f"positions (both kinds), {len(RUNGS)} with --suite chronogram and {len(LENGTHS)} "
+            "with --ladder length (a seed's every rung).",
+        ),
     ] = None,
     num_gpu: Annotated[
         int | None,
@@ -403,12 +411,6 @@ def run_command(
     if turned and checked_level != "easy":
         # Spec D11 §5: not levelled; its lengths are its windows.
         raise typer.BadParameter("the turns suite is easy only", param_hint="--level")
-    if turned and limit is not None and limit % 2:
-        # Ruling R124: each conversation runs beside its control, so a limit counts pairs.
-        raise typer.BadParameter(
-            "with --suite turns, an even number: whole conversation-control pairs",
-            param_hint="--limit",
-        )
     if turned and repair_rounds:
         # Ruling R119: repair feedback would restate the letters the suite withholds.
         raise typer.BadParameter("the turns suite has no repair", param_hint="--repair-rounds")
@@ -421,15 +423,12 @@ def run_command(
     if positioned and checked_level != "easy":
         # Spec D11 §6: not levelled; its length is its target's.
         raise typer.BadParameter("the positions suite is easy only", param_hint="--level")
-    if positioned and limit is not None and limit % 2:
-        # Ruling R133: each telestich runs beside its seed's acrostic, so a limit counts pairs.
-        raise typer.BadParameter(
-            "with --suite positions, an even number: whole telestich-acrostic pairs",
-            param_hint="--limit",
-        )
     if checked_ladder != "size" and not lipograms:
         # Spec D11 §1: the ladder is the lipogram suite's.
         raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
+    if (why := limit_refusal(checked_suite, checked_ladder, limit)) is not None:
+        # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
+        raise typer.BadParameter(why, param_hint="--limit")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")

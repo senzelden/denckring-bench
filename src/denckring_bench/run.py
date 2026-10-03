@@ -71,6 +71,7 @@ from denckring_bench.levels import (
     levels_version,
     recorded_shape,
 )
+from denckring_bench.limits import check_limit
 from denckring_bench.lipograms import (
     LENGTHS,
     LIPOGRAM_WORDS,
@@ -270,14 +271,16 @@ def plan_instances(
     With `suite="lipograms"` (spec D10), `rows` is the suite's one row (`lipograms.
     lipogram_rows`) and the plan is `n` instances per rung, rungs in `lipograms.SIZES` order,
     each by `lipograms.mint_lipogram` from the same instance seeds; lipograms are minted, easy
-    and never composed. With `ladder="length"` (spec D11 §1) the rungs are `lipograms.LENGTHS`
-    instead, each by `lipograms.mint_length_lipogram`: the i-th instance of every rung forbids
-    the same set (ruling R95).
+    and never composed. With `ladder="length"` (spec D11 §1) the plan is, for each of `n`
+    instance seeds in turn, every rung in `lipograms.LENGTHS` order, each by `lipograms.
+    mint_length_lipogram`: one seed forbids the same set at every rung (ruling R95), and its
+    rungs are adjacent, so a `limit` keeps them whole (ruling R134).
 
     With `suite="chronogram"` (spec D11 §2), `rows` is the suite's one row (`chronograms.
-    chronogram_rows`) and the plan is `n` instances per rung, rungs in `chronograms.RUNGS` order,
-    each by `chronograms.mint_chronogram` from the same instance seeds: the i-th instance of
-    every rung asks for the same year. Chronograms are minted, easy and never composed.
+    chronogram_rows`) and the plan is, for each of `n` instance seeds in turn, every rung in
+    `chronograms.RUNGS` order, each by `chronograms.mint_chronogram`: one seed asks for the same
+    year at every rung, and its rungs are adjacent, so a `limit` keeps them whole (ruling R134).
+    Chronograms are minted, easy and never composed.
 
     With `suite="vigilance"` (spec D11 §3), `rows` are the suite's rows (`vigilance.
     vigilance_rows`) and the plan is `n` instances per row, rows in order, each by
@@ -286,7 +289,9 @@ def plan_instances(
     With `suite="turns"` (spec D11 §5), `rows` is the suite's one row (`turns.turns_rows`) and
     the plan is, for each of `n` instance seeds in turn, its conversation (`turns.
     mint_conversation`) then its control (`turns.mint_control`), so a `limit` keeps the pairs
-    whole (ruling R118); minted, easy and never composed.
+    whole (rulings R118, R124); minted, easy and never composed.
+
+    A `limit` on a paired plan must keep its groups whole (`limits.check_limit`).
 
     With `suite="positions"` (spec D11 §6), `rows` are the suite's kinds (`positions.
     positions_rows`) and the plan is, for each of `n` instance seeds in turn, each target length
@@ -308,8 +313,8 @@ def plan_instances(
         if ladder == "length":
             return [
                 mint_length_lipogram(words, lang, instance_seed(seed, index))
-                for words in LENGTHS
                 for index in range(n)
+                for words in LENGTHS
             ]
         return [
             mint_lipogram(size, lang, instance_seed(seed, index))
@@ -325,8 +330,8 @@ def plan_instances(
             return []
         return [
             mint_chronogram(words, lang, instance_seed(seed, index))
-            for words in RUNGS
             for index in range(n)
+            for words in RUNGS
         ]
     if suite == "vigilance":
         if origin != "minted" or compose != 1 or level != "easy":
@@ -766,13 +771,8 @@ def run(
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
-    if suite == "turns" and limit is not None and limit % 2:
-        # Ruling R124: a conversation is compared with its control, so a limit counts pairs.
-        raise ValueError(f"a turns limit is whole conversation-control pairs, even, not {limit}")
-    if suite == "positions" and limit is not None and limit % 2:
-        # Ruling R133: a telestich is compared with the acrostic of its seed, so a limit
-        # counts pairs.
-        raise ValueError(f"a positions limit is whole telestich-acrostic pairs, even, not {limit}")
+    # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
+    check_limit(suite, ladder, limit)
     if repair_rounds < 0:
         raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
     if feedback not in FEEDBACK_MODES:

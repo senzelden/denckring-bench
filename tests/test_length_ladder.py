@@ -317,7 +317,8 @@ def test_a_clean_run_passes_every_rung_and_slips_never() -> None:
 def test_by_words_is_each_rungs_wilson_and_letter_metrics() -> None:
     """One stray letter in every other answer: per rung, pass@1 one half with its Wilson
     interval, and the letter metrics over the rung's answers alone."""
-    fake = _answering(lambda i, t: stray_letter(t) if i % 2 else witness(t))
+    second = instance_seed(1, 1)
+    fake = _answering(lambda i, t: stray_letter(t) if t.seed == second else witness(t))
     result = _run(fake, n=2)
     assert result.aggregates.by_words is not None
     for words, rung in result.aggregates.by_words.items():
@@ -414,10 +415,11 @@ def test_a_size_run_has_no_length_aggregates() -> None:
 # --- the plan and the manifest --------------------------------------------------------------
 
 
-def test_the_plan_is_n_instances_per_length_from_the_instance_seeds() -> None:
+def test_the_plan_is_each_seeds_every_length_in_turn() -> None:
+    """Ruling R134: seed-major, so one seed's rungs are adjacent and a limit keeps them."""
     plan = _plan(n=3, seed=5)
-    assert [i.words for i in plan] == [w for w in LENGTHS for _ in range(3)]
-    assert [i.seed for i in plan] == [instance_seed(5, k) for _ in LENGTHS for k in range(3)]
+    assert [i.words for i in plan] == [w for _ in range(3) for w in LENGTHS]
+    assert [i.seed for i in plan] == [instance_seed(5, k) for k in range(3) for _ in LENGTHS]
 
 
 def test_only_the_lipogram_suite_has_a_length_ladder() -> None:

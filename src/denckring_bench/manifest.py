@@ -121,6 +121,7 @@ from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
 from denckring_bench.letters import LetterAvoidance, SlipRate, forbidden_hits
 from denckring_bench.levels import LengthVerdict, Level, Proof, Shape
+from denckring_bench.limits import group_size, limit_refusal, split_groups
 from denckring_bench.lipograms import (
     ceiling_words,
     floor_words,
@@ -431,6 +432,8 @@ class Manifest(BaseModel):
     first_answers_from: FirstAnswers | None = None
     #: `mint.word_source(lang, level)`; `None` for a fixture run, which draws no words.
     word_source: str | None
+    #: The first `limit` planned instances ran (`None`: all). In a paired plan it is a multiple
+    #: of one seed's group, so no pair or rung set is split (`limits`; rulings R124, R133, R134).
     limit: int | None
     #: UTC, ISO-8601, taken when the run started.
     started_at: str
@@ -579,6 +582,9 @@ class Manifest(BaseModel):
             raise ValueError("a vigilance run's constants list its rows, and its floor is theirs")
         self._check_turns()
         self._check_positions()
+        # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
+        if (why := limit_refusal(self.suite, self.lipogram_ladder, self.limit)) is not None:
+            raise ValueError(why)
         return self
 
     def _check_positions(self) -> None:
@@ -1851,6 +1857,19 @@ class RunResult(BaseModel):
             window = (floor_of(instance), ceiling_of(instance))
             if any(v is not None and (v.floor, v.ceiling) != window for v in verdicts):
                 raise ValueError(f"{_name(instance)}: a length verdict outside its window {window}")
+        return self
+
+    @model_validator(mode="after")
+    def _records_keep_whole_groups(self) -> "RunResult":
+        """In a paired plan (`limits`), the records are whole groups: each seed's pair, or its
+        every rung, all there or none (rulings R124, R133, R134), whatever the limit says."""
+        suite, ladder = self.manifest.suite, self.manifest.lipogram_ladder
+        if split := split_groups([r.instance for r in self.records], suite, ladder):
+            size = group_size(suite, ladder)
+            raise ValueError(
+                f"a {suite} run's records split a group of {size}: {split[:3]} "
+                "(a limit keeps every group whole)"
+            )
         return self
 
     def write(self, path: Path) -> None:
