@@ -35,8 +35,15 @@ Vigilance (spec D11 §3): `witness_fake` answers each vigilance instance with th
 proven by (`vigilance.witness`, at its row's floor, never cut), so a vigilance fake run passes
 everything. `stray_letter_fake` answers with `vigilance.stray`, that witness with one letter put
 before its first word that its row's checker fails, so every answer fails and meets its floor.
+
+Feedback modes (spec D11 §4): `locating_fake` answers first prompts as `stray_letter_fake` does
+and repairs only when told where: a repair prompt that gives character offsets gets the previous
+answer with the character at each offset removed, any other the previous answer unchanged. So
+its stray-letter answers are repaired in one round under `located` feedback and never under
+`count` or `blind`.
 """
 
+import re
 from collections import deque
 from collections.abc import Sequence
 
@@ -52,10 +59,11 @@ from denckring_bench.composition import (
     role,
     shared_vocabulary,
 )
+from denckring_bench.extract import extract
 from denckring_bench.levels import count_words
 from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.mint import Instance
-from denckring_bench.models import FakeModel
+from denckring_bench.models import FAKE_BACKEND, Completion, FakeModel, SamplingParams, Turn
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
 from denckring_bench.transforms import answer
@@ -271,3 +279,47 @@ def overshoot_fake(instances: Sequence[Task]) -> FakeModel:
         responses[render_prompt(instance)] = answer_text
 
     return _mapped_fake(responses, "overshoot-fake")
+
+
+#: Where a located feedback line places a violation (`prompts._FEEDBACK`'s `offset`).
+_OFFSET = re.compile(r"at character (\d+) of your text, counting from 0")
+
+
+class LocatingFake:
+    """A model that repairs only when told where (spec D11 §4): first prompts are answered by
+    `first`; a repair prompt gets the previous answer's extracted text with the character at
+    every offset the prompt names removed, in a fence, so a prompt naming none gets the previous
+    text back unchanged."""
+
+    backend = FAKE_BACKEND
+
+    def __init__(self, first: FakeModel, id: str = "locating-fake") -> None:
+        self.id = id
+        self._first = first
+
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
+        return self._first.complete(prompt, params=params)
+
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
+        if not history or not is_feedback(prompt):
+            return self._first.converse(history, prompt, params=params)
+        previous = history[-1].completion
+        text = extract(previous.text, stop_reason=previous.stop_reason).text or ""
+        for offset in sorted({int(m) for m in _OFFSET.findall(prompt)}, reverse=True):
+            text = text[:offset] + text[offset + 1 :]
+        answer = FakeModel(lambda _: f"```\n{text}\n```", id=self.id)
+        return answer.converse(history, prompt, params=params)
+
+
+def locating_fake(instances: Sequence[Task]) -> LocatingFake:
+    """`stray_letter_fake`'s first answers, repaired only by located feedback (`LocatingFake`)."""
+    return LocatingFake(stray_letter_fake(instances))

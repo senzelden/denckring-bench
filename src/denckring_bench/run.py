@@ -19,7 +19,9 @@ followed by up to K rounds of feedback in the same conversation, each rendered f
 `Report` and length verdict; an `empty` or `ambiguous` answer gets a fixed format message
 instead. A chain ends at the first attempt the bench passes, a `refused` one, a model error or an
 answer cut off at `max_tokens` (R44), or after K rounds; the instance's record, repairs
-included, is journalled once its chain is complete.
+included, is journalled once its chain is complete. The `feedback` mode (spec D11 §4) sets how
+much score feedback tells: `located` (the default), `count` or `blind`; format messages are the
+same in every mode.
 
 Every model call carries the instance's seed (`call_seed`), which a seeded backend (Ollama,
 ruling R57) sends to the model and the others ignore; the manifest records the rule
@@ -91,6 +93,8 @@ from denckring_bench.prompts import (
     CHRONOGRAM_TEMPLATE_VERSION,
     COMPOSITE_TEMPLATE_VERSION,
     FEEDBACK_LANGS,
+    FEEDBACK_MODE_TEMPLATE_VERSION,
+    FEEDBACK_MODES,
     FEEDBACK_TEMPLATE_VERSION,
     FORMAT_REPAIR_STATUSES,
     LIPOGRAM_LENGTH_TEMPLATE_VERSION,
@@ -98,6 +102,7 @@ from denckring_bench.prompts import (
     PROMPT_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
     VIGILANCE_TEMPLATE_VERSION,
+    FeedbackMode,
     render_composite_feedback,
     render_feedback,
     render_format_feedback,
@@ -353,14 +358,21 @@ def _completion(turn: Turn | None) -> Completion | None:
     return None if turn is None else turn.completion
 
 
-def _feedback(task: Task, reports: list[Report], length: LengthVerdict | None, text: str) -> str:
-    """The repair prompt for an answer, `text` its extraction, that the checkers failed."""
+def _feedback(
+    task: Task,
+    reports: list[Report],
+    length: LengthVerdict | None,
+    text: str,
+    mode: FeedbackMode = "located",
+) -> str:
+    """The repair prompt for an answer, `text` its extraction, that the checkers failed, in
+    feedback `mode` (spec D11 §4)."""
     if isinstance(task, Composite):
-        return render_composite_feedback(reports, task.lang, length)
+        return render_composite_feedback(reports, task.lang, length, mode)
     if task.suite == "transforms":
         # Ruling R73; review M1: offsets point into the model's own text, not the graded one.
-        return render_transform_feedback(_raw_offsets(reports[0], text), task.lang)
-    return render_feedback(reports[0], task.lang, length)
+        return render_transform_feedback(_raw_offsets(reports[0], text), task.lang, mode)
+    return render_feedback(reports[0], task.lang, length, mode)
 
 
 def _raw_offsets(report: Report, text: str) -> Report:
@@ -385,8 +397,15 @@ def _stored(task: Task, reports: list[Report] | None) -> _Stored:
 Chain = tuple[str, Attempt, list[RepairAttempt]]
 
 
-def _chain(task: Task, model: Model, params: SamplingParams, repair_rounds: int) -> Chain:
-    """The first prompt, its attempt, and the repair rounds that followed (spec D5)."""
+def _chain(
+    task: Task,
+    model: Model,
+    params: SamplingParams,
+    repair_rounds: int,
+    feedback_mode: FeedbackMode = "located",
+) -> Chain:
+    """The first prompt, its attempt, and the repair rounds that followed (spec D5), their
+    score feedback in `feedback_mode` (spec D11 §4)."""
     prompt = render_prompt(task)
     first = _attempt(task, model, [], prompt, params)
     turn, _, extraction, reports, length = first
@@ -398,7 +417,7 @@ def _chain(task: Task, model: Model, params: SamplingParams, repair_rounds: int)
             if passed(last, last_length):
                 break
             assert last_extraction is not None and last_extraction.text is not None
-            feedback = _feedback(task, last, last_length, last_extraction.text)
+            feedback = _feedback(task, last, last_length, last_extraction.text, feedback_mode)
         elif (
             last_extraction is not None
             and last_extraction.status in FORMAT_REPAIR_STATUSES
@@ -430,10 +449,16 @@ def _chain(task: Task, model: Model, params: SamplingParams, repair_rounds: int)
 
 
 def run_instance(
-    instance: Instance, row: Row, model: Model, params: SamplingParams, *, repair_rounds: int = 0
+    instance: Instance,
+    row: Row,
+    model: Model,
+    params: SamplingParams,
+    *,
+    repair_rounds: int = 0,
+    feedback: FeedbackMode = "located",
 ) -> InstanceRecord:
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
-        instance, model, params, repair_rounds
+        instance, model, params, repair_rounds, feedback
     )
     shape, proof = _shape_and_proof(instance)
     return InstanceRecord(
@@ -475,11 +500,12 @@ def run_composite(
     params: SamplingParams,
     *,
     repair_rounds: int = 0,
+    feedback: FeedbackMode = "located",
 ) -> InstanceRecord:
     """A composite's chain and record (spec D8): graded by every component's checker and the
     composite floor; its row fields describe the composite (`InstanceRecord`)."""
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
-        composite, model, params, repair_rounds
+        composite, model, params, repair_rounds, feedback
     )
     shapes = [recorded_shape(pid) for pid in composite.procedure_ids]
     return InstanceRecord(
@@ -506,11 +532,15 @@ def run_task(
     params: SamplingParams,
     *,
     repair_rounds: int = 0,
+    feedback: FeedbackMode = "located",
 ) -> InstanceRecord:
     """`run_instance` or `run_composite`, by the task's kind."""
     if isinstance(task, Composite):
-        return run_composite(task, rows, model, params, repair_rounds=repair_rounds)
-    return run_instance(task, rows[task.procedure_id], model, params, repair_rounds=repair_rounds)
+        return run_composite(
+            task, rows, model, params, repair_rounds=repair_rounds, feedback=feedback
+        )
+    row = rows[task.procedure_id]
+    return run_instance(task, row, model, params, repair_rounds=repair_rounds, feedback=feedback)
 
 
 def _utc_now() -> datetime:
@@ -548,6 +578,7 @@ def run(
     compose: int = 1,
     suite: Suite = "constraints",
     ladder: Ladder = "size",
+    feedback: FeedbackMode = "located",
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -560,12 +591,17 @@ def run(
     `"transforms"` runs the transform suite over transform `rows` (spec D9), `"lipograms"` the
     lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1),
     `"chronogram"` the chronogram suite over its one row (D11 §2), `"vigilance"` the vigilance
-    suite over its rows (D11 §3).
+    suite over its rows (D11 §3). `feedback` is the score feedback's mode (D11 §4); a mode
+    other than `located` needs repair rounds, since a single-turn run sends no feedback.
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
     if repair_rounds < 0:
         raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
+    if feedback not in FEEDBACK_MODES:
+        raise ValueError(f"feedback must be one of {FEEDBACK_MODES}, not {feedback!r}")
+    if feedback != "located" and not repair_rounds:
+        raise ValueError(f"feedback {feedback} needs repair rounds: no feedback is sent without")
     if repair_rounds and lang not in FEEDBACK_LANGS:
         # Before any model call: failing at the first repair would waste the answers paid for.
         raise ValueError(f"no feedback template for language {lang!r}")
@@ -638,6 +674,10 @@ def run(
             prompt_template_version=PROMPT_TEMPLATE_VERSION,
             repair_rounds=repair_rounds,
             feedback_template_version=FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
+            feedback_mode=None if feedback == "located" else feedback,
+            feedback_mode_template_version=(
+                None if feedback == "located" else FEEDBACK_MODE_TEMPLATE_VERSION
+            ),
             word_source=words if origin == "minted" else None,
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
@@ -671,7 +711,9 @@ def run(
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
         for instance in plan:
-            record = run_task(instance, by_id, model, params, repair_rounds=repair_rounds)
+            record = run_task(
+                instance, by_id, model, params, repair_rounds=repair_rounds, feedback=feedback
+            )
             records.append(record)
             if sink is not None:
                 sink.write(record.model_dump_json() + "\n")

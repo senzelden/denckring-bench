@@ -50,12 +50,22 @@ its parameters, then the levels' floor line at its floor (`Instance.words`) if i
 then the fence instruction: a pool row's prompt at medium or hard, at the suite's floor. Its
 repair feedback is the constraints suite's. The rows' templates, the floor line and the drawing
 constants are versioned by `VIGILANCE_TEMPLATE_VERSION`.
+
+Every suite's score feedback has three modes (spec D11 §4, `FeedbackMode`). `located`, the
+default, is everything above, unchanged. `count` keeps the suite's lead and score lines (a
+composite's per-constraint lines too) and replaces the violation lines with one line per rule
+and its number of violations, a missed floor or ceiling as its bench rule counted once: no
+offset, no found or expected value, no word count. `blind` is one fixed line, the same for every
+suite and every failure, and the fence instruction: no score, no rule, no constraint number. The
+format messages are the same in every mode. The `count` and `blind` text is versioned by
+`FEEDBACK_MODE_TEMPLATE_VERSION`.
 """
 
 import json
 import math
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from typing import Literal
 
 from denckring import Lang, Report, Violation
 
@@ -72,6 +82,18 @@ PROMPT_TEMPLATE_VERSION: str = "4"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
 FEEDBACK_TEMPLATE_VERSION: str = "5"
+
+#: How much a repair prompt tells (spec D11 §4): `located` (D5's feedback, every suite's as it
+#: was), `count` (the score and the violations per rule) or `blind` (only that the text fails).
+FeedbackMode = Literal["located", "count", "blind"]
+
+#: Every feedback mode, the default first.
+FEEDBACK_MODES: tuple[FeedbackMode, ...] = ("located", "count", "blind")
+
+#: Bump whenever the `count` or `blind` feedback text (`_FEEDBACK_MODES`) or the way they are
+#: laid out changes (spec D11 §4, ruling R113); recorded in the manifest of a run in either mode.
+#: `located` feedback is every suite's own, versioned as it was.
+FEEDBACK_MODE_TEMPLATE_VERSION: str = "1"
 
 #: Bump whenever the composite wrapper or the composite repair feedback text changes (ruling
 #: R61); recorded in a composite run's manifest. Single-row text is versioned above.
@@ -186,6 +208,21 @@ _COMPOSITE: dict[Lang, dict[str, str]] = {
     },
 }
 
+#: The `count` and `blind` feedback lines (spec D11 §4), every suite's. `count` keeps each
+#: suite's lead and score lines and gives one count line per rule in place of the violation
+#: lines; `blind` is the one line below and the fence instruction, whatever the suite or the
+#: failure (rulings R111, R112). Neither shows an offset, a found or an expected value.
+_FEEDBACK_MODES: dict[Lang, dict[str, str]] = {
+    "en": {
+        "blind": (
+            "A checker found that your text does not meet the task. Find what is wrong and "
+            "revise it."
+        ),
+        "count_one": "- rule {rule}: 1 violation",
+        "count_many": "- rule {rule}: {count} violations",
+    },
+}
+
 #: The format messages (ruling R41), by the extraction status they answer. Each starts with a line
 #: no score feedback starts with, so `is_feedback` tells them apart from a first prompt.
 _FORMAT_FEEDBACK: dict[Lang, dict[str, str]] = {
@@ -211,7 +248,9 @@ PROMPT_LANGS: tuple[Lang, ...] = tuple(lang for lang in _FENCE_INSTRUCTION if la
 
 #: The languages `render_feedback` can render.
 FEEDBACK_LANGS: tuple[Lang, ...] = tuple(
-    lang for lang in _FEEDBACK if lang in _FORMAT_FEEDBACK and lang in _FENCE_INSTRUCTION
+    lang
+    for lang in _FEEDBACK
+    if lang in _FORMAT_FEEDBACK and lang in _FENCE_INSTRUCTION and lang in _FEEDBACK_MODES
 )
 
 
@@ -340,24 +379,75 @@ def _violation_line(violation: Violation, text: dict[str, str]) -> str:
     return "- " + ", ".join(parts)
 
 
-def render_feedback(report: Report, lang: Lang, length: LengthVerdict | None = None) -> str:
+def render_feedback(
+    report: Report,
+    lang: Lang,
+    length: LengthVerdict | None = None,
+    mode: FeedbackMode = "located",
+) -> str:
     """The repair prompt for an answer the bench failed, from its `report` and its `length`
     verdict alone (ruling R31). A missed floor comes first, so the violation cap never hides it.
+    `mode` `count` lists the rules counted in place of the violations, `blind` none of it
+    (spec D11 §4).
     """
     text = _FEEDBACK.get(lang)
     if text is None:
         raise ValueError(f"no feedback template for language {lang!r}")
+    if mode == "blind":
+        return _blind_feedback(lang)
     instruction = _fence_instruction(lang)
     above = length is not None and length.above
     ceiling = _ceiling_text(lang) if above else {}
     lead = text["lead"] if not report.satisfied else ceiling.get("ceiling_lead", text["floor_lead"])
     lines = [lead, text["score"].format(score=_score(report, length))]
+    if mode == "count":
+        lines += _count_lines(lang, [*_length_rules(length), *_rules(report)])
+        return "\n".join(lines) + f"\n\n{instruction}"
     if length is not None and above:
         lines.append(_ceiling_violation_line(length, text, ceiling))
     elif length is not None and not length.met:
         lines.append(_floor_violation_line(length, text))
     lines += _violation_lines(report, text)
     return "\n".join(lines) + f"\n\n{instruction}"
+
+
+def _mode_text(lang: Lang) -> dict[str, str]:
+    text = _FEEDBACK_MODES.get(lang)
+    if text is None:
+        raise ValueError(f"no count or blind feedback for language {lang!r}")
+    return text
+
+
+def _blind_feedback(lang: Lang) -> str:
+    """The `blind` repair prompt (spec D11 §4, ruling R111): one line, whatever failed."""
+    return f"{_mode_text(lang)['blind']}\n\n{_fence_instruction(lang)}"
+
+
+def _rules(report: Report) -> list[str]:
+    return [v.rule for v in report.violations]
+
+
+def _length_rules(length: LengthVerdict | None) -> list[str]:
+    """The bench's own rule for a missed window, as the located feedback lists it."""
+    rule = None if length is None else length.rule
+    return [] if rule is None else [rule]
+
+
+def _count_lines(lang: Lang, rules: Iterable[str]) -> list[str]:
+    """One line per rule with its number of violations, in order of first appearance, at most
+    `MAX_FEEDBACK_VIOLATIONS` lines, then the rest counted (spec D11 §4)."""
+    text = _mode_text(lang)
+    counts = Counter(rules)
+    lines = [
+        text["count_one"].format(rule=rule)
+        if count == 1
+        else text["count_many"].format(rule=rule, count=count)
+        for rule, count in counts.items()
+    ]
+    shown = lines[:MAX_FEEDBACK_VIOLATIONS]
+    if hidden := len(lines) - len(shown):
+        shown.append(_FEEDBACK[lang]["more"].format(count=hidden))
+    return shown
 
 
 def _ceiling_text(lang: Lang) -> dict[str, str]:
@@ -398,21 +488,29 @@ def _violation_lines(report: Report, text: dict[str, str]) -> list[str]:
 
 
 def render_composite_feedback(
-    reports: Sequence[Report], lang: Lang, length: LengthVerdict | None = None
+    reports: Sequence[Report],
+    lang: Lang,
+    length: LengthVerdict | None = None,
+    mode: FeedbackMode = "located",
 ) -> str:
     """The repair prompt for a composite answer the bench failed, from its components'
     `reports` (in component order) and its `length` verdict alone: the lead, the composite
     score, a missed floor, then each constraint by number, met or with its score and
-    violations."""
+    violations. `mode` `count` counts each constraint's violations per rule, still by number
+    (ruling R112); `blind` names no constraint (spec D11 §4)."""
     text = _FEEDBACK.get(lang)
     if text is None:
         raise ValueError(f"no feedback template for language {lang!r}")
     composite = _composite_text(lang)
+    if mode == "blind":
+        return _blind_feedback(lang)
     instruction = _fence_instruction(lang)
     satisfied = all(r.satisfied for r in reports)
     lead = composite["floor_lead"] if satisfied else composite["lead"]
     lines = [lead, composite["score"].format(score=_score(reports, length))]
-    if length is not None and not length.met:
+    if mode == "count":
+        lines += _count_lines(lang, _length_rules(length))
+    elif length is not None and not length.met:
         lines.append(_floor_violation_line(length, text))
     for number, report in enumerate(reports, start=1):
         if report.satisfied:
@@ -420,19 +518,29 @@ def render_composite_feedback(
             continue
         score = _score(report, None)
         lines.append(composite["unmet"].format(number=number, score=score))
-        lines += _violation_lines(report, text)
+        if mode == "count":
+            lines += _count_lines(lang, _rules(report))
+        else:
+            lines += _violation_lines(report, text)
     return "\n".join(lines) + f"\n\n{instruction}"
 
 
-def render_transform_feedback(report: Report, lang: Lang) -> str:
+def render_transform_feedback(report: Report, lang: Lang, mode: FeedbackMode = "located") -> str:
     """The repair prompt for a transform answer the bench failed (ruling R73): the lead, the
     score, then per violation its rule and, where the checker gives one, its character offset
     into the model's text; violations without an offset are one line per rule, counted. At most
-    `MAX_FEEDBACK_VIOLATIONS` lines, the rest counted. Nothing a model could copy."""
+    `MAX_FEEDBACK_VIOLATIONS` lines, the rest counted. Nothing a model could copy. `mode`
+    `count` gives every rule counted and no offset, `blind` neither (spec D11 §4)."""
     text = _TRANSFORM_FEEDBACK.get(lang)
     if text is None:
         raise ValueError(f"no transform feedback for language {lang!r}")
+    if mode == "blind":
+        return _blind_feedback(lang)
     instruction = _fence_instruction(lang)
+    if mode == "count":
+        head = [text["lead"], text["score"].format(score=_score(report, None))]
+        counted = _count_lines(lang, _rules(report))
+        return "\n".join(head + counted) + f"\n\n{instruction}"
     unplaced: Counter[str] = Counter(v.rule for v in report.violations if v.offset is None)
     lines: list[str] = []
     listed: set[str] = set()
@@ -474,4 +582,5 @@ def is_feedback(prompt: str) -> bool:
     leads += [text["lead"] for text in _TRANSFORM_FEEDBACK.values()]
     leads += [text["ceiling_lead"] for text in _CEILING_FEEDBACK.values()]
     leads += [line for text in _FORMAT_FEEDBACK.values() for line in text.values()]
+    leads += [text["blind"] for text in _FEEDBACK_MODES.values()]
     return any(prompt.startswith(lead + "\n") for lead in leads)

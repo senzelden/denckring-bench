@@ -69,6 +69,11 @@ the rows whose failures are forbidden letters, per row and pooled). Its manifest
 `vigilance_template_version`, `vigilance_constants` and `letter_frequencies_version`; every other
 run omits the first three, and that aggregate, from the JSON.
 
+**Feedback modes** (spec D11 §4). A run's repair rounds give `located` feedback (D5's) unless
+its manifest records `feedback_mode` `count` or `blind`, with `feedback_mode_template_version`;
+a located run omits both from the JSON. One run has one mode, so its `repair_at_k` is that
+mode's (`Manifest.feedback`); the modes compare across runs.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -102,6 +107,7 @@ from denckring_bench.lipograms import (
 )
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams
+from denckring_bench.prompts import FeedbackMode
 from denckring_bench.stats import wilson_interval
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.templates import Ladder
@@ -308,6 +314,13 @@ class Manifest(BaseModel):
     #: In a transform run it covers only the format messages; the score feedback is
     #: `transform_template_version`'s (ruling R73).
     feedback_template_version: str | None = None
+    #: The score feedback's mode (spec D11 §4): `count` or `blind`; `None`, and omitted from the
+    #: JSON, for `located` (D5's feedback) and every result written before modes. Needs
+    #: `repair_rounds`.
+    feedback_mode: Literal["count", "blind"] | None = None
+    #: `prompts.FEEDBACK_MODE_TEMPLATE_VERSION`, the `count` and `blind` text; with
+    #: `feedback_mode` only.
+    feedback_mode_template_version: str | None = None
     #: `mint.word_source(lang, level)`; `None` for a fixture run, which draws no words.
     word_source: str | None
     limit: int | None
@@ -393,6 +406,10 @@ class Manifest(BaseModel):
             "vigilance",
         ):
             raise ValueError("letter_frequencies_version goes with suite lipograms or vigilance")
+        if (self.feedback_mode is None) != (self.feedback_mode_template_version is None):
+            raise ValueError("feedback_mode and feedback_mode_template_version go together")
+        if self.feedback_mode is not None and not self.repair_rounds:
+            raise ValueError(f"feedback {self.feedback_mode} needs repair rounds")
         if self.suite is not None and self.compose is not None:
             raise ValueError(f"{self.suite} are not composed (spec D9, D10)")
         if self.suite == "lipograms" and self.level != "easy":
@@ -436,6 +453,11 @@ class Manifest(BaseModel):
         return self
 
     @property
+    def feedback(self) -> FeedbackMode:
+        """The run's feedback mode, `located` when none is recorded (spec D11 §4)."""
+        return self.feedback_mode or "located"
+
+    @property
     def lipogram_ladder(self) -> Ladder | None:
         """The lipogram ladder the run's records belong to (`size` for a lipogram result
         written before ladders); `None` outside the lipogram suite."""
@@ -449,6 +471,8 @@ class Manifest(BaseModel):
 
 
 _OPTIONAL_MANIFEST_FIELDS = (
+    "feedback_mode",
+    "feedback_mode_template_version",
     "compose",
     "composition_version",
     "composite_template_version",

@@ -31,7 +31,7 @@ from denckring_bench.models import (
     OllamaSetupError,
     SamplingParams,
 )
-from denckring_bench.prompts import PROMPT_LANGS
+from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
 from denckring_bench.run import Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
@@ -90,6 +90,13 @@ def _ladder(value: str) -> Ladder:
     if value not in LADDERS:
         raise typer.BadParameter(f"must be one of {', '.join(LADDERS)}", param_hint="--ladder")
     return value
+
+
+def _feedback(value: str) -> FeedbackMode:
+    for mode in FEEDBACK_MODES:
+        if mode == value:
+            return mode
+    raise typer.BadParameter(f"must be one of {', '.join(FEEDBACK_MODES)}", param_hint="--feedback")
 
 
 def _backend(value: str) -> str:
@@ -222,6 +229,14 @@ def run_command(
             "another API call per instance still unsatisfied.",
         ),
     ] = 0,
+    feedback: Annotated[
+        str,
+        typer.Option(
+            help="With --repair-rounds: what each round's feedback tells. located (default): "
+            "the score and each violation with its place and values; count: the score and the "
+            "number of violations per rule; blind: only that the text fails the task."
+        ),
+    ] = "located",
     compose: Annotated[
         int,
         typer.Option(
@@ -269,6 +284,10 @@ def run_command(
     checked_level = _level(level)
     checked_suite = _suite(suite)
     checked_ladder = _ladder(ladder)
+    checked_feedback = _feedback(feedback)
+    if checked_feedback != "located" and not repair_rounds:
+        # Spec D11 §4: a single-turn run sends no feedback, so the mode would do nothing.
+        raise typer.BadParameter("needs --repair-rounds", param_hint="--feedback")
     transforms = checked_suite == "transforms"
     lipograms = checked_suite == "lipograms"
     chronogram = checked_suite == "chronogram"
@@ -467,6 +486,7 @@ def run_command(
         compose=compose,
         suite=checked_suite,
         ladder=checked_ladder,
+        feedback=checked_feedback,
     )
     result.write(path)
     journal.unlink()
@@ -700,6 +720,7 @@ def _summary(result: RunResult, path: Path) -> None:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
         strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))
         typer.echo(
+            f"feedback={result.manifest.feedback} "
             f"{rates or 'repair@k=n/a'} {strict} repairs={agg.repairs} "
             f"repair unscored={agg.repair_unscored} repair truncated={agg.repair_truncated}"
         )
