@@ -832,6 +832,67 @@ scans the suite's row in its own right (`taxonomy.lipogram_rules`), and a test h
 as the suite calls it, to count every letter of `LETTERS` in lower case, upper case and an
 accented form, since the checker documents `forbidden` as consonants.
 
+### D11. Vigilance: length, counting, scope and self-correction (added 2026-10-03)
+
+**Why.** D10's runs say what Sonnet 5.5 fails: per-word letter vigilance. It slips about 1.5
+forbidden letters per 100 words, evenly through the text, on common words, whatever the thinking
+budget; answers of 200 words or more passed 0 of 16. D11 builds every axis that research round 2
+(2026-10-03) ranked as testing that weakness, each deterministic and each proven satisfiable at
+minting, so a paid probe of each can decide what stays in the headline. The user asked for all of
+them to be built (2026-10-03); none has been probed live yet, and the Validation section will say
+which survive.
+
+**Shared metric (all letter-avoidance suites).** Beside pass@1 (the headline, with its Wilson
+interval), every suite whose failures are forbidden letters reports **hits per 100 words** over
+all scored answers (with a Poisson interval) and the **avoidance ratio**, 1 − hits / expected hits,
+where expected hits are the answer's letter count times the summed English frequency of the
+forbidden letters (a published letter-frequency table, cited in `data/letter_frequencies.toml`).
+The ratio is comparable across sets and has a meaningful zero (a model ignoring the constraint).
+D10's `mean_forbidden_hits` stays for comparison with earlier runs.
+
+**1. The length ladder (lipogram suite).** `--ladder size` (the default: D10, byte-identical) or
+`--ladder length`: two-letter sets drawn as D10 draws them, at 75, 150, 300 and 600 words, each
+with a window of [W, ⌈1.1·W⌉] words, so a model cannot pad or run long. Above the window is the
+bench's `above_word_ceiling` (class `length`), as `below_word_floor` is below it. Aggregates add
+`by_length` and the fitted per-word slip rate λ (maximum likelihood over all scored answers'
+hits and words) with W50 = ln 2 / λ, the length at which pass@1 would be one half.
+
+**2. Chronograms at length.** `--suite chronogram`: "at least W words whose Roman-numeral letters
+total exactly Y", W in {100, 150}, Y drawn from 1000 to 3000, checked by `chronogram(year=Y)` and
+the floor. Proof: a seeded construction from numeral-free lexicon words plus a dynamic-programming
+choice of valued words summing to Y, checked at minting. Reports the total's distance from Y.
+
+**3. The vigilance suite.** `--suite vigilance`: the whole-alphabet letter rows at a 150-word floor:
+`univocalic` (vowel a, e, i or o; u leaves too few words), `bivocalic`, `letter_bank` (banks of 8
+to 10 common letters, each leaving at least 100 lexicon words), `prisoners_constraint` and
+`tautogram`; `serial_lipogram` joins without a floor (its 26 parts fix the length). Each row's
+existing sampler, template and witness, with the suite's floor; aggregates `by_row`.
+
+**4. Feedback modes for repair.** `--feedback located|count|blind` (default `located`: today's
+feedback, byte-identical). `count` gives the score and the number of violations per rule and no
+positions or values; `blind` says only that the text breaks the constraint. Repair@k is reported
+per mode; the manifest records the mode.
+
+**5. Accumulating turns.** `--suite turns`: one story over 4 turns of 80 to 100 words; turn t adds
+one forbidden letter and does not restate the earlier ones. Each turn is graded on its own text
+with the cumulative set; a conversation passes when every turn does. Controls: a single-turn
+instance with the final set at 320 words, minted with the same seed. The draw is D10's, so the
+final four-letter set leaves at least 250 words. Aggregates: conversation pass@1, pass by turn,
+the control's pass@1.
+
+**6. Word positions.** `--suite positions`: `telestich(unit="word")` against `acrostic(unit="word")`
+over a 40- or 60-letter target, the text exactly as many words as the target has letters. Target
+letters come from those with at least 9 word-final (telestich) or word-initial (acrostic)
+lexicon words; the witness is one such word per letter. Aggregates by kind and target length; the
+gap between the two kinds is the tokenisation effect.
+
+**Versioning.** Each new suite has its own template file and version and a committed snapshot
+with an append-only history, as D9 and D10. Defaults (`--suite constraints`, `--ladder size`,
+`--feedback located`) leave every existing prompt, instance and record byte-identical.
+
+**Not built:** lipograms crossed with frames (D8 measured no compounding) and positive letter
+constraints (saturated or memorised; research round 2).
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
