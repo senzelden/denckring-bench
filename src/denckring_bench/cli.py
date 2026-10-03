@@ -22,6 +22,7 @@ from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipog
 from denckring_bench.manifest import (
     Aggregates,
     Distance,
+    Manifest,
     PairedGap,
     PositionsCell,
     RunResult,
@@ -708,11 +709,8 @@ def _vigilance_summary(agg: Aggregates) -> None:
             f"row {name} floor={row.floor or 'none'}: scored={row.scored} "
             f"pass@1={_pct(row.pass_at_1)} ({_pct(row.pass_at_1_low)}-{_pct(row.pass_at_1_high)})"
         )
-        if (letters := row.letter_avoidance) is not None:
-            line += (
-                f" forbidden letters per 100 words={_pct(letters.hits_per_100_words)} "
-                f"avoidance ratio={_pct(letters.avoidance_ratio)}"
-            )
+        if row.letter_avoidance is not None:
+            line += f" forbidden letters {_letters(row.letter_avoidance)}"
         typer.echo(line)
     typer.echo(f"pass@1 95% Wilson interval={_pct(agg.pass_at_1_low)}-{_pct(agg.pass_at_1_high)}")
     if (letters := parts.letter_avoidance) is not None:
@@ -740,8 +738,13 @@ def _gap(gap: PairedGap) -> str:
         f"telestich={_pct(gap.telestich_pass_at_1)} gap={_signed(gap.pass_at_1_gap)} "
         f"score gap={_signed(gap.score_at_1_gap)} discordant: only acrostic passed="
         f"{gap.only_acrostic_passed} only telestich passed={gap.only_telestich_passed} "
-        f"McNemar exact p={_pct(gap.mcnemar_p)}"
+        f"McNemar exact p={_p(gap.mcnemar_p)}"
     )
+
+
+def _p(value: float) -> str:
+    """A p-value to 3 significant figures, so a small one never prints as 0.000 (review M7)."""
+    return f"{value:.3g}"
 
 
 def _positions_summary(agg: Aggregates) -> None:
@@ -853,6 +856,16 @@ def _words(value: float | None) -> str:
     return "unbounded" if value is None else f"{value:.0f}"
 
 
+def _has_length_rule(manifest: Manifest) -> bool:
+    """Whether the run grades a word floor or window (review M7): one floor for every open row
+    (`word_floor`), or one per rung, turn or control (the length ladder, chronogram, turns)."""
+    return (
+        manifest.word_floor is not None
+        or manifest.lipogram_ladder == "length"
+        or manifest.suite in ("chronogram", "turns")
+    )
+
+
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
     level = result.manifest.level
@@ -895,7 +908,7 @@ def _summary(result: RunResult, path: Path) -> None:
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
         f"extraction failure rate={_pct(agg.extraction_failure_rate)} truncated={agg.truncated}"
     )
-    if result.manifest.word_floor is not None:
+    if _has_length_rule(result.manifest):
         by_length = " ".join(
             f"{key}={b.scored}/{_pct(b.pass_at_1)}" for key, b in agg.by_length.items()
         )

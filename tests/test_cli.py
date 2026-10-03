@@ -12,7 +12,7 @@ from denckring_bench import composition as composition_module
 from denckring_bench import run as run_module
 from denckring_bench.cli import app
 from denckring_bench.fakes import PLACEHOLDER, golden_fake
-from denckring_bench.manifest import RunResult
+from denckring_bench.manifest import PairedGap, RunResult
 from denckring_bench.mint import Instance, from_fixture, mintable_pool
 from denckring_bench.models import (
     FAKE_BACKEND,
@@ -532,3 +532,62 @@ def test_a_live_turns_run_counts_a_call_per_turn(path_install: list[str], tmp_pa
     result = CliRunner().invoke(app, [*args, "--allow-unreleased-upstream"])
     assert result.exit_code == 0, result.output
     assert "planned: 4 instances against claude-sonnet-5-5 (10 real API calls)" in result.output
+
+
+# --- summaries alike across suites (final review M7) -----------------------------------------
+
+#: One small fake run per suite and ladder, and the flags that make it.
+SUITE_RUNS: dict[str, list[str]] = {
+    "constraints-easy": ["--limit", "4"],
+    "constraints-medium": ["--level", "medium", "--limit", "4"],
+    "transforms": ["--suite", "transforms", "--limit", "2"],
+    "lipograms-size": ["--suite", "lipograms"],
+    "lipograms-length": ["--suite", "lipograms", "--ladder", "length"],
+    "chronogram": ["--suite", "chronogram"],
+    "vigilance": ["--suite", "vigilance"],
+    "turns": ["--suite", "turns"],
+    "positions": ["--suite", "positions"],
+}
+
+
+def _fake_summary(tmp_path: Path, args: list[str]) -> tuple[str, RunResult]:
+    out = tmp_path / "r.json"
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", *args, "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    return result.output, RunResult.load(out)
+
+
+@pytest.mark.parametrize("name", sorted(SUITE_RUNS))
+def test_the_length_met_line_prints_wherever_a_length_is_graded(tmp_path: Path, name: str) -> None:
+    """The checker-against-length line prints exactly when some answer was graded against a
+    floor or window, so a length failure and a checker failure read apart in every suite."""
+    output, result = _fake_summary(tmp_path, SUITE_RUNS[name])
+    graded = any(r.length is not None for r in result.records)
+    assert ("length met rate=" in output) == graded
+
+
+def test_a_vigilance_letter_row_prints_its_letter_metrics_intervals(tmp_path: Path) -> None:
+    output, result = _fake_summary(tmp_path, SUITE_RUNS["vigilance"])
+    parts = result.aggregates.vigilance
+    assert parts is not None
+    lines = {line.split()[1]: line for line in output.splitlines() if line.startswith("row ")}
+    letter_rows = [name for name, row in parts.by_row.items() if row.letter_avoidance]
+    assert letter_rows
+    for name in letter_rows:
+        letters = parts.by_row[name].letter_avoidance
+        assert letters is not None
+        pct = cli_module._pct
+        hits = f"({pct(letters.hits_per_100_words_low)}-{pct(letters.hits_per_100_words_high)};"
+        ratio = f"({pct(letters.avoidance_ratio_low)}-{pct(letters.avoidance_ratio_high)})"
+        assert hits in lines[name] and ratio in lines[name]
+
+
+@pytest.mark.parametrize(
+    ("p", "shown"), [(0.0002, "0.0002"), (0.0123456, "0.0123"), (0.5, "0.5"), (1.0, "1")]
+)
+def test_a_small_mcnemar_p_never_prints_as_zero(p: float, shown: str) -> None:
+    gap = PairedGap(
+        pairs=20, acrostic_pass_at_1=0.9, telestich_pass_at_1=0.1, pass_at_1_gap=0.8,
+        score_at_1_gap=0.5, only_acrostic_passed=16, only_telestich_passed=0, mcnemar_p=p,
+    )  # fmt: skip
+    assert f"McNemar exact p={shown}" in cli_module._gap(gap)
