@@ -1053,6 +1053,64 @@ Rulings:
   (passes at 0), signed (above Y positive) and absolute, median and mean, overall and per rung; a
   `total` that is no whole number is refused.
 
+**Built 2026-10-03 (V4: the vigilance suite).** `vigilance.py`. `--suite vigilance` (`Suite`
+gains `vigilance`): `n` instances per row from the instance seeds, rows in `vigilance.ROWS`
+order, each `mint_vigilance(row, lang, instance_seed(seed, i))`; minted, easy, not composed
+(plan, CLI and manifest refuse the rest). An instance is `suite="vigilance"`, the row's own
+`params`, and `words` = 150 (`serial_lipogram`: unset), `word_floor` unset; `floor_of` is
+`words`. Proof: the row's `witnesses` construction built to `words` (`witnesses._target` reads
+it), checked by the row's checker and the floor at minting (`VigilanceMismatch`, never a
+redraw). Record shape is the row's `levels.toml` shape, level proof `None`. The manifest records
+`vigilance_template_version`, `vigilance_constants`, `letter_frequencies_version` and
+`word_floor` = 150 (the floor its open rows had, as R79); a result refuses a record of a row
+the constants do not list, off its row's floor, or with a ceiling. Aggregates: pass@1's Wilson
+interval and `vigilance`: `by_row` (each row's `Breakdown`, floor, Wilson interval and, for a
+letter row, the shared letter metrics) and the letter rows pooled. `witness_fake` passes
+everything; `stray_letter_fake` puts before the witness's first word the first letter its
+row's checker fails (`vigilance.stray`). `taxonomy.vigilance_rules` scans the rows in their own
+right. Rulings:
+- **R105, the constraints templates and the levels' floor line, no template file of its own.**
+  A floored row's prompt is its constraints template, "Write at least 150 words (numerals do not
+  count).", then the fence instruction: exactly a floored pool instance's prompt at medium or
+  hard, so the rows that already ran live are asked the same thing at another floor;
+  `serial_lipogram`'s is its easy constraints prompt. This departs from "Versioning" (a template
+  file per suite), on the brief's preference: the suite still has its own version,
+  `VIGILANCE_TEMPLATE_VERSION` "1", pinned to the six rows' template text, the floor line, the
+  fence instruction and `vigilance.constants()` (the lexicon's SHA-256 included), and its own
+  snapshot `tests/data/vigilance-snapshot.json` (each row, seeds 1 and 2). Editing one of those
+  rows' constraints templates bumps both versions. Repair is the constraints feedback.
+- **R106, which draws are D11's.** `univocalic` draws its vowel from a, e, i, o and
+  `letter_bank` its bank (below), each from the suite's generator
+  (`"{seed}:vigilance:{row}:{lang}"`); every other row's params are `mint.mint`'s at the
+  instance seed, the constraints suite's for that seed (a test holds it). A bank: a size from 8
+  to 10, then that many letters of `etaoinshrd` (the ten commonest in Lewand's table, a test
+  holds it), sorted; redrawn at that size while it leaves under `MIN_WORDS` = 100 lexicon words
+  or one of its letters is in none of them (so "use every letter" is met by everyday words),
+  `NoVigilanceDraw` after 100 (the CLI ends before any call). With a pool of ten letters a
+  10-letter bank is always `adehinorst` (313 words); 9 of 10 nine-letter and 25 of 45
+  eight-letter banks clear the floor. u leaves 74 univocalic lexicon words, the others 181 to
+  323: the same 100-word floor would drop exactly u.
+- **R107, the letter rows and how they are counted.** The rows whose violations are forbidden
+  letters of one fixed set over the whole text get D11's shared metrics: `univocalic` and
+  `bivocalic` (`foreign_vowel`; the vowels outside the allowed ones), `letter_bank`
+  (`letter_outside_bank`; the letters outside the bank) and `prisoners_constraint`
+  (`tall_or_deep_letter`; the pack's twelve tall or deep letters, the ones its prompt names).
+  Not `tautogram` (`wrong_initial` is a word's initial, not a letter's presence),
+  `letter_bank`'s `unused_bank_letter` (a missing letter, not a forbidden one) or
+  `serial_lipogram` (a different letter per part, and no floor, so no word count). Two of the
+  four report no `letters` metric, so every letter row is counted alike: the answer re-checked
+  by the lipogram suite's checker (`consonantal_lipogram`) with the row's set gives its hits and
+  letters, folded as D10's; a test holds each set to the row's checker (every letter in it, put
+  once into the witness, is one violation of the row's rule, every other letter none) and the
+  counted hits to the row's own violations on ASCII text. Words are the floor verdict's.
+- **R108, tautogram keeps the pool's draw, x included.** Its sampler draws any letter, and x, y
+  and z start 0, 11 and 1 everyday words: the witness then reads the whole lexicon (xenon,
+  xylophone), which proves the instance but not that 150 words of it are prose. D11 keeps each
+  row's sampler, so this stands, and about 3 in 26 tautogram instances are of that kind; the
+  probe should read tautogram's pass@1 with it.
+- **R109, `prisoners_constraint` has no parameter,** so its `n` instances differ only in seed
+  and render one prompt; they are `n` samples of one task.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
