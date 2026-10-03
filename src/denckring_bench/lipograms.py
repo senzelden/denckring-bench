@@ -146,7 +146,10 @@ def ceiling_words(instance: Instance) -> int | None:
 
 
 def ladder_of(instance: Instance) -> Ladder:
-    """The ladder a lipogram instance belongs to: `length` when it carries a rung."""
+    """The ladder a lipogram instance belongs to: `length` when it carries a rung. Any other
+    instance is refused: a chronogram carries a rung too (`words`), but no ladder."""
+    if instance.suite != "lipograms":
+        raise ValueError(f"only a lipogram instance has a ladder, not a {instance.suite} one")
     return "size" if instance.words is None else "length"
 
 

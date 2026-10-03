@@ -1034,10 +1034,12 @@ everything; `overshoot_fake` prefixes an "i", failing every answer by +1 with th
 Rulings:
 - **R100, no ceiling.** D11 asks for "at least W"; a longer answer only adds numeral letters to
   avoid, so it gains nothing, and the floor alone stops the short exact answer ("mmxxvi").
-- **R101, a Y without a witness is redrawn.** `reachable(Y, W)`: some sum of fewer than W valued
-  words is Y (one word of the floor is left for filler). An unreachable Y is redrawn from the same
-  generator, `NoChronogramDraw` after `MAX_ATTEMPTS` = 100 (the CLI ends before any call, nothing
-  written). With 343 one-valued words every Y in range is reachable, so the rule is a guard.
+- **R101, a Y without a witness is redrawn.** `reachable(Y, W)`: some sum of at most W valued
+  words is Y (the filler may be none). An unreachable Y is redrawn from the same generator,
+  `NoChronogramDraw` after `MAX_ATTEMPTS` = 100 (the CLI ends before any call, nothing written).
+  With 343 one-valued words every Y in range is reachable, so the rule is a guard; a test holds
+  every Y in range reachable at both rungs, since a per-rung redraw would unpair them.
+  `lipograms.ladder_of` refuses any instance but a lipogram's (a chronogram has a rung, no ladder).
 - **R102, the prompt states what the checker counts.** The checker (0.3.1) sums the seven letters
   additively over `letter_spans` with `fold_diacritics` on by default: case and accents are folded
   (an accented or capital numeral counts), digits are no letters. The template states each value,

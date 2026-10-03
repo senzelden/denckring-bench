@@ -15,7 +15,7 @@ exactly (a dynamic programme over the word values, `fewest_words`), the choice a
 short sums and among words of one value seeded from the instance, set among numeral-free
 lexicon words (`numeral_free_words`, shuffled by the same generator and repeated) to W words in
 all. Minting checks it with the checker and the floor; a mismatch raises `ChronogramMismatch`,
-never a redraw. A Y that no sum of at most W - 1 valued words reaches has no witness: it is
+never a redraw. A Y that no sum of at most W valued words reaches has no witness: it is
 redrawn from the same generator, and after `MAX_ATTEMPTS` such draws minting raises
 `NoChronogramDraw`. With the lexicon's 343 one-valued words every Y in range is reached, so the
 rule is a guard, not a filter (ruling R101).
@@ -145,11 +145,11 @@ def chronogram_key(seed: int, lang: Lang) -> str:
 
 
 def reachable(year: int, words: int, lang: Lang) -> bool:
-    """Whether some sum of fewer than `words` valued words is `year`, leaving a word of the
-    floor for numeral-free filler."""
+    """Whether some sum of at most `words` valued words is `year`: the witness fills the rest
+    of the floor with numeral-free words, of which it may need none."""
     best = fewest_words(lang)
     count = best[year] if 0 <= year < len(best) else None
-    return count is not None and count < words
+    return count is not None and count <= words
 
 
 def draw_year(rng: random.Random, words: int, lang: Lang) -> int:

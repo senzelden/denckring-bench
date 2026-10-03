@@ -43,7 +43,13 @@ from denckring_bench.chronograms import (
 from denckring_bench.cli import app
 from denckring_bench.fakes import apply_fake, golden_fake, overshoot, overshoot_fake, witness_fake
 from denckring_bench.levels import BELOW_WORD_FLOOR, count_words
-from denckring_bench.lipograms import lipogram_rows
+from denckring_bench.lipograms import (
+    LENGTHS,
+    ladder_of,
+    lipogram_rows,
+    mint_length_lipogram,
+    mint_lipogram,
+)
 from denckring_bench.manifest import Distance, Manifest, RunResult
 from denckring_bench.mint import Instance, lexicon, mint, mintable_pool, rng_key
 from denckring_bench.models import FakeModel, SamplingParams
@@ -179,12 +185,29 @@ def test_exhausting_the_attempts_raises(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_a_sum_too_long_for_the_floor_is_no_witness() -> None:
-    """`reachable` leaves at least one word of the floor: a sum of W valued words is refused."""
+    """`reachable` admits a sum of at most W valued words (the filler may be none), no more."""
     best = fewest_words("en")
     year = next(y for y in range(*YEARS) if best[y] == 3)
-    assert chronograms_module.reachable(year, 4, "en")
-    assert not chronograms_module.reachable(year, 3, "en")
+    assert chronograms_module.reachable(year, 3, "en")
+    assert not chronograms_module.reachable(year, 2, "en")
     assert not chronograms_module.reachable(YEARS[1] + 1, 150, "en"), "beyond the table"
+
+
+@pytest.mark.parametrize("words", RUNGS)
+def test_every_year_in_range_has_a_witness_at_every_rung(words: int) -> None:
+    """Ruling R101's redraw is a guard, not a filter: were some Y unreachable, a lexicon change
+    would redraw it per rung and unpair the rungs silently. This fails first."""
+    low, high = YEARS
+    missing = [y for y in range(low, high + 1) if not chronograms_module.reachable(y, words, "en")]
+    assert not missing, f"years without a witness at {words} words: {missing[:10]}"
+
+
+def test_a_chronogram_instance_has_no_lipogram_ladder() -> None:
+    """Review V3 minor 1: a chronogram carries a rung (`words`) but is on no ladder."""
+    with pytest.raises(ValueError, match="only a lipogram instance"):
+        ladder_of(mint_chronogram(100, "en", 1))
+    assert ladder_of(mint_length_lipogram(LENGTHS[0], "en", 1)) == "length"
+    assert ladder_of(mint_lipogram(2, "en", 1)) == "size"
 
 
 @pytest.mark.parametrize("words", [0, 99, 151])
