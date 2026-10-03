@@ -119,10 +119,9 @@ from pydantic import (
 
 from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
-from denckring_bench.letters import LetterAvoidance, SlipRate
+from denckring_bench.letters import LetterAvoidance, SlipRate, forbidden_hits
 from denckring_bench.levels import LengthVerdict, Level, Proof, Shape
 from denckring_bench.lipograms import (
-    FORBIDDEN_LETTER,
     ceiling_words,
     floor_words,
     ladder_of,
@@ -457,9 +456,9 @@ class Manifest(BaseModel):
     #: `prompts.COMPOSITE_TEMPLATE_VERSION`, the composite wrapper and feedback (ruling R61);
     #: with `compose` only.
     composite_template_version: str | None = None
-    #: `"transforms"` for a transform run (spec D9), `"lipograms"` for a lipogram run (D10);
-    #: `None`, and omitted from the JSON, for a constraints run (and every result written before
-    #: transforms).
+    #: The run's suite: `"transforms"` (spec D9), `"lipograms"` (D10), `"chronogram"`,
+    #: `"vigilance"`, `"turns"` or `"positions"` (D11 §2, §3, §5, §6); `None`, and omitted from
+    #: the JSON, for a constraints run (and every result written before transforms).
     suite: (
         Literal["transforms", "lipograms", "chronogram", "vigilance", "turns", "positions"] | None
     ) = None
@@ -473,8 +472,8 @@ class Manifest(BaseModel):
     #: lexicon's SHA-256); with `suite="lipograms"` only.
     lipogram_constants: dict[str, Any] | None = None
     #: `letters.letter_frequencies_version()`, the hash of the table the run's avoidance ratio
-    #: was computed with (spec D11); with `suite="lipograms"` or `"vigilance"` only, and `None`
-    #: for lipogram results written before it existed.
+    #: was computed with (spec D11); with `suite="lipograms"`, `"vigilance"` or `"turns"` only,
+    #: and `None` for lipogram results written before it existed.
     letter_frequencies_version: str | None = None
     #: The lipogram suite's ladder (spec D11 §1): `size` (D10) or `length`; with
     #: `suite="lipograms"` only, and `None` for lipogram results written before ladders, which
@@ -803,8 +802,7 @@ class LengthRung(Breakdown):
     def for_rung(cls, words: int, records: list[InstanceRecord]) -> "LengthRung":
         """Over the length-ladder `records` whose rung is `words`."""
         verdict = Breakdown.from_records(records)
-        scored = [r for r in records if r.reports is not None]
-        wilson = wilson_interval(len(scored) - sum(_failed(r) for r in scored), len(scored))
+        low, high = _wilson(records)
         ceilings = {ceiling_of(r.instance) for r in records}
         if len(ceilings) != 1 or (ceiling := ceilings.pop()) is None:
             raise ValueError(f"the rung of {words} words needs one ceiling, not {ceilings}")
@@ -812,8 +810,8 @@ class LengthRung(Breakdown):
             **verdict.model_dump(),
             floor=words,
             ceiling=ceiling,
-            pass_at_1_low=None if wilson is None else wilson[0],
-            pass_at_1_high=None if wilson is None else wilson[1],
+            pass_at_1_low=low,
+            pass_at_1_high=high,
             letter_avoidance=_letter_avoidance(records),
         )
 
@@ -1381,8 +1379,9 @@ class Aggregates(BaseModel):
     #: JSON, in another suite (and in lipogram results written before it existed).
     letter_avoidance: LetterAvoidance | None = None
     #: The Wilson interval on `pass_at_1` at `stats.CONFIDENCE` (spec D11, ruling R92), over the
-    #: same scored instances; a lipogram, chronogram or vigilance run's only, `None` and
-    #: omitted from the JSON in every other suite and with nothing scored.
+    #: same scored instances; a lipogram, chronogram, vigilance or positions run's only, `None`
+    #: and omitted from the JSON in every other suite and with nothing scored (a turns run's
+    #: is on its conversations, `turns.conversations`, ruling R121).
     pass_at_1_low: float | None = None
     pass_at_1_high: float | None = None
     #: A length-ladder run's verdict per rung (spec D11 §1), keyed by the rung's floor W in
@@ -1542,7 +1541,7 @@ def _failed(record: InstanceRecord) -> bool:
 
 def _forbidden_hits(record: InstanceRecord) -> int:
     """The `forbidden_letter` violations in a record's round-0 reports."""
-    return sum(v.rule == FORBIDDEN_LETTER for r in record.reports or [] for v in r.violations)
+    return sum(forbidden_hits(report) for report in record.reports or [])
 
 
 def _letter_avoidance(records: list[InstanceRecord]) -> LetterAvoidance:
@@ -1613,8 +1612,9 @@ def _name(instance: Instance | Composite) -> str:
 
 
 def _suite(instance: Instance | Composite) -> str | None:
-    """The instance's suite (`"transforms"`, `"lipograms"`); `None` for a constraints instance
-    or a composite."""
+    """The instance's suite (`Instance.suite`: `"transforms"`, `"lipograms"`, `"chronogram"`,
+    `"vigilance"`, `"turns"` or `"positions"`); `None` for a constraints instance or a
+    composite."""
     return None if isinstance(instance, Composite) else instance.suite
 
 

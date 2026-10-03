@@ -22,7 +22,8 @@ A missed floor fails the instance whatever the checker said: the record keeps th
 
 The lipogram length ladder (spec D11 §1) adds a ceiling: an answer above it fails as one below
 the floor does, with the bench's violation `above_word_ceiling` (class `length`), and scores
-`checker score * ceiling/words` (ruling R94). Nothing else has a ceiling.
+`checker score * ceiling/words` (ruling R94). The turns suite (D11 §5) windows each turn and
+control the same way (ruling R123); no level and no other suite has a ceiling.
 
 Each row's medium and hard settings carry a satisfiability flag (D4): `proven` (a known text,
 a golden case, passes), `construction` (a mechanical construction passes; `witnesses` builds
@@ -176,8 +177,9 @@ class LengthVerdict(BaseModel):
     words: int
     floor: int
     met: bool
-    #: The most words the answer may have: a length-ladder lipogram's window (spec D11 §1).
-    #: `None`, and omitted from the JSON, for every other floor.
+    #: The most words the answer may have: the top of a length-ladder lipogram's window (spec
+    #: D11 §1) or a turn's or control's (§5). `None`, and omitted from the JSON, for every
+    #: other floor.
     ceiling: int | None = None
 
     @model_validator(mode="after")

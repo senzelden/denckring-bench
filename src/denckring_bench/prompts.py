@@ -231,8 +231,9 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
 }
 
 #: The lines a length-ladder lipogram's feedback adds for an answer above its window's ceiling
-#: (spec D11 §1); versioned by `LIPOGRAM_LENGTH_TEMPLATE_VERSION`, since only that ladder has a
-#: ceiling, so `FEEDBACK_TEMPLATE_VERSION` and every other feedback stay as they were.
+#: (spec D11 §1); versioned by `LIPOGRAM_LENGTH_TEMPLATE_VERSION`, since that ladder is the only
+#: suite with a ceiling that has repair rounds (the turns suite's windows have none, ruling
+#: R119), so `FEEDBACK_TEMPLATE_VERSION` and every other feedback stay as they were.
 _CEILING_FEEDBACK: dict[Lang, dict[str, str]] = {
     "en": {
         "ceiling_lead": "Your text meets the constraint but is too long. Revise it.",

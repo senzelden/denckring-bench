@@ -50,7 +50,7 @@ release) is counted under `UNMAPPED`, visibly, rather than dropped.
 import ast
 import hashlib
 import tomllib
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from importlib.util import find_spec
@@ -66,6 +66,7 @@ from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.mint import mintable_pool
 from denckring_bench.positions import positions_rows
 from denckring_bench.templates import MalformedTemplateFile, data_dir
+from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.transforms import transform_rows
 from denckring_bench.turns import turns_rows
 from denckring_bench.vigilance import vigilance_rows
@@ -542,55 +543,46 @@ def emittable_rules(procedure_ids: Iterable[str]) -> dict[str, frozenset[str]]:
     return out
 
 
-def pool_rules(lang: Lang = "en") -> frozenset[str]:
-    """Every rule a row of the mintable pool in `lang` can emit (see `emittable_rules`)."""
-    rows, _ = mintable_pool(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
+def suite_rules(
+    rows: Callable[[Lang], tuple[list[Row], list[Exclusion]]], lang: Lang
+) -> frozenset[str]:
+    """Every rule the rows `rows(lang)` gives can emit (see `emittable_rules`): each suite's
+    rows scanned in their own right, as R71 scans the transform rows, not only because a row
+    is also in the pool."""
+    found = emittable_rules(r.procedure_id for r in rows(lang)[0])
     return frozenset(r for rules in found.values() for r in rules)
+
+
+def pool_rules(lang: Lang = "en") -> frozenset[str]:
+    """Every rule a row of the mintable pool in `lang` can emit."""
+    return suite_rules(mintable_pool, lang)
 
 
 def transform_rules(lang: Lang = "en") -> frozenset[str]:
     """Every rule a transform row in `lang` can emit (spec D9, ruling R71)."""
-    rows, _ = transform_rows(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
-    return frozenset(r for rules in found.values() for r in rules)
+    return suite_rules(transform_rows, lang)
 
 
 def lipogram_rules(lang: Lang = "en") -> frozenset[str]:
-    """Every rule the lipogram suite's row in `lang` can emit (spec D10), scanned in its own
-    right, as R71 scans the transform rows, not only because the row is also in the pool."""
-    rows, _ = lipogram_rows(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
-    return frozenset(r for rules in found.values() for r in rules)
+    """Every rule the lipogram suite's row in `lang` can emit (spec D10)."""
+    return suite_rules(lipogram_rows, lang)
 
 
 def chronogram_rules(lang: Lang = "en") -> frozenset[str]:
-    """Every rule the chronogram suite's row in `lang` can emit (spec D11 §2), scanned in its
-    own right, as `lipogram_rules` scans the lipogram row."""
-    rows, _ = chronogram_rows(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
-    return frozenset(r for rules in found.values() for r in rules)
+    """Every rule the chronogram suite's row in `lang` can emit (spec D11 §2)."""
+    return suite_rules(chronogram_rows, lang)
 
 
 def turns_rules(lang: Lang = "en") -> frozenset[str]:
-    """Every rule the turns suite's row in `lang` can emit (spec D11 §5), scanned in its own
-    right, as `lipogram_rules` scans the lipogram row."""
-    rows, _ = turns_rows(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
-    return frozenset(r for rules in found.values() for r in rules)
+    """Every rule the turns suite's row in `lang` can emit (spec D11 §5)."""
+    return suite_rules(turns_rows, lang)
 
 
 def vigilance_rules(lang: Lang = "en") -> frozenset[str]:
-    """Every rule the vigilance suite's rows in `lang` can emit (spec D11 §3), scanned in their
-    own right, as `lipogram_rules` scans the lipogram row."""
-    rows, _ = vigilance_rows(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
-    return frozenset(r for rules in found.values() for r in rules)
+    """Every rule the vigilance suite's rows in `lang` can emit (spec D11 §3)."""
+    return suite_rules(vigilance_rows, lang)
 
 
 def positions_rules(lang: Lang = "en") -> frozenset[str]:
-    """Every rule the positions suite's rows in `lang` can emit (spec D11 §6), scanned in their
-    own right, as `lipogram_rules` scans the lipogram row."""
-    rows, _ = positions_rows(lang)
-    found = emittable_rules(r.procedure_id for r in rows)
-    return frozenset(r for rules in found.values() for r in rules)
+    """Every rule the positions suite's rows in `lang` can emit (spec D11 §6)."""
+    return suite_rules(positions_rows, lang)
