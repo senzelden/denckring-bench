@@ -40,6 +40,25 @@ If `denckring` is ever pointed at a checkout again, a live run refuses to start 
 `--allow-unreleased-upstream` (ruling R26), and every run records the direct URL, `HEAD` and a
 dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py`).
 
+The D11 suites each have their own text, version and snapshot, with an append-only history:
+bump the version and append, never rewrite. Each suite's constants include the everyday
+lexicon's SHA-256, so new upstream word data fails its snapshot too.
+- Length ladder: `src/denckring_bench/data/lipograms-length.en.toml`,
+  `LIPOGRAM_LENGTH_TEMPLATE_VERSION` (with its ceiling feedback and `lipograms.length_constants()`),
+  `tests/data/lipogram-length-snapshot.json`.
+- Chronograms: `src/denckring_bench/data/chronograms.en.toml`, `CHRONOGRAM_TEMPLATE_VERSION`
+  (with `chronograms.constants()`), `tests/data/chronogram-snapshot.json`.
+- Vigilance: no file of its own (above); `VIGILANCE_TEMPLATE_VERSION`,
+  `tests/data/vigilance-snapshot.json`.
+- Turns: `src/denckring_bench/data/turns.en.toml`, `TURNS_TEMPLATE_VERSION` (with
+  `turns.constants()` and `TURN_PLACEHOLDER`, which replay also sends, R135),
+  `tests/data/turns-snapshot.json`.
+- Positions: `src/denckring_bench/data/positions.en.toml`, `POSITIONS_TEMPLATE_VERSION` (with
+  `positions.constants()`), `tests/data/positions-snapshot.json`.
+- Feedback modes: the `count` and `blind` text (`prompts._FEEDBACK_MODES`),
+  `FEEDBACK_MODE_TEMPLATE_VERSION`, pinned with rendered examples in
+  `tests/test_feedback_modes.py`.
+
 ## Upstream internals in use
 
 The bench imports `Lang`, `Meta`, `get` and `all_procedures` from `denckring` itself (in
@@ -55,7 +74,10 @@ change a checker the templates were written for: rerun the gate, which runs the 
 The bench also relies on behaviour no API promises: `Procedure.params_model()` field defaults,
 where a default of `None` means the checker infers the parameter from the text
 (`composition.inferred_params`); `LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
-and `meta.languages` and `meta.requires` (`transforms.transform_rows`).
+`meta.languages` and `meta.requires` (`transforms.transform_rows`); and two `Report.metrics`
+keys. `letters` (`letters.LETTERS_METRIC`) is every letter metric's letter count;
+`tests/test_letters.py` holds it to the checker. `total` is the chronogram's sum, which
+`manifest._distance` reads; `tests/test_chronograms.py` holds it.
 
 The transform templates are in `src/denckring_bench/data/transforms.en.toml`, versioned by
 `TRANSFORM_TEMPLATE_VERSION` and held to their checkers by the same guards (spec D9); the committed
@@ -76,10 +98,22 @@ The positions template is in `src/denckring_bench/data/positions.en.toml`, versi
 and pinned by `tests/data/positions-snapshot.json`. Its word rule is `LanguagePack.word_spans`',
 which no API promises, so re-check the template's claims against each release.
 
+The chronogram template states what `chronogram` counts (ruling R102): the seven numerals
+added, never subtracted, over `letter_spans` with `fold_diacritics` on by default (case and
+accents folded), digits no letters. No API promises any of this. `tests/test_chronograms.py`
+holds each claim; re-read the template against each release.
+
 The `violation.rule` strings are not a published API either. `src/denckring_bench/data/
-failure_classes.toml` maps every rule a pool row, a transform row or the lipogram row can emit to
-a failure class (spec D5; ruling R71); re-check it per release. The lipogram suite's
-`mean_forbidden_hits` also counts violations by the rule string `forbidden_letter`
-(`lipograms.FORBIDDEN_LETTER`). `tests/test_taxonomy.py` scans the installed checkers' source and names any
-unmapped or stale rule, and stops on a rule built in a way the scan cannot follow
+failure_classes.toml` maps every rule a row can emit to a failure class (spec D5; ruling R71):
+the pool's, the transform rows', and the rows of the lipogram, chronogram, vigilance, turns and
+positions suites. It also maps the bench's own `below_word_floor` and `above_word_ceiling`.
+Re-check it per release. Some suites also count violations by rule string:
+- the lipogram suite's `mean_forbidden_hits` counts `forbidden_letter`
+  (`lipograms.FORBIDDEN_LETTER`);
+- the vigilance letter rows' metrics count `foreign_vowel`, `letter_outside_bank` and
+  `tall_or_deep_letter` (`vigilance.LETTER_ROWS`), each held to its row's checker by
+  `tests/test_vigilance.py`.
+
+`tests/test_taxonomy.py` scans the installed checkers' source and names any unmapped or stale
+rule, and stops on a rule built in a way the scan cannot follow
 (`src/denckring_bench/taxonomy.py`).
