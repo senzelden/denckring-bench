@@ -28,6 +28,7 @@ from denckring_bench.taxonomy import (
     taxonomy_version,
     transform_rules,
     version_of,
+    vigilance_rules,
 )
 from denckring_bench.templates import MalformedTemplateFile
 from denckring_bench.tiers import met_cases
@@ -65,7 +66,7 @@ def test_every_rule_the_lipogram_row_can_emit_is_mapped() -> None:
 
 def test_every_mapped_rule_can_still_be_emitted() -> None:
     emitted = pool_rules("en") | transform_rules("en") | lipogram_rules("en")
-    emitted |= chronogram_rules("en")
+    emitted |= chronogram_rules("en") | vigilance_rules("en")
     stale = mapped_rules() - emitted - BENCH_RULES
     assert not stale, f"no pool or suite row emits these any more: {sorted(stale)}"
 

@@ -40,6 +40,10 @@ lipogram template's.
 The chronogram suite (spec D11 §2) has one template, `data/chronograms.<lang>.toml`, for its one
 row, `chronogram`. Its `{words}` is a suite placeholder, the rung's floor; `{year}` is the
 checker's parameter, rendered as the constraints rule renders it.
+
+The vigilance suite (spec D11 §3, ruling R105) has no template file: its rows read the
+constraints templates, and their omissions the constraints rows' (`[rows.<procedure_id>]`); its
+floor is the levels' wrapper line, not a placeholder.
 """
 
 import tomllib
@@ -52,9 +56,10 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from denckring import Lang, get
 
-#: The benchmark's suites (spec D9, D10, D11 §2): constrained writing, rewriting a given source
-#: text, lipograms over a drawn set of letters, and chronograms at length.
-Suite = Literal["constraints", "transforms", "lipograms", "chronogram"]
+#: The benchmark's suites (spec D9, D10, D11 §2, §3): constrained writing, rewriting a given
+#: source text, lipograms over a drawn set of letters, chronograms at length, and the pool's
+#: letter rows at length.
+Suite = Literal["constraints", "transforms", "lipograms", "chronogram", "vigilance"]
 SUITES: tuple[Suite, ...] = get_args(Suite)
 
 #: Placeholders a suite's templates may use that name no checker parameter: values the suite
@@ -65,6 +70,7 @@ SUITE_PLACEHOLDERS: dict[Suite, frozenset[str]] = {
     "transforms": frozenset(),
     "lipograms": frozenset({"words"}),
     "chronogram": frozenset({"words"}),
+    "vigilance": frozenset(),
 }
 
 #: The lipogram suite's ladders (spec D11 §1): `size` (D10's rungs, 1 to 4 letters at one floor)
@@ -270,6 +276,7 @@ def template(
         "transforms": transform_templates,
         "lipograms": lipogram_templates,
         "chronogram": chronogram_templates,
+        "vigilance": templates,
     }
     return tables[suite](lang).get(procedure_id) or None
 

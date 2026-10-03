@@ -44,6 +44,12 @@ rendered with its year and its rung's floor as `{words}`, then the fence instruc
 separate floor line either. Its repair feedback is the constraints suite's: the checker's
 `expected` and `found` are the year and the answer's total (ruling R103). The template, with
 the drawing constants, is versioned by `CHRONOGRAM_TEMPLATE_VERSION`.
+
+A vigilance instance (spec D11 §3, ruling R105) is its row's constraints template rendered with
+its parameters, then the levels' floor line at its floor (`Instance.words`) if its row has one,
+then the fence instruction: a pool row's prompt at medium or hard, at the suite's floor. Its
+repair feedback is the constraints suite's. The rows' templates, the floor line and the drawing
+constants are versioned by `VIGILANCE_TEMPLATE_VERSION`.
 """
 
 import json
@@ -100,6 +106,11 @@ LIPOGRAM_LENGTH_TEMPLATE_VERSION: str = "1"
 #: its drawing constants (`chronograms.constants`) change (spec D11 §2); a chronogram run's
 #: manifest records it. A test pins it to them.
 CHRONOGRAM_TEMPLATE_VERSION: str = "1"
+
+#: Bump whenever a vigilance row's constraints template, the floor line (`_WORD_FLOOR`), the
+#: fence instruction or the drawing constants (`vigilance.constants`) change (spec D11 §3,
+#: ruling R105); a vigilance run's manifest records it. A test pins it to them.
+VIGILANCE_TEMPLATE_VERSION: str = "1"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -222,12 +233,11 @@ def render_prompt(instance: Instance | Composite) -> str:
         return _render_chronogram(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
-    if instance.word_floor is None:
+    # A vigilance row states its floor as a floored pool row does (spec D11 §3, ruling R105).
+    stated = instance.words if instance.suite == "vigilance" else instance.word_floor
+    if stated is None:
         return f"{hint}\n\n{instruction}"
-    floor = _WORD_FLOOR.get(instance.lang)
-    if floor is None:
-        raise ValueError(f"no word-floor wrapper for language {instance.lang!r}")
-    return f"{hint}\n\n{floor.format(floor=instance.word_floor)}\n\n{instruction}"
+    return f"{hint}\n\n{_floor_line(instance.lang, stated)}\n\n{instruction}"
 
 
 def _render_transform(instance: Instance) -> str:

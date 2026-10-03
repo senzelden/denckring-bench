@@ -73,7 +73,9 @@ def _words(lang: Lang, keep: Callable[[str], bool], *, least: int = 1) -> list[s
 
 
 def _target(instance: Instance) -> int:
-    return instance.word_floor or DEFAULT_WORDS
+    """The words to build to: the level's floor, a vigilance row's (spec D11 §3), else
+    `DEFAULT_WORDS`."""
+    return instance.word_floor or instance.words or DEFAULT_WORDS
 
 
 def _params(instance: Instance) -> dict[str, Any]:

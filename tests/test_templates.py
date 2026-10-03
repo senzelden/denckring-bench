@@ -433,6 +433,7 @@ def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
     tables = {"constraints": TEMPLATES, "transforms": dict(transform_templates("en"))}
     tables["lipograms"] = LIPOGRAM_TEMPLATES
     tables["chronogram"] = dict(chronogram_templates("en"))
+    tables["vigilance"] = TEMPLATES  # spec D11 §3, ruling R105: the constraints templates
     for suite, names in SUITE_PLACEHOLDERS.items():
         for pid in tables[suite]:
             assert not names & set(_properties(pid)), f"{suite}:{pid} has a parameter {names}"

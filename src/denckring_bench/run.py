@@ -97,6 +97,7 @@ from denckring_bench.prompts import (
     LIPOGRAM_TEMPLATE_VERSION,
     PROMPT_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
+    VIGILANCE_TEMPLATE_VERSION,
     render_composite_feedback,
     render_feedback,
     render_format_feedback,
@@ -109,6 +110,10 @@ from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.transforms import graded_text, mint_transform, raw_text_offset
 from denckring_bench.transforms import word_source as transform_word_source
 from denckring_bench.upstream import bench_source, upstream_source
+from denckring_bench.vigilance import ROWS as VIGILANCE_ROWS
+from denckring_bench.vigilance import VIGILANCE_WORDS, mint_vigilance
+from denckring_bench.vigilance import constants as vigilance_constants
+from denckring_bench.vigilance import word_source as vigilance_word_source
 
 __all__ = [
     "CALL_SEED_RULE",
@@ -232,6 +237,10 @@ def plan_instances(
     chronogram_rows`) and the plan is `n` instances per rung, rungs in `chronograms.RUNGS` order,
     each by `chronograms.mint_chronogram` from the same instance seeds: the i-th instance of
     every rung asks for the same year. Chronograms are minted, easy and never composed.
+
+    With `suite="vigilance"` (spec D11 §3), `rows` are the suite's rows (`vigilance.
+    vigilance_rows`) and the plan is `n` instances per row, rows in order, each by
+    `vigilance.mint_vigilance` from the same instance seeds; minted, easy and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
@@ -265,6 +274,16 @@ def plan_instances(
         return [
             mint_chronogram(words, lang, instance_seed(seed, index))
             for words in RUNGS
+            for index in range(n)
+        ]
+    if suite == "vigilance":
+        if origin != "minted" or compose != 1 or level != "easy":
+            raise ValueError("vigilance rows are minted, easy and not composed (spec D11 §3)")
+        if stray := sorted({row.procedure_id for row in rows} - set(VIGILANCE_ROWS)):
+            raise ValueError(f"the vigilance suite's rows are {VIGILANCE_ROWS}, not {stray}")
+        return [
+            mint_vigilance(row.procedure_id, lang, instance_seed(seed, index))
+            for row in rows
             for index in range(n)
         ]
     if suite == "transforms":
@@ -443,6 +462,9 @@ def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
         return "shaped", None if instance.level == "easy" else "construction"
     if instance.suite in ("lipograms", "chronogram"):
         return "open", None
+    if instance.suite == "vigilance":
+        # Spec D11 §3: the row's own shape; its proof is the witness built at minting.
+        return recorded_shape(instance.procedure_id), None
     return recorded_shape(instance.procedure_id), level_proof(instance.procedure_id, instance.level)
 
 
@@ -537,7 +559,8 @@ def run(
     composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged. `suite`
     `"transforms"` runs the transform suite over transform `rows` (spec D9), `"lipograms"` the
     lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1),
-    `"chronogram"` the chronogram suite over its one row (D11 §2).
+    `"chronogram"` the chronogram suite over its one row (D11 §2), `"vigilance"` the vigilance
+    suite over its rows (D11 §3).
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -573,21 +596,27 @@ def run(
     transforms = suite == "transforms"
     lipograms = suite == "lipograms"
     chronogram = suite == "chronogram"
+    vigilance = suite == "vigilance"
     if transforms:
         words = transform_word_source(lang)
     elif lipograms:
         words = lipogram_word_source(lang)
     elif chronogram:
         words = chronogram_word_source(lang)
+    elif vigilance:
+        words = vigilance_word_source(lang)
     else:
         words = word_source(lang, level)
     length = lipograms and ladder == "length"
     # A transform has no floor, and a length or chronogram run one per rung (spec D11 §1, §2).
+    # A vigilance run's is the floor its open rows had (spec D11 §3; as ruling R79).
     floor = (
         None
         if transforms or length or chronogram
         else LIPOGRAM_WORDS
         if lipograms
+        else VIGILANCE_WORDS
+        if vigilance
         else WORD_FLOORS[level]
     )
 
@@ -623,11 +652,15 @@ def run(
             transform_template_version=TRANSFORM_TEMPLATE_VERSION if transforms else None,
             lipogram_template_version=LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
             lipogram_constants=ladder_constants(ladder) if lipograms else None,
-            letter_frequencies_version=letter_frequencies_version() if lipograms else None,
+            letter_frequencies_version=(
+                letter_frequencies_version() if lipograms or vigilance else None
+            ),
             ladder=ladder if lipograms else None,
             lipogram_length_template_version=LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
             chronogram_template_version=CHRONOGRAM_TEMPLATE_VERSION if chronogram else None,
             chronogram_constants=chronogram_constants() if chronogram else None,
+            vigilance_template_version=VIGILANCE_TEMPLATE_VERSION if vigilance else None,
+            vigilance_constants=vigilance_constants() if vigilance else None,
         )
 
     records: list[InstanceRecord] = []

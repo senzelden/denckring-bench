@@ -61,6 +61,14 @@ are chronogram instances only, each graded by the checker and its rung's floor (
 Its manifest records `suite`, `chronogram_template_version` and `chronogram_constants`; every
 other run omits them, and that aggregate, from the JSON.
 
+**Vigilance** (spec D11 §3, `vigilance`). A vigilance run is its own suite: its records are
+vigilance instances of the suite's rows, each graded by its row's checker and its floor
+(`floor_of`: `Instance.words`, none for `serial_lipogram`); its aggregates add pass@1's Wilson
+interval and `vigilance` (per row pass@1 with its Wilson interval, and D11's letter metrics for
+the rows whose failures are forbidden letters, per row and pooled). Its manifest records `suite`,
+`vigilance_template_version`, `vigilance_constants` and `letter_frequencies_version`; every other
+run omits the first three, and that aggregate, from the JSON.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -99,6 +107,7 @@ from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.templates import Ladder
 from denckring_bench.tiers import Exclusion
 from denckring_bench.upstream import BenchSource, UpstreamSource
+from denckring_bench.vigilance import LETTER_ROWS, forbidden_letters, letter_report
 
 #: Statuses that failed extraction. A model error (no completion at all) counts too.
 _FAILED: tuple[ExtractionStatus, ...] = ("empty", "ambiguous", "refused")
@@ -120,8 +129,8 @@ def floor_of(instance: Instance | Composite) -> int | None:
     levels) or its length rung's W (D11 §1), any other's its own `word_floor`."""
     if isinstance(instance, Instance) and instance.suite == "lipograms":
         return floor_words(instance)
-    if isinstance(instance, Instance) and instance.suite == "chronogram":
-        return instance.words  # spec D11 §2: the rung's floor
+    if isinstance(instance, Instance) and instance.suite in ("chronogram", "vigilance"):
+        return instance.words  # spec D11 §2: the rung's floor; §3: the row's, if it has one
     return instance.word_floor
 
 
@@ -329,7 +338,7 @@ class Manifest(BaseModel):
     #: `"transforms"` for a transform run (spec D9), `"lipograms"` for a lipogram run (D10);
     #: `None`, and omitted from the JSON, for a constraints run (and every result written before
     #: transforms).
-    suite: Literal["transforms", "lipograms", "chronogram"] | None = None
+    suite: Literal["transforms", "lipograms", "chronogram", "vigilance"] | None = None
     #: `prompts.TRANSFORM_TEMPLATE_VERSION`: the transform wrapper, templates and drawing
     #: constants; with `suite="transforms"` only.
     transform_template_version: str | None = None
@@ -340,8 +349,8 @@ class Manifest(BaseModel):
     #: lexicon's SHA-256); with `suite="lipograms"` only.
     lipogram_constants: dict[str, Any] | None = None
     #: `letters.letter_frequencies_version()`, the hash of the table the run's avoidance ratio
-    #: was computed with (spec D11); with `suite="lipograms"` only, and `None` for lipogram
-    #: results written before it existed.
+    #: was computed with (spec D11); with `suite="lipograms"` or `"vigilance"` only, and `None`
+    #: for lipogram results written before it existed.
     letter_frequencies_version: str | None = None
     #: The lipogram suite's ladder (spec D11 §1): `size` (D10) or `length`; with
     #: `suite="lipograms"` only, and `None` for lipogram results written before ladders, which
@@ -356,6 +365,12 @@ class Manifest(BaseModel):
     #: `chronograms.constants()` as the run drew with them (rungs, years, the numeral values, the
     #: lexicon's SHA-256); with `suite="chronogram"` only.
     chronogram_constants: dict[str, Any] | None = None
+    #: `prompts.VIGILANCE_TEMPLATE_VERSION`: the rows' templates, the floor line and the drawing
+    #: constants; with `suite="vigilance"` only (spec D11 §3).
+    vigilance_template_version: str | None = None
+    #: `vigilance.constants()` as the run drew with them (rows, floor, narrowed draws, the
+    #: lexicon's SHA-256); with `suite="vigilance"` only.
+    vigilance_constants: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -373,8 +388,11 @@ class Manifest(BaseModel):
             raise ValueError(
                 "suite lipograms, lipogram_template_version and lipogram_constants go together"
             )
-        if self.letter_frequencies_version is not None and self.suite != "lipograms":
-            raise ValueError("letter_frequencies_version goes with suite lipograms only")
+        if self.letter_frequencies_version is not None and self.suite not in (
+            "lipograms",
+            "vigilance",
+        ):
+            raise ValueError("letter_frequencies_version goes with suite lipograms or vigilance")
         if self.suite is not None and self.compose is not None:
             raise ValueError(f"{self.suite} are not composed (spec D9, D10)")
         if self.suite == "lipograms" and self.level != "easy":
@@ -399,6 +417,22 @@ class Manifest(BaseModel):
             raise ValueError("a chronogram run has a floor per rung, not one word_floor")
         if self.chronogram_constants is not None and "rungs" not in self.chronogram_constants:
             raise ValueError("a chronogram run's constants list its rungs")
+        vigilant = self.suite == "vigilance"
+        vigilance = (self.vigilance_template_version, self.vigilance_constants)
+        if any((f is not None) != vigilant for f in vigilance) or (
+            vigilant and self.letter_frequencies_version is None
+        ):
+            raise ValueError(
+                "suite vigilance, vigilance_template_version, vigilance_constants and "
+                "letter_frequencies_version go together"
+            )
+        if self.suite == "vigilance" and self.level != "easy":
+            raise ValueError(f"the vigilance suite is not levelled: easy, not {self.level!r}")
+        if self.vigilance_constants is not None and (
+            not {"rows", "vigilance_words"} <= set(self.vigilance_constants)
+            or self.word_floor != self.vigilance_constants["vigilance_words"]
+        ):
+            raise ValueError("a vigilance run's constants list its rows, and its floor is theirs")
         return self
 
     @property
@@ -427,6 +461,8 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "lipogram_length_template_version",
     "chronogram_template_version",
     "chronogram_constants",
+    "vigilance_template_version",
+    "vigilance_constants",
 )
 
 
@@ -682,6 +718,76 @@ def _wilson(records: list["InstanceRecord"]) -> tuple[float | None, float | None
     return (None, None) if wilson is None else wilson
 
 
+class VigilanceRow(Breakdown):
+    """One row of the vigilance suite (spec D11 §3): the bench's verdict, pass@1's Wilson
+    interval and, for a letter row (`vigilance.LETTER_ROWS`), the shared letter metrics."""
+
+    #: The floor the row's answers were held to; `None` for `serial_lipogram`.
+    floor: int | None
+    #: Wilson's interval on `pass_at_1` (ruling R92); `None` with nothing scored.
+    pass_at_1_low: float | None
+    pass_at_1_high: float | None
+    #: Hits per 100 words and the avoidance ratio over the row's scored answers (ruling R107);
+    #: `None` for a row whose failures are not forbidden letters.
+    letter_avoidance: LetterAvoidance | None
+
+    @classmethod
+    def for_row(cls, procedure_id: str, records: list["InstanceRecord"]) -> "VigilanceRow":
+        """Over the vigilance `records` of `procedure_id`."""
+        floors = {floor_of(r.instance) for r in records}
+        if len(floors) != 1:
+            raise ValueError(f"the row {procedure_id} needs one floor, not {floors}")
+        low, high = _wilson(records)
+        letters = _vigilance_letters(records) if procedure_id in LETTER_ROWS else None
+        return cls(
+            **Breakdown.from_records(records).model_dump(),
+            floor=floors.pop(),
+            pass_at_1_low=low,
+            pass_at_1_high=high,
+            letter_avoidance=letters,
+        )
+
+
+class VigilanceAggregates(BaseModel):
+    """What a vigilance run adds (spec D11 §3): per row, and the letter rows pooled."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Keyed by procedure id, in plan order.
+    by_row: dict[str, VigilanceRow]
+    #: The shared letter metrics over every letter row's scored answers; `None` with no letter
+    #: row in the run.
+    letter_avoidance: LetterAvoidance | None
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "VigilanceAggregates":
+        groups: dict[str, list[InstanceRecord]] = {}
+        for record in records:
+            groups.setdefault(_name(record.instance), []).append(record)
+        letter_rows = [r for r in records if _name(r.instance) in LETTER_ROWS]
+        return cls(
+            by_row={pid: VigilanceRow.for_row(pid, group) for pid, group in groups.items()},
+            letter_avoidance=_vigilance_letters(letter_rows) if letter_rows else None,
+        )
+
+
+def _vigilance_letters(records: list["InstanceRecord"]) -> LetterAvoidance:
+    """The shared letter metrics over the round-0 scored answers among vigilance letter-row
+    `records`: each answer's hits and letters as the lipogram suite's checker counts them on
+    the row's forbidden set (`vigilance.letter_report`, ruling R107), its words the floor's."""
+    answers: list[tuple[Report, str, int]] = []
+    for record in records:
+        if record.report is None:
+            continue
+        instance, extraction, length = record.instance, record.extraction, record.length
+        assert isinstance(instance, Instance)  # a vigilance row is a single row
+        assert extraction is not None and extraction.text is not None  # it was scored
+        assert length is not None  # every letter row has a floor
+        report = letter_report(instance, extraction.text)
+        answers.append((report, forbidden_letters(instance) or "", length.words))
+    return LetterAvoidance.from_answers(answers)
+
+
 class Aggregates(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -771,8 +877,8 @@ class Aggregates(BaseModel):
     #: JSON, in another suite (and in lipogram results written before it existed).
     letter_avoidance: LetterAvoidance | None = None
     #: The Wilson interval on `pass_at_1` at `stats.CONFIDENCE` (spec D11, ruling R92), over the
-    #: same scored instances; a lipogram or chronogram run's only, `None` and omitted from the
-    #: JSON in every other suite and with nothing scored.
+    #: same scored instances; a lipogram, chronogram or vigilance run's only, `None` and
+    #: omitted from the JSON in every other suite and with nothing scored.
     pass_at_1_low: float | None = None
     pass_at_1_high: float | None = None
     #: A length-ladder run's verdict per rung (spec D11 §1), keyed by the rung's floor W in
@@ -785,6 +891,9 @@ class Aggregates(BaseModel):
     #: A chronogram run's own aggregates (spec D11 §2); `None`, and omitted from the JSON, in
     #: every other run.
     chronogram: ChronogramAggregates | None = None
+    #: A vigilance run's own aggregates (spec D11 §3); `None`, and omitted from the JSON, in
+    #: every other run.
+    vigilance: VigilanceAggregates | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -802,6 +911,7 @@ class Aggregates(BaseModel):
                 "by_words",
                 "slip_rate",
                 "chronogram",
+                "vigilance",
             ),
         )
 
@@ -847,8 +957,10 @@ class Aggregates(BaseModel):
         sized = [r for r in lipograms if _rung(r) is None]
         hits = [_forbidden_hits(r) for r in lipograms if _failed(r)]
         chronograms = [r for r in records if _suite(r.instance) == "chronogram"]
-        # Ruling R92: pass@1's Wilson interval, the lipogram and chronogram suites' (D11).
-        wilson = _wilson(lipograms or chronograms) if lipograms or chronograms else (None, None)
+        vigilance = [r for r in records if _suite(r.instance) == "vigilance"]
+        # Ruling R92: pass@1's Wilson interval, the lipogram, chronogram and vigilance suites'.
+        own = lipograms or chronograms or vigilance
+        wilson = _wilson(own) if own else (None, None)
         fenced = [
             r for r in records if r.extraction is not None and r.extraction.status == "fenced"
         ]
@@ -899,6 +1011,7 @@ class Aggregates(BaseModel):
             by_words=_by_words(rungs) if rungs else None,
             slip_rate=SlipRate.from_avoidance(_letter_avoidance(rungs)) if rungs else None,
             chronogram=ChronogramAggregates.from_records(chronograms) if chronograms else None,
+            vigilance=VigilanceAggregates.from_records(vigilance) if vigilance else None,
         )
 
 
@@ -1114,6 +1227,28 @@ class RunResult(BaseModel):
                 raise ValueError(
                     f"{_name(instance)}: a length verdict off its floor {instance.words}"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _vigilance_records_match_rows(self) -> "RunResult":
+        """A vigilance record is a row the run's constants list, at that row's floor (none for
+        an unfloored row), graded against it and no ceiling (spec D11 §3)."""
+        if self.manifest.suite != "vigilance":
+            return self  # `_records_match_suite` refuses a vigilance record here
+        found = self.manifest.vigilance_constants or {}
+        rows, unfloored = found.get("rows", []), found.get("unfloored", [])
+        for record in self.records:
+            instance = record.instance
+            if not isinstance(instance, Instance) or instance.suite != "vigilance":
+                continue
+            if instance.procedure_id not in rows:
+                raise ValueError(f"{_name(instance)}: no row of the run's {rows}")
+            floor = None if instance.procedure_id in unfloored else found.get("vigilance_words")
+            if instance.words != floor:
+                raise ValueError(f"{_name(instance)}: a floor of {instance.words}, not {floor}")
+            verdicts = [record.length, *(a.length for a in record.repairs)]
+            if any(v is not None and (v.floor, v.ceiling) != (floor, None) for v in verdicts):
+                raise ValueError(f"{_name(instance)}: a length verdict off its floor {floor}")
         return self
 
     @model_validator(mode="after")

@@ -30,6 +30,11 @@ Chronograms (spec D11 §2): `witness_fake` answers each chronogram instance with
 was proven by (`chronograms.witness`, at its rung's floor, never cut), so a chronogram fake run
 passes everything. `overshoot_fake` answers with that witness and one "i" put before its first
 word, so every answer meets the floor and fails with a total one above its year.
+
+Vigilance (spec D11 §3): `witness_fake` answers each vigilance instance with the witness it was
+proven by (`vigilance.witness`, at its row's floor, never cut), so a vigilance fake run passes
+everything. `stray_letter_fake` answers with `vigilance.stray`, that witness with one letter put
+before its first word that its row's checker fails, so every answer fails and meets its floor.
 """
 
 from collections import deque
@@ -54,6 +59,8 @@ from denckring_bench.models import FakeModel
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
 from denckring_bench.transforms import answer
+from denckring_bench.vigilance import stray
+from denckring_bench.vigilance import witness as vigilance_witness
 from denckring_bench.witnesses import DEFAULT_WORDS, NoWitness, witness
 
 #: What a minted instance (no golden text) gets: well formed, but expected to fail its checker.
@@ -140,6 +147,8 @@ def witness_fake(instances: Sequence[Task]) -> FakeModel:
             text = lipogram_witness(instance)
         elif instance.suite == "chronogram":
             text = chronogram_witness(instance)
+        elif instance.suite == "vigilance":
+            text = vigilance_witness(instance)
         else:
             text = witness(instance)
         if text is not None and isinstance(instance, Instance) and instance.word_floor is not None:
@@ -226,15 +235,19 @@ def stray_letter(instance: Instance) -> str:
 
 
 def stray_letter_fake(instances: Sequence[Task]) -> FakeModel:
-    """A `FakeModel` that answers each lipogram instance's prompt with `stray_letter` in a fence
-    (every third with commentary around it): the floor met, one forbidden letter. Any other
-    instance, and every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`.
+    """A `FakeModel` that answers each lipogram instance's prompt with `stray_letter`, and each
+    vigilance instance's with `vigilance.stray`, in a fence (every third with commentary around
+    it): the floor met, one letter its checker fails. Any other instance, and every repair
+    prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`. Instances that render the
+    same prompt (`prisoners_constraint` at n > 1) share the last one's answer.
     """
     responses: dict[str, str] = {}
     for index, instance in enumerate(instances, start=1):
         answer_text = PLACEHOLDER
         if isinstance(instance, Instance) and instance.suite == "lipograms":
             answer_text = _fenced(stray_letter(instance), index)
+        elif isinstance(instance, Instance) and instance.suite == "vigilance":
+            answer_text = _fenced(stray(instance), index)
         responses[render_prompt(instance)] = answer_text
 
     return _mapped_fake(responses, "stray-letter-fake")

@@ -646,7 +646,7 @@ def test_a_constraints_manifest_refuses_lipogram_fields() -> None:
         with pytest.raises(ValueError, match="go together"):
             Manifest.model_validate({**clean, name: manifest[name]})
     for name in (_LETTER_MANIFEST, _LADDER_MANIFEST):
-        with pytest.raises(ValueError, match="suite lipograms only"):
+        with pytest.raises(ValueError, match="goes with suite lipograms"):
             Manifest.model_validate({**clean, name: manifest[name]})
 
 

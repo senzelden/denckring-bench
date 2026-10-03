@@ -30,7 +30,8 @@ End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Au
 `denckring[en]` is the released package from PyPI, pinned exactly in `pyproject.toml` (spec D1).
 The prompt templates are the bench's own, in `src/denckring_bench/data/prompts.en.toml` (spec
 D6), not denckring's catalogue hints: editing one bumps `PROMPT_TEMPLATE_VERSION` (a test pins it
-to the templates' hash), and the guards in `tests/test_templates.py` hold each template to its
+to the templates' hash), and editing a vigilance row's (spec D11 §3, `vigilance.ROWS`) also bumps
+`VIGILANCE_TEMPLATE_VERSION` and rewrites `tests/data/vigilance-snapshot.json`; the guards in `tests/test_templates.py` hold each template to its
 checker, including that every checker parameter is stated or listed with a reason in
 `src/denckring_bench/data/prompt_omissions.toml`. If `denckring` is ever pointed at a checkout again, a live run refuses to start without
 `--allow-unreleased-upstream` (ruling R26), and every run records the direct URL, `HEAD` and a
