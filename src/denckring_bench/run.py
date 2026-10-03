@@ -107,6 +107,11 @@ from denckring_bench.models import (
     placeholder_turn,
     replay_turn,
 )
+from denckring_bench.positions import KINDS as POSITION_KINDS
+from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
+from denckring_bench.positions import constants as positions_constants
+from denckring_bench.positions import mint_positions
+from denckring_bench.positions import word_source as positions_word_source
 from denckring_bench.prompts import (
     CHRONOGRAM_TEMPLATE_VERSION,
     COMPOSITE_TEMPLATE_VERSION,
@@ -117,6 +122,7 @@ from denckring_bench.prompts import (
     FORMAT_REPAIR_STATUSES,
     LIPOGRAM_LENGTH_TEMPLATE_VERSION,
     LIPOGRAM_TEMPLATE_VERSION,
+    POSITIONS_TEMPLATE_VERSION,
     PROMPT_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
     TURNS_TEMPLATE_VERSION,
@@ -281,6 +287,12 @@ def plan_instances(
     the plan is, for each of `n` instance seeds in turn, its conversation (`turns.
     mint_conversation`) then its control (`turns.mint_control`), so a `limit` keeps the pairs
     whole (ruling R118); minted, easy and never composed.
+
+    With `suite="positions"` (spec D11 §6), `rows` are the suite's kinds (`positions.
+    positions_rows`) and the plan is, for each kind in turn, `n` instances per target length,
+    lengths in `positions.LENGTHS` order, each by `positions.mint_positions` from the same
+    instance seeds: the i-th instance of both kinds and every length shares one seed, so the
+    kinds pair; minted, easy and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
@@ -337,6 +349,17 @@ def plan_instances(
             mint(lang, instance_seed(seed, index))
             for index in range(n)
             for mint in (mint_conversation, mint_control)
+        ]
+    if suite == "positions":
+        if origin != "minted" or compose != 1 or level != "easy":
+            raise ValueError("positions are minted, easy and not composed (spec D11 §6)")
+        if stray := sorted({row.procedure_id for row in rows} - set(POSITION_KINDS)):
+            raise ValueError(f"the positions suite's kinds are {POSITION_KINDS}, not {stray}")
+        return [
+            mint_positions(row.procedure_id, length, lang, instance_seed(seed, index))
+            for row in rows
+            for length in POSITION_LENGTHS
+            for index in range(n)
         ]
     if suite == "transforms":
         if origin != "minted" or compose != 1:
@@ -613,6 +636,9 @@ def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
         return "shaped", None if instance.level == "easy" else "construction"
     if instance.suite in ("lipograms", "chronogram", "turns"):
         return "open", None
+    if instance.suite == "positions":
+        # Spec D11 §6: one word per target letter; the witness built at minting is its proof.
+        return "shaped", None
     if instance.suite == "vigilance":
         # Spec D11 §3: the row's own shape; its proof is the witness built at minting.
         return recorded_shape(instance.procedure_id), None
@@ -728,7 +754,8 @@ def run(
     lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1),
     `"chronogram"` the chronogram suite over its one row (D11 §2), `"vigilance"` the vigilance
     suite over its rows (D11 §3), `"turns"` conversations of accumulating lipograms and their
-    controls over its one row (D11 §5; no repair rounds). `feedback` is the score feedback's
+    controls over its one row (D11 §5; no repair rounds), `"positions"` word telestichs against
+    word acrostics over its two rows (D11 §6). `feedback` is the score feedback's
     mode (D11 §4); a mode
     other than `located` needs repair rounds, since a single-turn run sends no feedback.
 
@@ -785,6 +812,7 @@ def run(
     chronogram = suite == "chronogram"
     vigilance = suite == "vigilance"
     turned = suite == "turns"
+    positioned = suite == "positions"
     if transforms:
         words = transform_word_source(lang)
     elif lipograms:
@@ -795,6 +823,8 @@ def run(
         words = vigilance_word_source(lang)
     elif turned:
         words = turns_word_source(lang)
+    elif positioned:
+        words = positions_word_source(lang)
     else:
         words = word_source(lang, level)
     length = lipograms and ladder == "length"
@@ -802,7 +832,7 @@ def run(
     # A vigilance run's is the floor its open rows had (spec D11 §3; as ruling R79).
     floor = (
         None
-        if transforms or length or chronogram or turned
+        if transforms or length or chronogram or turned or positioned
         else LIPOGRAM_WORDS
         if lipograms
         else VIGILANCE_WORDS
@@ -857,6 +887,8 @@ def run(
             vigilance_constants=vigilance_constants() if vigilance else None,
             turns_template_version=TURNS_TEMPLATE_VERSION if turned else None,
             turns_constants=turns_constants() if turned else None,
+            positions_template_version=POSITIONS_TEMPLATE_VERSION if positioned else None,
+            positions_constants=positions_constants() if positioned else None,
             first_answers_from=replay,
         )
 

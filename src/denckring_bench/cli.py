@@ -18,7 +18,14 @@ from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, wi
 from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
-from denckring_bench.manifest import Aggregates, Distance, RunResult, TurnBreakdown
+from denckring_bench.manifest import (
+    Aggregates,
+    Distance,
+    PairedGap,
+    PositionsCell,
+    RunResult,
+    TurnBreakdown,
+)
 from denckring_bench.mint import Instance, mintable_pool
 from denckring_bench.models import (
     DEFAULT_NUM_CTX,
@@ -32,6 +39,8 @@ from denckring_bench.models import (
     OllamaSetupError,
     SamplingParams,
 )
+from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
+from denckring_bench.positions import NoPositionsDraw, positions_rows
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
 from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
@@ -182,7 +191,8 @@ def run_command(
         typer.Option(
             min=1,
             help="Instances minted per row (per rung with --suite lipograms or chronogram, per "
-            "row with --suite vigilance, conversations and their controls with --suite turns); "
+            "row with --suite vigilance, conversations and their controls with --suite turns, "
+            "per kind and target length with --suite positions); "
             "only 1 with "
             "--fixture-params.",
         ),
@@ -271,7 +281,11 @@ def run_command(
             f"{TURN_WORDS}-{TURN_CEILING} words, each forbidding one more letter without "
             f"restating the earlier ones, with a single-turn control at {CONTROL_WORDS}-"
             f"{ceiling_of(CONTROL_WORDS)} words (its own headline; --n conversations, easy only, "
-            "no repair)."
+            "no repair); positions: a text whose words' last letters (telestich) or first "
+            "letters (acrostic) spell a drawn target of "
+            + " or ".join(map(str, POSITION_LENGTHS))
+            + " letters, one word per letter (its own headline; --n instances per kind and "
+            "length, easy only)."
         ),
     ] = "constraints",
     ladder: Annotated[
@@ -318,6 +332,7 @@ def run_command(
     chronogram = checked_suite == "chronogram"
     vigilance = checked_suite == "vigilance"
     turned = checked_suite == "turns"
+    positioned = checked_suite == "positions"
     local = _backend(backend) == "ollama"
     if fake and local:
         raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
@@ -397,6 +412,15 @@ def run_command(
     if turned and repair_rounds:
         # Ruling R119: repair feedback would restate the letters the suite withholds.
         raise typer.BadParameter("the turns suite has no repair", param_hint="--repair-rounds")
+    if positioned and compose != 1:
+        # Spec D11 §6: the suite is its own headline, not composed.
+        raise typer.BadParameter("positions are not composed", param_hint="--compose")
+    if positioned and fixture_params:
+        # Its instances are drawn targets, proven by their witnesses; no golden case.
+        raise typer.BadParameter("positions are minted only", param_hint="--fixture-params")
+    if positioned and checked_level != "easy":
+        # Spec D11 §6: not levelled; its length is its target's.
+        raise typer.BadParameter("the positions suite is easy only", param_hint="--level")
     if checked_ladder != "size" and not lipograms:
         # Spec D11 §1: the ladder is the lipogram suite's.
         raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
@@ -417,6 +441,8 @@ def run_command(
         rows, excluded = vigilance_rows(checked_lang)
     elif turned:
         rows, excluded = turns_rows(checked_lang)
+    elif positioned:
+        rows, excluded = positions_rows(checked_lang)
     else:
         rows, excluded = mintable_pool(checked_lang)
     try:
@@ -450,6 +476,10 @@ def run_command(
         # Before any model call: no letter bank left enough words (spec D11 §3).
         typer.echo(f"error: cannot plan --suite vigilance: {error}; nothing written", err=True)
         raise typer.Exit(2) from error
+    except NoPositionsDraw as error:
+        # Before any model call: no letter had enough words for a target (spec D11 §6).
+        typer.echo(f"error: cannot plan --suite positions: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
     if limit is not None:
         plan = plan[:limit]
     if not plan:
@@ -482,8 +512,9 @@ def run_command(
     elif fake and transforms:
         # A transform's answer is `apply`'s, proven when it was minted.
         client = apply_fake(plan)
-    elif fake and (lipograms or chronogram or vigilance):
-        # A lipogram's, chronogram's or vigilance row's answer is the witness it was proven by.
+    elif fake and (lipograms or chronogram or vigilance or positioned):
+        # A lipogram's, chronogram's, vigilance row's or positions instance's answer is the
+        # witness it was proven by.
         client = witness_fake(plan)
     elif fake:
         # A composite has no golden text; its witness is the one it was proven by.
@@ -691,6 +722,49 @@ def _vigilance_summary(agg: Aggregates) -> None:
     typer.echo(f"failure classes: {classes or 'none'}")
 
 
+def _cell(name: str, cell: PositionsCell) -> str:
+    return (
+        f"{name}: scored={cell.scored} pass@1={_pct(cell.pass_at_1)} "
+        f"({_pct(cell.pass_at_1_low)}-{_pct(cell.pass_at_1_high)}) score@1={_pct(cell.score_at_1)}"
+    )
+
+
+def _gap(gap: PairedGap) -> str:
+    return (
+        f"pairs={gap.pairs} acrostic={_pct(gap.acrostic_pass_at_1)} "
+        f"telestich={_pct(gap.telestich_pass_at_1)} gap={_signed(gap.pass_at_1_gap)} "
+        f"score gap={_signed(gap.score_at_1_gap)} discordant: only acrostic passed="
+        f"{gap.only_acrostic_passed} only telestich passed={gap.only_telestich_passed}"
+    )
+
+
+def _positions_summary(agg: Aggregates) -> None:
+    """A positions run's lines (spec D11 §6): pass@1 with its Wilson interval per kind and
+    length, by kind and by length, then the paired gap (acrostic minus telestich) overall and
+    per length, and the failure classes."""
+    parts = agg.positions
+    if parts is None:
+        typer.echo("pass@1 by kind: n/a")
+        return
+    for key, cell in parts.by_kind_and_length.items():
+        kind, length = key.split(":")
+        typer.echo(_cell(f"{kind} {length} letters", cell))
+    for kind, cell in parts.by_kind.items():
+        typer.echo(_cell(f"kind {kind}", cell))
+    for length, cell in parts.by_target_length.items():
+        typer.echo(_cell(f"target {length} letters", cell))
+    typer.echo(f"pass@1 95% Wilson interval={_pct(agg.pass_at_1_low)}-{_pct(agg.pass_at_1_high)}")
+    typer.echo(f"paired gap (acrostic minus telestich): {_gap(parts.paired_gap)}")
+    for length, gap in parts.paired_gap_by_length.items():
+        typer.echo(f"  at {length} letters: {_gap(gap)}")
+    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+    typer.echo(f"failure classes: {classes or 'none'}")
+
+
+def _signed(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:+.3f}"
+
+
 def _letters(letters: LetterAvoidance | None) -> str:
     """D11's letter metrics on one line: hits per 100 words and the avoidance ratio, each with
     its interval."""
@@ -799,6 +873,13 @@ def _summary(result: RunResult, path: Path) -> None:
             f"{found.get('turn_ceiling')} control window={found.get('control_words')}-"
             f"{found.get('control_ceiling')}"
         )
+    elif result.manifest.suite == "positions":
+        found = result.manifest.positions_constants or {}
+        typer.echo(
+            f"suite=positions unit={found.get('unit')} "
+            f"kinds={','.join(found.get('kinds', [])) or 'n/a'} "
+            f"target lengths={','.join(map(str, found.get('lengths', []))) or 'n/a'}"
+        )
     else:
         typer.echo(f"level={level} word floor={result.manifest.word_floor}")
     # Ruling R121: a turns run's single-row aggregates count answers, not conversations.
@@ -838,6 +919,8 @@ def _summary(result: RunResult, path: Path) -> None:
         _vigilance_summary(agg)
     elif result.manifest.suite == "turns":
         _turns_summary(agg)
+    elif result.manifest.suite == "positions":
+        _positions_summary(agg)
     else:
         shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
         typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")

@@ -80,6 +80,14 @@ pass@1 with its Wilson interval, and each turn's, retention and the control's. I
 records `suite`, `turns_template_version`, `turns_constants` and `letter_frequencies_version`;
 every other run omits them, and that aggregate, from the JSON.
 
+**Positions** (spec D11 §6, `positions`). A positions run is its own suite: its records are
+word telestichs and word acrostics, each graded by its checker alone (no floor: the target
+fixes the words); its aggregates add pass@1's Wilson interval and `positions` (by kind, by
+target length and by both, each with its Wilson interval, and the paired gap between the kinds
+over the seeds and lengths both kinds scored). Its manifest records `suite`,
+`positions_template_version` and `positions_constants`; every other run omits them, and that
+aggregate, from the JSON.
+
 **Feedback modes** (spec D11 §4). A run's repair rounds give `located` feedback (D5's) unless
 its manifest records `feedback_mode` `count` or `blind`, with `feedback_mode_template_version`;
 a located run omits both from the JSON. One run has one mode, so its `repair_at_k` is that
@@ -452,7 +460,9 @@ class Manifest(BaseModel):
     #: `"transforms"` for a transform run (spec D9), `"lipograms"` for a lipogram run (D10);
     #: `None`, and omitted from the JSON, for a constraints run (and every result written before
     #: transforms).
-    suite: Literal["transforms", "lipograms", "chronogram", "vigilance", "turns"] | None = None
+    suite: (
+        Literal["transforms", "lipograms", "chronogram", "vigilance", "turns", "positions"] | None
+    ) = None
     #: `prompts.TRANSFORM_TEMPLATE_VERSION`: the transform wrapper, templates and drawing
     #: constants; with `suite="transforms"` only.
     transform_template_version: str | None = None
@@ -491,6 +501,12 @@ class Manifest(BaseModel):
     #: `turns.constants()` as the run drew with them (turns, the turn and control windows, the
     #: letters, the lexicon's SHA-256); with `suite="turns"` only.
     turns_constants: dict[str, Any] | None = None
+    #: `prompts.POSITIONS_TEMPLATE_VERSION`: the positions templates, the target's rendering and
+    #: the drawing constants; with `suite="positions"` only (spec D11 §6).
+    positions_template_version: str | None = None
+    #: `positions.constants()` as the run drew with them (kinds, target lengths, unit, the
+    #: eligibility rule, the lexicon's SHA-256); with `suite="positions"` only.
+    positions_constants: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -563,7 +579,24 @@ class Manifest(BaseModel):
         ):
             raise ValueError("a vigilance run's constants list its rows, and its floor is theirs")
         self._check_turns()
+        self._check_positions()
         return self
+
+    def _check_positions(self) -> None:
+        """A positions run (spec D11 §6) records its version and constants together, at easy,
+        with no floor, and constants that list its kinds and target lengths."""
+        positioned = self.suite == "positions"
+        fields = (self.positions_template_version, self.positions_constants)
+        if any((f is not None) != positioned for f in fields):
+            raise ValueError(
+                "suite positions, positions_template_version and positions_constants go together"
+            )
+        if not positioned:
+            return
+        if self.level != "easy" or self.word_floor is not None:
+            raise ValueError("the positions suite is easy, with no floor: the target fixes it")
+        if not {"kinds", "lengths", "unit"} <= set(self.positions_constants or {}):
+            raise ValueError("a positions run's constants list its kinds, lengths and unit")
 
     def _check_turns(self) -> None:
         """A turns run (spec D11 §5) records its version, constants and letter table together,
@@ -625,6 +658,8 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "vigilance_constants",
     "turns_template_version",
     "turns_constants",
+    "positions_template_version",
+    "positions_constants",
 )
 
 
@@ -1136,6 +1171,115 @@ class TurnsAggregates(BaseModel):
         )
 
 
+class PositionsCell(Breakdown):
+    """One slice of the positions suite (spec D11 §6): the bench's verdict (the checker's; no
+    floor) and pass@1's Wilson interval."""
+
+    #: Wilson's interval on `pass_at_1` (ruling R92); `None` with nothing scored.
+    pass_at_1_low: float | None
+    pass_at_1_high: float | None
+
+    @classmethod
+    def for_records(cls, records: list["InstanceRecord"]) -> "PositionsCell":
+        low, high = _wilson(records)
+        return cls(
+            **Breakdown.from_records(records).model_dump(), pass_at_1_low=low, pass_at_1_high=high
+        )
+
+
+class PairedGap(BaseModel):
+    """Acrostic against telestich over paired instances (spec D11 §6, ruling R130): the i-th
+    instance of each kind at one target length shares its instance seed, and a pair counts
+    when both were scored at round 0. The gap is acrostic minus telestich, so it is positive
+    when the word-final letter is the harder one (the tokenisation effect)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    pairs: int
+    acrostic_pass_at_1: float | None
+    telestich_pass_at_1: float | None
+    #: `acrostic_pass_at_1 - telestich_pass_at_1` over the pairs.
+    pass_at_1_gap: float | None
+    #: The mean over the pairs of the acrostic's score minus the telestich's.
+    score_at_1_gap: float | None
+    #: The discordant pairs: only the acrostic passed, only the telestich passed (McNemar's
+    #: counts; the gap is their difference over `pairs`).
+    only_acrostic_passed: int
+    only_telestich_passed: int
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "PairedGap":
+        """Over the positions `records`, paired by instance seed and target length."""
+        by_pair: dict[tuple[int | None, int], dict[str, InstanceRecord]] = {}
+        for record in records:
+            instance = record.instance
+            assert isinstance(instance, Instance)  # a positions record is a single row
+            key = (instance.seed, len(str(instance.params["target"])))
+            by_pair.setdefault(key, {})[instance.procedure_id] = record
+        pairs = [
+            (kinds["acrostic"], kinds["telestich"])
+            for kinds in by_pair.values()
+            if {"acrostic", "telestich"} <= set(kinds)
+            and kinds["acrostic"].reports is not None
+            and kinds["telestich"].reports is not None
+        ]
+        verdicts = [(passed(a.reports, None), passed(t.reports, None)) for a, t in pairs]
+        gaps = [bench_score(a.reports or [], None) - bench_score(t.reports or [], None)
+                for a, t in pairs]  # fmt: skip
+        acrostic = sum(a for a, _ in verdicts)
+        telestich = sum(t for _, t in verdicts)
+        return cls(
+            pairs=len(pairs),
+            acrostic_pass_at_1=_rate(acrostic, len(pairs)),
+            telestich_pass_at_1=_rate(telestich, len(pairs)),
+            pass_at_1_gap=_rate(acrostic - telestich, len(pairs)),
+            score_at_1_gap=_rate(math.fsum(gaps), len(pairs)),
+            only_acrostic_passed=sum(a and not t for a, t in verdicts),
+            only_telestich_passed=sum(t and not a for a, t in verdicts),
+        )
+
+
+class PositionsAggregates(BaseModel):
+    """What a positions run adds (spec D11 §6): by kind, by target length, by both, and the
+    paired gap between the kinds, overall and per length."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Keyed by kind (`telestich`, `acrostic`), in plan order.
+    by_kind: dict[str, PositionsCell]
+    #: Keyed by the target's length in letters, in rung order.
+    by_target_length: dict[str, PositionsCell]
+    #: Keyed `<kind>:<length>`, in plan order.
+    by_kind_and_length: dict[str, PositionsCell]
+    paired_gap: PairedGap
+    #: Keyed by the target's length, in rung order.
+    paired_gap_by_length: dict[str, PairedGap]
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "PositionsAggregates":
+        kinds: dict[str, list[InstanceRecord]] = {}
+        lengths: dict[int, list[InstanceRecord]] = {}
+        cells: dict[str, list[InstanceRecord]] = {}
+        for record in records:
+            instance = record.instance
+            assert isinstance(instance, Instance)  # a positions record is a single row
+            length = len(str(instance.params["target"]))
+            kinds.setdefault(instance.procedure_id, []).append(record)
+            lengths.setdefault(length, []).append(record)
+            cells.setdefault(f"{instance.procedure_id}:{length}", []).append(record)
+        return cls(
+            by_kind={k: PositionsCell.for_records(group) for k, group in kinds.items()},
+            by_target_length={
+                str(w): PositionsCell.for_records(group) for w, group in sorted(lengths.items())
+            },
+            by_kind_and_length={k: PositionsCell.for_records(g) for k, g in cells.items()},
+            paired_gap=PairedGap.from_records(records),
+            paired_gap_by_length={
+                str(w): PairedGap.from_records(group) for w, group in sorted(lengths.items())
+            },
+        )
+
+
 class Aggregates(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -1246,6 +1390,9 @@ class Aggregates(BaseModel):
     #: and the control; `None`, and omitted from the JSON, in every other run. The fields above
     #: count a turns run's answers (each turn asked and each control), not its conversations.
     turns: TurnsAggregates | None = None
+    #: A positions run's own aggregates (spec D11 §6): by kind, by target length and the
+    #: paired gap; `None`, and omitted from the JSON, in every other run.
+    positions: PositionsAggregates | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -1265,6 +1412,7 @@ class Aggregates(BaseModel):
                 "chronogram",
                 "vigilance",
                 "turns",
+                "positions",
             ),
         )
 
@@ -1314,8 +1462,10 @@ class Aggregates(BaseModel):
         hits = [_forbidden_hits(r) for r in lipograms if _failed(r)]
         chronograms = [r for r in records if _suite(r.instance) == "chronogram"]
         vigilance = [r for r in records if _suite(r.instance) == "vigilance"]
-        # Ruling R92: pass@1's Wilson interval, the lipogram, chronogram and vigilance suites'.
-        own = lipograms or chronograms or vigilance
+        positions = [r for r in records if _suite(r.instance) == "positions"]
+        # Ruling R92: pass@1's Wilson interval, the lipogram, chronogram, vigilance and
+        # positions suites'.
+        own = lipograms or chronograms or vigilance or positions
         wilson = _wilson(own) if own else (None, None)
         fenced = [
             r for r in records if r.extraction is not None and r.extraction.status == "fenced"
@@ -1369,6 +1519,7 @@ class Aggregates(BaseModel):
             chronogram=ChronogramAggregates.from_records(chronograms) if chronograms else None,
             vigilance=VigilanceAggregates.from_records(vigilance) if vigilance else None,
             turns=TurnsAggregates.from_records(turned) if turned else None,
+            positions=PositionsAggregates.from_records(positions) if positions else None,
         )
 
 
@@ -1632,6 +1783,30 @@ class RunResult(BaseModel):
             verdicts = [record.length, *(t.length for t in record.later_turns or [])]
             if any(v is not None and (v.floor, v.ceiling) != window for v in verdicts):
                 raise ValueError(f"{_name(instance)}: a length verdict outside its window {window}")
+        return self
+
+    @model_validator(mode="after")
+    def _positions_records_match_constants(self) -> "RunResult":
+        """A positions record is a kind the run's constants list, its target one of their
+        lengths and its unit theirs, graded with no length verdict (spec D11 §6)."""
+        if self.manifest.suite != "positions":
+            return self  # `_records_match_suite` refuses a positions record here
+        found = self.manifest.positions_constants or {}
+        kinds, lengths = found.get("kinds", []), found.get("lengths", [])
+        for record in self.records:
+            instance = record.instance
+            if not isinstance(instance, Instance) or instance.suite != "positions":
+                continue
+            length = len(str(instance.params["target"]))
+            if instance.procedure_id not in kinds or length not in lengths:
+                raise ValueError(
+                    f"{_name(instance)}: a target of {length} letters, not a kind of {kinds} at "
+                    f"one of {lengths}"
+                )
+            if instance.params["unit"] != found.get("unit"):
+                raise ValueError(f"{_name(instance)}: unit {instance.params['unit']!r}")
+            if any(v is not None for v in [record.length, *(a.length for a in record.repairs)]):
+                raise ValueError(f"{_name(instance)}: a length verdict, but no floor")
         return self
 
     @model_validator(mode="after")

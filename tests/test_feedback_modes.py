@@ -18,6 +18,7 @@ from denckring_bench.fakes import (
     breaking_fake,
     golden_fake,
     locating_fake,
+    misplaced_fake,
     overshoot_fake,
     stray_letter_fake,
     witness_fake,
@@ -28,6 +29,7 @@ from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.manifest import InstanceRecord, Manifest, RunResult
 from denckring_bench.mint import Instance, mintable_pool
 from denckring_bench.models import FakeModel, Model, SamplingParams
+from denckring_bench.positions import positions_rows
 from denckring_bench.prompts import (
     _FEEDBACK_MODES,
     _FENCE_INSTRUCTION,
@@ -329,6 +331,12 @@ SUITES: list[tuple[str, Callable[[], list[Row]], dict[str, Any], list[Fake]]] = 
         lambda: vigilance_rows("en")[0],
         {"suite": "vigilance"},
         [stray_letter_fake, golden_fake],
+    ),
+    (
+        "positions",
+        lambda: positions_rows("en")[0],
+        {"suite": "positions"},
+        [misplaced_fake, golden_fake],
     ),
 ]
 

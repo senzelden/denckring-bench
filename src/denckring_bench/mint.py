@@ -90,10 +90,14 @@ class Instance(BaseModel):
     #: `"lipograms"` for a lipogram instance (spec D10: `params` are its `forbidden` letters),
     #: `"chronogram"` for a chronogram instance (D11 §2: `params` are its `year`),
     #: `"vigilance"` for a vigilance instance (D11 §3: a pool row's own `params`),
-    #: `"turns"` for a conversation or its control (D11 §5: `params` are its `forbidden` letters);
+    #: `"turns"` for a conversation or its control (D11 §5: `params` are its `forbidden` letters),
+    #: `"positions"` for a word-positions instance (D11 §6: a telestich's or an acrostic's
+    #: `target` with `unit="word"`);
     #: `None`, and omitted from the JSON, for a constraints instance, so its JSON is what it
     #: always was.
-    suite: Literal["transforms", "lipograms", "chronogram", "vigilance", "turns"] | None = None
+    suite: (
+        Literal["transforms", "lipograms", "chronogram", "vigilance", "turns", "positions"] | None
+    ) = None
     #: A length-ladder lipogram's rung (spec D11 §1): the floor W its window starts at, the
     #: ceiling being `lipograms.ceiling_of(W)`; a chronogram's rung (D11 §2), its floor W; a
     #: floored vigilance row's floor (D11 §3); a turns instance's floor (D11 §5: each turn's, or
@@ -147,6 +151,8 @@ class Instance(BaseModel):
         ):
             # Its floor, if its row has one, is `words`, stated by the levels' floor line.
             raise ValueError("a vigilance instance is minted at easy, its floor in words")
+        if self.suite == "positions":
+            self._check_positions()
         if self.suite == "turns":
             self._check_turns()
         elif self.turns is not None or self.turn is not None:
@@ -158,6 +164,23 @@ class Instance(BaseModel):
                 "instance has a rung, a positive word count"
             )
         return self
+
+    def _check_positions(self) -> None:
+        """A positions instance (spec D11 §6) is a telestich or an acrostic minted at easy, by
+        word, its target lower-case ASCII letters; it has no floor: the target fixes its words."""
+        target = self.params.get("target")
+        if (
+            self.procedure_id not in ("telestich", "acrostic")
+            or self.origin != "minted"
+            or self.level != "easy"
+            or self.word_floor is not None
+            or set(self.params) != {"target", "unit"}
+            or self.params["unit"] != "word"
+            or not isinstance(target, str)
+            or not target
+            or not (target.isascii() and target.isalpha() and target.islower())
+        ):
+            raise ValueError("a positions instance is a word telestich or acrostic at easy")
 
     def _check_turns(self) -> None:
         """A turns instance (spec D11 §5) is minted at easy with a floor in `words`, forbids
@@ -726,6 +749,7 @@ CHANNELS: dict[Suite, frozenset[str]] = {
     "chronogram": frozenset(),
     "vigilance": frozenset(),
     "turns": frozenset(),
+    "positions": frozenset(),
 }
 
 

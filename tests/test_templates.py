@@ -25,6 +25,10 @@ from denckring_bench.lipograms import LENGTHS, mint_length_lipogram, mint_lipogr
 from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ROW
 from denckring_bench.lipograms import SIZES as LIPOGRAM_SIZES
 from denckring_bench.mint import from_fixture, mint, mintable_pool, placeholder_schemas
+from denckring_bench.positions import KINDS as POSITION_KINDS
+from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
+from denckring_bench.positions import UNIT as POSITION_UNIT
+from denckring_bench.positions import mint_positions
 from denckring_bench.templates import (
     COMPOSITES,
     LADDER_PLACEHOLDERS,
@@ -44,6 +48,7 @@ from denckring_bench.templates import (
     parse_templates,
     parse_turn_templates,
     placeholders,
+    positions_templates,
     render_hint,
     show,
     suite_placeholders,
@@ -426,12 +431,12 @@ LIPOGRAM_IDS = sorted(LIPOGRAM_TEMPLATES)
 TURN_TEMPLATES = dict(turn_templates("en"))
 
 
-def test_only_the_lipogram_chronogram_and_turns_suites_state_placeholders_of_their_own() -> None:
+def test_only_the_lipogram_chronogram_turns_and_positions_suites_state_placeholders() -> None:
     """For the constraints and transform templates the guard is unchanged: every placeholder
     names a parameter."""
     assert set(SUITE_PLACEHOLDERS) == set(SUITES)
     stating = {suite for suite in SUITES if SUITE_PLACEHOLDERS[suite]}
-    assert stating == {"lipograms", "chronogram", "turns"}
+    assert stating == {"lipograms", "chronogram", "turns", "positions"}
 
 
 def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
@@ -441,6 +446,7 @@ def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
     tables["chronogram"] = dict(chronogram_templates("en"))
     tables["vigilance"] = TEMPLATES  # spec D11 §3, ruling R105: the constraints templates
     tables["turns"] = dict.fromkeys(TURN_TEMPLATES, "")  # the row ids alone are read
+    tables["positions"] = dict(positions_templates("en"))
     for suite, names in SUITE_PLACEHOLDERS.items():
         for pid in tables[suite]:
             assert not names & set(_properties(pid)), f"{suite}:{pid} has a parameter {names}"
@@ -748,3 +754,88 @@ def test_no_example_in_a_turns_template_is_a_passing_answer(pid: str, part: Turn
             tasks = [turn_instance(conversation, t) for t in range(1, 5)]
             for task in [*tasks, mint_control("en", seed)]:
                 assert not check(pid, example, lang="en", **task.params).satisfied, example
+
+
+# --- the positions templates (spec D11 §6) ---------------------------------------------------
+#
+# The same guards over `data/positions.<lang>.toml` and its own omissions: one template per
+# kind. Its `{words}` is the target's length, a suite placeholder.
+
+POSITION_TEMPLATES = dict(positions_templates("en"))
+POSITION_IDS = sorted(POSITION_TEMPLATES)
+
+
+def test_the_positions_templates_are_its_kinds() -> None:
+    assert sorted(POSITION_KINDS) == POSITION_IDS
+    assert all(pid in PROCEDURES for pid in POSITION_IDS)
+
+
+def _unnamed_positions_placeholders(pid: str, text: str) -> list[str]:
+    own = SUITE_PLACEHOLDERS["positions"]
+    return sorted(set(placeholders(text)) - set(_properties(pid)) - own)
+
+
+@pytest.mark.parametrize("pid", POSITION_IDS)
+def test_every_positions_placeholder_names_a_parameter_or_the_targets_length(pid: str) -> None:
+    assert not _unnamed_positions_placeholders(pid, POSITION_TEMPLATES[pid])
+    assert SUITE_PLACEHOLDERS["positions"] <= set(placeholders(POSITION_TEMPLATES[pid])), (
+        "the template states how many words"
+    )
+
+
+def test_the_positions_placeholder_guard_names_an_unknown_placeholder() -> None:
+    """Red-proof: a placeholder naming neither a parameter nor the length fails."""
+    text = "Write {words} {unit}s spelling {target} by {date}."
+    assert _unnamed_positions_placeholders("acrostic", text) == ["date"]
+
+
+def _unexplained_positions(pid: str, text: str) -> list[str]:
+    listed = omissions()
+    stated = set(placeholders(text))
+    return sorted(
+        set(_properties(pid)) - stated - set(listed.house) - set(listed.positions.get(pid, {}))
+    )
+
+
+@pytest.mark.parametrize("pid", POSITION_IDS)
+def test_every_positions_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
+    assert not _unexplained_positions(pid, POSITION_TEMPLATES[pid]), pid
+
+
+def test_the_positions_omission_guard_names_a_parameter_the_template_drops() -> None:
+    """Red-proof: without `{unit}` the template fails, whatever `[rows.*]` lists."""
+    assert _unexplained_positions("telestich", "Write {words} words: {target}.") == ["unit"]
+
+
+def test_every_positions_omission_is_a_parameter_its_template_leaves_unstated() -> None:
+    for pid, params in omissions().positions.items():
+        assert pid in POSITION_TEMPLATES, f"positions omissions for {pid}, no template"
+        for name in params:
+            assert name in _properties(pid), f"{pid}.{name}"
+            assert name not in placeholders(POSITION_TEMPLATES[pid]), f"{pid}.{name} is stated"
+
+
+def test_the_omissions_file_reads_positions_tables() -> None:
+    parsed = parse_omissions('[positions.acrostic]\nunit = "why"\n', "f")
+    assert parsed.positions == {"acrostic": {"unit": "why"}}
+    assert parse_omissions("", "f").positions == {}
+
+
+def test_the_positions_suite_mints_exactly_the_parameters_its_templates_state() -> None:
+    for pid in POSITION_KINDS:
+        names, _ = placeholder_schemas(pid, "en", "positions")
+        assert names == ("target", "unit"), "the target's length is no drawn parameter"
+        instance = mint_positions(pid, POSITION_LENGTHS[0], "en", 1)
+        assert set(instance.params) == set(names)
+        assert instance.params["unit"] == POSITION_UNIT
+
+
+@pytest.mark.parametrize("pid", POSITION_IDS)
+def test_no_example_in_a_positions_template_is_a_passing_answer(pid: str) -> None:
+    examples = template_examples(POSITION_TEMPLATES[pid])
+    assert examples, "the word examples are found"
+    for example in examples:
+        for length in POSITION_LENGTHS:
+            for seed in range(5):
+                params = mint_positions(pid, length, "en", seed).params
+                assert not check(pid, example, lang="en", **params).satisfied, (example, params)

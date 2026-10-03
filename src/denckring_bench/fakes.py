@@ -45,6 +45,12 @@ avoiding only the letter that turn names, every earlier one in it (`forgetful`),
 control with its witness: its first turns and its controls pass, every later turn fails on the
 earlier letters, so retention is measured apart from the newest letter.
 
+Positions (spec D11 §6): `witness_fake` answers each positions instance with the witness it was
+proven by (`positions.witness`, one lexicon word per target letter), so a positions fake run
+passes everything. `misplaced_fake` answers with `positions.misplaced`, that witness with its
+first word swapped for one whose letter in the kind's position is wrong, so every answer fails
+with one `wrong_letter` and the right number of words.
+
 Feedback modes (spec D11 §4): `locating_fake` answers first prompts as `stray_letter_fake` does
 and repairs only when told where: a repair prompt that gives character offsets gets the previous
 answer with the character at each offset removed, any other the previous answer unchanged. So
@@ -76,6 +82,8 @@ from denckring_bench.lipograms import free_words
 from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.mint import Instance
 from denckring_bench.models import FAKE_BACKEND, Completion, FakeModel, SamplingParams, Turn
+from denckring_bench.positions import misplaced
+from denckring_bench.positions import witness as positions_witness
 from denckring_bench.prompts import is_feedback, render_prompt
 from denckring_bench.tiers import met_cases
 from denckring_bench.transforms import answer
@@ -171,6 +179,8 @@ def witness_fake(instances: Sequence[Task]) -> FakeModel:
             text = chronogram_witness(instance)
         elif instance.suite == "vigilance":
             text = vigilance_witness(instance)
+        elif instance.suite == "positions":
+            text = positions_witness(instance)
         else:
             text = witness(instance)
         if text is not None and isinstance(instance, Instance) and instance.word_floor is not None:
@@ -293,6 +303,21 @@ def overshoot_fake(instances: Sequence[Task]) -> FakeModel:
         responses[render_prompt(instance)] = answer_text
 
     return _mapped_fake(responses, "overshoot-fake")
+
+
+def misplaced_fake(instances: Sequence[Task]) -> FakeModel:
+    """A `FakeModel` that answers each positions instance's prompt with `positions.misplaced`
+    in a fence (every third with commentary around it): every answer has its words and fails
+    with one `wrong_letter`. Any other instance, and every repair prompt, gets `PLACEHOLDER`;
+    any other prompt raises `KeyError`."""
+    responses: dict[str, str] = {}
+    for index, instance in enumerate(instances, start=1):
+        answer_text = PLACEHOLDER
+        if isinstance(instance, Instance) and instance.suite == "positions":
+            answer_text = _fenced(misplaced(instance), index)
+        responses[render_prompt(instance)] = answer_text
+
+    return _mapped_fake(responses, "misplaced-fake")
 
 
 class ConversationFake:

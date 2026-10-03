@@ -5,8 +5,8 @@ only they emit form the class `transcription`; a rule a pool row emits as well k
 constraints class.
 The lipogram suite's row (spec D10) is scanned in its own right too (`lipogram_rules`), so its
 rules stay mapped even if the row ever leaves the constraints pool; so are the chronogram
-suite's (spec D11 §2, `chronogram_rules`), the vigilance suite's (§3, `vigilance_rules`) and the
-turns suite's (§5, `turns_rules`).
+suite's (spec D11 §2, `chronogram_rules`), the vigilance suite's (§3, `vigilance_rules`), the
+turns suite's (§5, `turns_rules`) and the positions suite's (§6, `positions_rules`).
 
 `violation.rule` strings are not a published upstream API: they are whatever each checker
 passes as `rule=` to `Violation`. The mapping from rule to class is the bench's own, kept in
@@ -64,6 +64,7 @@ from denckring_bench.chronograms import chronogram_rows
 from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR
 from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.mint import mintable_pool
+from denckring_bench.positions import positions_rows
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 from denckring_bench.transforms import transform_rows
 from denckring_bench.turns import turns_rows
@@ -583,5 +584,13 @@ def vigilance_rules(lang: Lang = "en") -> frozenset[str]:
     """Every rule the vigilance suite's rows in `lang` can emit (spec D11 §3), scanned in their
     own right, as `lipogram_rules` scans the lipogram row."""
     rows, _ = vigilance_rows(lang)
+    found = emittable_rules(r.procedure_id for r in rows)
+    return frozenset(r for rules in found.values() for r in rules)
+
+
+def positions_rules(lang: Lang = "en") -> frozenset[str]:
+    """Every rule the positions suite's rows in `lang` can emit (spec D11 §6), scanned in their
+    own right, as `lipogram_rules` scans the lipogram row."""
+    rows, _ = positions_rows(lang)
     found = emittable_rules(r.procedure_id for r in rows)
     return frozenset(r for rules in found.values() for r in rules)

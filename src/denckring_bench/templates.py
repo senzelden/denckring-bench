@@ -52,6 +52,12 @@ and the single-turn `control`. Each states its window as `{words}` and `{ceiling
 (`SUITE_PLACEHOLDERS`) and names its letters as the lipogram suite does (`SUITE_SHOW`); its
 omissions are the lipogram suite's (`[lipograms.<procedure_id>]`: one row, one set of
 parameters).
+
+The positions suite (spec D11 §6) has one template per kind, `data/positions.<lang>.toml`, for
+its rows `telestich` and `acrostic` (unit `word`). Its `{words}` is a suite placeholder, the
+target's length; its target is shown letter by letter, space-separated (`show_spelled`,
+`SUITE_SHOW`), so reading the target off a run of letters is no part of the task; its
+omissions are `[positions.<procedure_id>]` (none needed).
 """
 
 import tomllib
@@ -66,8 +72,11 @@ from denckring import Lang, get
 
 #: The benchmark's suites (spec D9, D10, D11 §2, §3, §5): constrained writing, rewriting a given
 #: source text, lipograms over a drawn set of letters, chronograms at length, the pool's letter
-#: rows at length, and lipograms accumulating over the turns of one conversation.
-Suite = Literal["constraints", "transforms", "lipograms", "chronogram", "vigilance", "turns"]
+#: rows at length, lipograms accumulating over the turns of one conversation, and word positions
+#: (telestich against acrostic, by word).
+Suite = Literal[
+    "constraints", "transforms", "lipograms", "chronogram", "vigilance", "turns", "positions"
+]
 SUITES: tuple[Suite, ...] = get_args(Suite)
 
 #: Placeholders a suite's templates may use that name no checker parameter: values the suite
@@ -80,6 +89,7 @@ SUITE_PLACEHOLDERS: dict[Suite, frozenset[str]] = {
     "chronogram": frozenset({"words"}),
     "vigilance": frozenset(),
     "turns": frozenset({"words", "ceiling"}),
+    "positions": frozenset({"words"}),
 }
 
 #: The turns suite's templates (spec D11 §5): a conversation's first turn, each later turn, and
@@ -263,6 +273,18 @@ def turn_templates(lang: Lang) -> Mapping[str, Mapping[TurnPart, str]]:
     return parse_turn_templates(path.read_text(encoding="utf-8"), lang, path.name)
 
 
+def positions_template_path(lang: Lang) -> Traversable:
+    """The packaged positions template file for `lang` (spec D11 §6)."""
+    return data_dir().joinpath(f"positions.{lang}.toml")
+
+
+@cache
+def positions_templates(lang: Lang) -> Mapping[str, str]:
+    """The positions suite's templates in `lang`, by procedure id; empty for a language with no
+    file."""
+    return _load(positions_template_path(lang), lang)
+
+
 class Omissions(NamedTuple):
     """Parameters no template states: house-wide, per constraints row, per transform row
     (spec D9) and per lipogram row (spec D10); each maps to its reason."""
@@ -277,6 +299,8 @@ class Omissions(NamedTuple):
     lipograms: Mapping[str, Mapping[str, str]] = {}
     #: Omissions of the chronogram template (`data/chronograms.<lang>.toml`, spec D11 §2).
     chronogram: Mapping[str, Mapping[str, str]] = {}
+    #: Omissions of the positions templates (`data/positions.<lang>.toml`, spec D11 §6).
+    positions: Mapping[str, Mapping[str, str]] = {}
 
 
 def _row_tables(data: dict[str, Any], key: str, where: str) -> dict[str, dict[str, str]]:
@@ -288,10 +312,10 @@ def _row_tables(data: dict[str, Any], key: str, where: str) -> dict[str, dict[st
 
 def parse_omissions(text: str, where: str) -> Omissions:
     """An omissions file's text: a `[house]` table, `[rows.<procedure_id>]` tables,
-    `[transforms.<procedure_id>]`, `[lipograms.<procedure_id>]` and `[chronogram.<procedure_id>]`
-    tables."""
+    `[transforms.<procedure_id>]`, `[lipograms.<procedure_id>]`, `[chronogram.<procedure_id>]`
+    and `[positions.<procedure_id>]` tables."""
     data = tomllib.loads(text)
-    known = {"house", "rows", "transforms", "lipograms", "chronogram"}
+    known = {"house", "rows", "transforms", "lipograms", "chronogram", "positions"}
     if set(data) - known:
         raise MalformedTemplateFile(f"{where}: unexpected tables {sorted(set(data) - known)}")
     return Omissions(
@@ -300,6 +324,7 @@ def parse_omissions(text: str, where: str) -> Omissions:
         transforms=_row_tables(data, "transforms", where),
         lipograms=_row_tables(data, "lipograms", where),
         chronogram=_row_tables(data, "chronogram", where),
+        positions=_row_tables(data, "positions", where),
     )
 
 
@@ -333,6 +358,7 @@ def template(
         "lipograms": lipogram_templates,
         "chronogram": chronogram_templates,
         "vigilance": templates,
+        "positions": positions_templates,
     }
     return tables[suite](lang).get(procedure_id) or None
 
@@ -357,11 +383,19 @@ def show_letters(value: str) -> str:
     return f"the letter {quoted}" if len(value) == 1 else f"any of the letters {quoted}"
 
 
+def show_spelled(value: str) -> str:
+    """A positions target as its prompt shows it (spec D11 §6): its letters one by one,
+    space-separated, so each letter reads apart whatever the target's run of letters would
+    tokenise as."""
+    return " ".join(value)
+
+
 #: How a suite's templates show a parameter where `show` would not do (spec D10: a lipogram
 #: prompt names each forbidden letter, never the raw string).
 SUITE_SHOW: dict[Suite, dict[str, Callable[[Any], str]]] = {
     "lipograms": {"forbidden": show_letters},
     "turns": {"forbidden": show_letters},
+    "positions": {"target": show_spelled},
 }
 
 

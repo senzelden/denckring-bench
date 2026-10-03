@@ -58,6 +58,13 @@ names (`turns.stated_letters`: a later turn only the one it adds) and its window
 conversation's history, never repeated in its prompt. The suite has no repair. The templates,
 with the drawing constants, are versioned by `TURNS_TEMPLATE_VERSION`.
 
+A positions instance (spec D11 §6) is its kind's template (`data/positions.<lang>.toml`)
+rendered with its target, letter by letter, and the target's length as `{words}`, then the
+fence instruction; it has no floor, since the checker counts the words. Its repair feedback is
+the constraints suite's: a `wrong_letter`'s `expected` is a letter of the target the prompt
+already shows (ruling R129). The templates, with the drawing constants, are versioned by
+`POSITIONS_TEMPLATE_VERSION`.
+
 Every suite's score feedback has three modes (spec D11 §4, `FeedbackMode`). `located`, the
 default, is everything above, unchanged. `count` keeps the suite's lead and score lines (a
 composite's per-constraint lines too) and replaces the violation lines with one line per rule
@@ -156,6 +163,13 @@ TURNS_TEMPLATE_VERSION: str = "2"
 #: text (spec D11 §5, ruling R125), so the next turn's request is well formed and the
 #: conversation continues (R120). Versioned by `TURNS_TEMPLATE_VERSION`.
 TURN_PLACEHOLDER: dict[Lang, str] = {"en": "(No text.)"}
+
+
+#: Bump whenever the positions template file (`data/positions.<lang>.toml`), the target's
+#: rendering (`templates.show_spelled`), its wrapper or the drawing constants
+#: (`positions.constants`) change (spec D11 §6); a positions run's manifest records it. A test
+#: pins it to them.
+POSITIONS_TEMPLATE_VERSION: str = "1"
 
 
 def turn_placeholder(lang: Lang) -> str:
@@ -304,6 +318,8 @@ def render_prompt(instance: Instance | Composite) -> str:
         return _render_chronogram(instance)
     if instance.suite == "turns":
         return _render_turn(instance)
+    if instance.suite == "positions":
+        return _render_positions(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     # A vigilance row states its floor as a floored pool row does (spec D11 §3, ruling R105).
@@ -361,6 +377,18 @@ def _render_turn(instance: Instance) -> str:
         suite="turns",
         stated={"words": turn_floor(instance), "ceiling": turn_ceiling(instance)},
         part=part_of(instance),
+    )
+    return f"{task}\n\n{_fence_instruction(instance.lang)}"
+
+
+def _render_positions(instance: Instance) -> str:
+    """The kind's template stating the target, letter by letter, and its length (spec D11 §6)."""
+    task = render_hint(
+        instance.procedure_id,
+        instance.lang,
+        instance.params,
+        suite="positions",
+        stated={"words": len(str(instance.params["target"]))},
     )
     return f"{task}\n\n{_fence_instruction(instance.lang)}"
 
