@@ -49,8 +49,8 @@ from denckring import Lang, Report, Violation
 
 from denckring_bench.composition import Composite
 from denckring_bench.extract import ExtractionStatus
-from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict
-from denckring_bench.lipograms import LIPOGRAM_WORDS
+from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR, LengthVerdict
+from denckring_bench.lipograms import ceiling_words, floor_words, ladder_of
 from denckring_bench.mint import Instance
 from denckring_bench.templates import render_hint
 
@@ -82,6 +82,13 @@ TRANSFORM_TEMPLATE_VERSION: str = "4"
 #: constants cover the lexicon's content. "3": the template states the floor's counting rule,
 #: "(numerals do not count)", as the levels floor line does (ruling R82).
 LIPOGRAM_TEMPLATE_VERSION: str = "3"
+
+#: Bump whenever the length ladder's template file (`data/lipograms-length.<lang>.toml`), the
+#: letters' rendering, its window feedback (`_CEILING_FEEDBACK`) or its drawing constants
+#: (`lipograms.length_constants`, D10's included) change (spec D11 §1, ruling R93); a
+#: length-ladder run's manifest records it. A test pins it to them. The size ladder's prompts
+#: are `LIPOGRAM_TEMPLATE_VERSION`'s and never move with it.
+LIPOGRAM_LENGTH_TEMPLATE_VERSION: str = "1"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -128,6 +135,16 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
         "more": "... and {count} more",
         "floor_found": "{words} words",
         "floor_expected": "at least {floor} words",
+    },
+}
+
+#: The lines a length-ladder lipogram's feedback adds for an answer above its window's ceiling
+#: (spec D11 §1); versioned by `LIPOGRAM_LENGTH_TEMPLATE_VERSION`, since only that ladder has a
+#: ceiling, so `FEEDBACK_TEMPLATE_VERSION` and every other feedback stay as they were.
+_CEILING_FEEDBACK: dict[Lang, dict[str, str]] = {
+    "en": {
+        "ceiling_lead": "Your text meets the constraint but is too long. Revise it.",
+        "ceiling_expected": "at most {ceiling} words",
     },
 }
 
@@ -211,12 +228,17 @@ def _render_transform(instance: Instance) -> str:
 
 
 def _render_lipogram(instance: Instance) -> str:
+    """The size ladder's template stating the suite's floor, or the length ladder's stating a
+    rung's window (spec D11 §1)."""
+    ceiling = ceiling_words(instance)
+    stated = {"words": floor_words(instance)}
     task = render_hint(
         instance.procedure_id,
         instance.lang,
         instance.params,
         suite="lipograms",
-        stated={"words": LIPOGRAM_WORDS},
+        stated=stated if ceiling is None else {**stated, "ceiling": ceiling},
+        ladder=ladder_of(instance),
     )
     return f"{task}\n\n{_fence_instruction(instance.lang)}"
 
@@ -289,12 +311,35 @@ def render_feedback(report: Report, lang: Lang, length: LengthVerdict | None = N
     if text is None:
         raise ValueError(f"no feedback template for language {lang!r}")
     instruction = _fence_instruction(lang)
-    lead = text["lead"] if not report.satisfied else text["floor_lead"]
+    above = length is not None and length.above
+    ceiling = _ceiling_text(lang) if above else {}
+    lead = text["lead"] if not report.satisfied else ceiling.get("ceiling_lead", text["floor_lead"])
     lines = [lead, text["score"].format(score=_score(report, length))]
-    if length is not None and not length.met:
+    if length is not None and above:
+        lines.append(_ceiling_violation_line(length, text, ceiling))
+    elif length is not None and not length.met:
         lines.append(_floor_violation_line(length, text))
     lines += _violation_lines(report, text)
     return "\n".join(lines) + f"\n\n{instruction}"
+
+
+def _ceiling_text(lang: Lang) -> dict[str, str]:
+    text = _CEILING_FEEDBACK.get(lang)
+    if text is None:
+        raise ValueError(f"no word-ceiling feedback for language {lang!r}")
+    return text
+
+
+def _ceiling_violation_line(
+    length: LengthVerdict, text: dict[str, str], ceiling: dict[str, str]
+) -> str:
+    """An answer above its window (spec D11 §1), as a missed floor's line reads."""
+    above = Violation(
+        rule=ABOVE_WORD_CEILING,
+        found=text["floor_found"].format(words=length.words),
+        expected=ceiling["ceiling_expected"].format(ceiling=length.ceiling),
+    )
+    return _violation_line(above, text)
 
 
 def _floor_violation_line(length: LengthVerdict, text: dict[str, str]) -> str:
@@ -390,5 +435,6 @@ def is_feedback(prompt: str) -> bool:
         for key in ("lead", "floor_lead")
     ]
     leads += [text["lead"] for text in _TRANSFORM_FEEDBACK.values()]
+    leads += [text["ceiling_lead"] for text in _CEILING_FEEDBACK.values()]
     leads += [line for text in _FORMAT_FEEDBACK.values() for line in text.values()]
     return any(prompt.startswith(lead + "\n") for lead in leads)

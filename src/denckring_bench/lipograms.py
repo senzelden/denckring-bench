@@ -16,10 +16,18 @@ The prompt asks for at least `LIPOGRAM_WORDS` words: a floor the suite states it
 template's `{words}`, a suite placeholder, `templates.SUITE_PLACEHOLDERS`), not a checker
 parameter and not the levels' `WORD_FLOORS`, since the suite is not levelled.
 
+**The length ladder** (spec D11 §1, `--ladder length`). Two-letter sets drawn as D10 draws its
+two-letter rung (`draw_letters`, the generator `lipogram_key(seed, 2, lang)`), at each of
+`LENGTHS` words, each answer held to the window [W, `ceiling_of(W)`] = [W, ceil(1.1 W)]. The
+generator does not depend on W, so one instance seed forbids the same set at every length: the
+rungs are paired, and length is the only thing that varies between them (ruling R95). A
+length-ladder instance carries its W (`Instance.words`); its template is the ladder's own
+(`data/lipograms-length.<lang>.toml`), stating the window.
+
 **Proof (D4).** A construction (`witness`): the lexicon's words free of the set, shuffled by a
-generator seeded from the instance and repeated in that order to `LIPOGRAM_WORDS` words. Minting
-checks it passes the checker and the floor; a mismatch raises `LipogramMismatch`, never a
-redraw.
+generator seeded from the instance and repeated in that order to `LIPOGRAM_WORDS` words (a
+length rung's W). Minting checks it passes the checker and the floor (and a rung's ceiling); a
+mismatch raises `LipogramMismatch`, never a redraw.
 """
 
 import hashlib
@@ -40,7 +48,7 @@ from denckring_bench.mint import (
     lexicon,
     placeholder_schemas,
 )
-from denckring_bench.templates import NoPromptTemplate
+from denckring_bench.templates import Ladder, NoPromptTemplate
 from denckring_bench.tiers import Exclusion, Row
 
 #: The checker every lipogram instance is graded by.
@@ -57,6 +65,16 @@ MIN_WORDS_LEFT = 250
 
 #: The word floor every lipogram prompt states, and its witness meets.
 LIPOGRAM_WORDS = 150
+
+#: The length ladder's rungs (spec D11 §1): each a window's floor W, in words.
+LENGTHS: tuple[int, ...] = (75, 150, 300, 600)
+
+#: How many letters a length-ladder instance forbids: D10's two-letter rung.
+LENGTH_SET_SIZE = 2
+
+#: A window's ceiling in tenths of its floor: ceil(1.1 W), counted in integers so that 150
+#: gives 165, not the 166 that `math.ceil(1.1 * 150)` gives.
+CEILING_TENTHS = 11
 
 #: Draws below `MIN_WORDS_LEFT` before minting gives up.
 MAX_ATTEMPTS = 100
@@ -95,6 +113,43 @@ def drawing_constants() -> dict[str, Any]:
     }
 
 
+def ceiling_of(words: int) -> int:
+    """The ceiling of the window that starts at `words`: ceil(1.1 * words), in integers."""
+    return -(-CEILING_TENTHS * words // 10)
+
+
+def length_constants() -> dict[str, Any]:
+    """What a length-ladder draw depends on beyond the code: D10's drawing constants (the
+    lexicon's content included) and the ladder's own, for the length ladder's version pin
+    (`LIPOGRAM_LENGTH_TEMPLATE_VERSION`) and its manifest."""
+    return {
+        **drawing_constants(),
+        "lengths": list(LENGTHS),
+        "length_set_size": LENGTH_SET_SIZE,
+        "ceiling_tenths": CEILING_TENTHS,
+    }
+
+
+def ladder_constants(ladder: Ladder) -> dict[str, Any]:
+    """The constants a run on `ladder` records (`Manifest.lipogram_constants`)."""
+    return drawing_constants() if ladder == "size" else length_constants()
+
+
+def floor_words(instance: Instance) -> int:
+    """The floor a lipogram answer is held to: a length rung's W, else `LIPOGRAM_WORDS`."""
+    return LIPOGRAM_WORDS if instance.words is None else instance.words
+
+
+def ceiling_words(instance: Instance) -> int | None:
+    """The ceiling a lipogram answer is held to: a length rung's, else none."""
+    return None if instance.words is None else ceiling_of(instance.words)
+
+
+def ladder_of(instance: Instance) -> Ladder:
+    """The ladder a lipogram instance belongs to: `length` when it carries a rung."""
+    return "size" if instance.words is None else "length"
+
+
 def word_source(lang: Lang) -> str:
     """Where a lipogram run's words come from, for its manifest: the whole everyday lexicon
     (`mint.lexicon`, every length), which the draw's floor and the witness read."""
@@ -102,9 +157,9 @@ def word_source(lang: Lang) -> str:
     return f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
 
 
-def lipogram_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:
-    """The suite's one row in `lang`, or none and why (spec D10). Its existence proof is the
-    witness, built per instance, so it is never external."""
+def lipogram_rows(lang: Lang, ladder: Ladder = "size") -> tuple[list[Row], list[Exclusion]]:
+    """The suite's one row in `lang` on `ladder`, or none and why (spec D10). Its existence
+    proof is the witness, built per instance, so it is never external."""
     meta = get(PROCEDURE_ID).meta
     reason: str | None = None
     if lang not in meta.languages:
@@ -113,9 +168,10 @@ def lipogram_rows(lang: Lang) -> tuple[list[Row], list[Exclusion]]:
         reason = f"missing_capability: pack lacks {', '.join(missing)}"
     else:
         try:
-            placeholder_schemas(PROCEDURE_ID, lang, "lipograms")
+            placeholder_schemas(PROCEDURE_ID, lang, "lipograms", ladder)
         except NoPromptTemplate:
             reason = f"no_prompt_hint: no {lang} lipogram template"
+            reason += " for the length ladder" if ladder == "length" else ""
     if reason is not None:
         return [], [Exclusion(procedure_id=PROCEDURE_ID, reason=reason)]
     return [Row(procedure_id=PROCEDURE_ID, family=str(meta.family), external_proof=False)], []
@@ -159,7 +215,21 @@ def mint_lipogram(size: int, lang: Lang, seed: int) -> Instance:
     Its parameters are exactly its template's placeholders (the suite's own `{words}` aside);
     anything else is a bench bug and raises.
     """
-    names, _ = placeholder_schemas(PROCEDURE_ID, lang, "lipograms")
+    return _mint(size, lang, seed, None)
+
+
+def mint_length_lipogram(words: int, lang: Lang, seed: int) -> Instance:
+    """The length ladder's instance at the rung `words` for `seed` (spec D11 §1): the set D10
+    draws for `seed` at two letters, whatever `words` is (ruling R95), held to the window
+    [words, `ceiling_of(words)`] and proven by its witness."""
+    if words not in LENGTHS:
+        raise ValueError(f"a length rung is one of {LENGTHS} words, not {words}")
+    return _mint(LENGTH_SET_SIZE, lang, seed, words)
+
+
+def _mint(size: int, lang: Lang, seed: int, words: int | None) -> Instance:
+    ladder: Ladder = "size" if words is None else "length"
+    names, _ = placeholder_schemas(PROCEDURE_ID, lang, "lipograms", ladder)
     params = {"forbidden": draw_letters(random.Random(lipogram_key(seed, size, lang)), size, lang)}
     if set(names) != set(params):
         raise ValueError(f"{PROCEDURE_ID}: drawn {sorted(params)}, its template states {names}")
@@ -170,6 +240,7 @@ def mint_lipogram(size: int, lang: Lang, seed: int) -> Instance:
         seed=seed,
         origin="minted",
         suite="lipograms",
+        words=words,
     )
     prove(instance)
     return instance
@@ -177,22 +248,26 @@ def mint_lipogram(size: int, lang: Lang, seed: int) -> Instance:
 
 def witness(instance: Instance) -> str:
     """D10's construction: the everyday words free of the set, in an order seeded from the
-    instance, repeated to `LIPOGRAM_WORDS` words, single-spaced."""
+    instance, repeated to its floor (`floor_words`: `LIPOGRAM_WORDS`, or a length rung's W),
+    single-spaced. A length rung's witness is a prefix of a longer rung's for the same seed."""
     forbidden = instance.params["forbidden"]
     words = list(free_words(forbidden, instance.lang))
     if instance.seed is None or not words:
         raise LipogramMismatch(f"{forbidden!r}: no seed or no free words to build a witness from")
     rng = random.Random(f"{lipogram_key(instance.seed, len(forbidden), instance.lang)}:witness")
     rng.shuffle(words)
-    return " ".join(islice(cycle(words), LIPOGRAM_WORDS))
+    return " ".join(islice(cycle(words), floor_words(instance)))
 
 
 def prove(instance: Instance) -> str:
-    """`witness(instance)`, checked by the checker and the floor; `LipogramMismatch` if not."""
+    """`witness(instance)`, checked by the checker and the floor (and a length rung's ceiling);
+    `LipogramMismatch` if not."""
     text = witness(instance)
     report = check(instance.procedure_id, text, lang=instance.lang, **instance.params)
     words = count_words(text, instance.lang)
-    if not report.satisfied or words < LIPOGRAM_WORDS:
+    ceiling = ceiling_words(instance)
+    above = ceiling is not None and words > ceiling
+    if not report.satisfied or words < floor_words(instance) or above:
         raise LipogramMismatch(
             f"{instance.params['forbidden']!r} (seed {instance.seed}): the witness scores "
             f"{report.score:.3f} with {words} words: {report.violations[:3]}"

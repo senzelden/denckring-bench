@@ -14,6 +14,12 @@ Both sums run over all answers before dividing, and the ratio has the same answe
 The baseline is generic English by design (ruling R88), not the model's own unconstrained prose:
 one fixed scale for every model and set, on which a model that ignores the constraint scores
 about 0 and one that never slips 1; it compares across forbidden sets, which raw hits do not.
+
+The **slip rate** λ (spec D11 §1, the length ladder's summary) is the maximum-likelihood
+per-word rate of a Poisson slip model with each answer's words as its exposure: pooled hits over
+pooled words, the same ratio as hits per 100 words, with the same answer-level interval. W50 =
+ln 2 / λ is the length at which that model's pass@1, e^(-λW), would be one half; its interval is
+λ's mapped through ln 2 / λ (ruling R97).
 """
 
 import json
@@ -141,4 +147,55 @@ class LetterAvoidance(BaseModel):
             avoidance_ratio=1 - total_hits / total_expected if total_expected else None,
             avoidance_ratio_low=None if share is None else 1 - share[1],
             avoidance_ratio_high=None if share is None else min(1.0, 1 - share[0]),
+        )
+
+
+def _half_length(rate: float | None) -> float | None:
+    """ln 2 / `rate`: `None` (unbounded) at a rate of 0 or less, or with no rate."""
+    return None if rate is None or rate <= 0 else math.log(2) / rate
+
+
+class SlipRate(BaseModel):
+    """The fitted per-word slip rate λ and W50 (spec D11 §1) over a run's scored answers."""
+
+    model_config = ConfigDict(frozen=True)
+
+    answers: int
+    words: int
+    hits: int
+    #: λ: pooled hits over pooled words, the Poisson rate's maximum-likelihood estimate with
+    #: each answer's words as its exposure; `None` with no words.
+    rate: float | None
+    #: Its answer-level interval (`LetterAvoidance`'s, ruling R87), the low end clipped at 0;
+    #: `None` with fewer than two answers.
+    rate_low: float | None
+    rate_high: float | None
+    #: W50 = ln 2 / λ, the length at which e^(-λW) is one half; `None` when λ is 0 (no slip
+    #: seen: unbounded) or undefined.
+    w50: float | None
+    #: ln 2 / `rate_high` and ln 2 / `rate_low`: `None` without λ's interval, and `w50_high`
+    #: also when `rate_low` is 0 (unbounded above).
+    w50_low: float | None
+    w50_high: float | None
+
+    @classmethod
+    def from_avoidance(cls, letters: LetterAvoidance) -> "SlipRate":
+        """From the shared metrics over the same answers: λ is their hits per word."""
+
+        def per_word(per_100: float | None) -> float | None:
+            return None if per_100 is None else per_100 / 100
+
+        rate = letters.hits / letters.words if letters.words else None
+        low = per_word(letters.hits_per_100_words_low)
+        high = per_word(letters.hits_per_100_words_high)
+        return cls(
+            answers=letters.answers,
+            words=letters.words,
+            hits=letters.hits,
+            rate=rate,
+            rate_low=low,
+            rate_high=high,
+            w50=_half_length(rate),
+            w50_low=_half_length(high),
+            w50_high=_half_length(low),
         )

@@ -7,7 +7,7 @@ import pytest
 from denckring import check
 
 from denckring_bench import manifest, taxonomy
-from denckring_bench.levels import BELOW_WORD_FLOOR
+from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR, LengthVerdict
 from denckring_bench.lipograms import FORBIDDEN_LETTER, lipogram_rows
 from denckring_bench.mint import mintable_pool
 from denckring_bench.taxonomy import (
@@ -91,12 +91,16 @@ def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
     assert seen, "no golden case of a pool row failed; the cross-check checks nothing"
 
 
-def test_the_floor_rule_is_defined_once() -> None:
-    # The rule the aggregates emit for a missed floor is the one the taxonomy classifies as the
-    # bench's own, and it is classified as a length failure (R46).
-    assert frozenset({BELOW_WORD_FLOOR}) == taxonomy.BENCH_RULES
-    assert vars(manifest)["BELOW_WORD_FLOOR"] is BELOW_WORD_FLOOR
-    assert failure_class(BELOW_WORD_FLOOR) == "length"
+def test_the_window_rules_are_defined_once() -> None:
+    # The rules the aggregates emit for a missed floor (R46) or a length rung's ceiling (spec
+    # D11 §1) are the length verdict's, the ones the taxonomy classifies as the bench's own,
+    # and each is a length failure.
+    assert frozenset({BELOW_WORD_FLOOR, ABOVE_WORD_CEILING}) == taxonomy.BENCH_RULES
+    assert LengthVerdict(words=1, floor=2, met=False, ceiling=3).rule is BELOW_WORD_FLOOR
+    assert LengthVerdict(words=4, floor=2, met=False, ceiling=3).rule is ABOVE_WORD_CEILING
+    assert LengthVerdict(words=3, floor=2, met=True, ceiling=3).rule is None
+    assert "BELOW_WORD_FLOOR" not in vars(manifest), "the aggregates take the verdict's rule"
+    assert failure_class(BELOW_WORD_FLOOR) == failure_class(ABOVE_WORD_CEILING) == "length"
 
 
 def test_bench_rules_are_classified() -> None:

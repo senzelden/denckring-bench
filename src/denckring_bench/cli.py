@@ -15,7 +15,7 @@ from denckring_bench import __version__
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
-from denckring_bench.lipograms import NoLipogramDraw, lipogram_rows
+from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
 from denckring_bench.manifest import Aggregates, RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import (
@@ -32,7 +32,7 @@ from denckring_bench.models import (
 )
 from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.run import Origin, plan_instances, run
-from denckring_bench.templates import SUITES, Suite
+from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
 from denckring_bench.upstream import upstream_source
 
@@ -81,6 +81,12 @@ def _level(value: str) -> Level:
 def _suite(value: str) -> Suite:
     if value not in SUITES:
         raise typer.BadParameter(f"must be one of {', '.join(SUITES)}", param_hint="--suite")
+    return value
+
+
+def _ladder(value: str) -> Ladder:
+    if value not in LADDERS:
+        raise typer.BadParameter(f"must be one of {', '.join(LADDERS)}", param_hint="--ladder")
     return value
 
 
@@ -164,7 +170,7 @@ def run_command(
         int,
         typer.Option(
             min=1,
-            help="Instances minted per row (per size with --suite lipograms); only 1 with "
+            help="Instances minted per row (per rung with --suite lipograms); only 1 with "
             "--fixture-params.",
         ),
     ] = 1,
@@ -230,6 +236,15 @@ def run_command(
             "(its own headline; --n instances per size, easy only)."
         ),
     ] = "constraints",
+    ladder: Annotated[
+        str,
+        typer.Option(
+            help="With --suite lipograms: size (default; 1 to 4 letters at 150 words) or length "
+            "(2 letters at "
+            + ", ".join(f"{w}-{ceiling_of(w)}" for w in LENGTHS)
+            + " words, the same sets at every length; --n instances per length)."
+        ),
+    ] = "size",
     allow_unreleased_upstream: Annotated[
         bool,
         typer.Option(
@@ -244,6 +259,7 @@ def run_command(
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
     checked_suite = _suite(suite)
+    checked_ladder = _ladder(ladder)
     transforms = checked_suite == "transforms"
     lipograms = checked_suite == "lipograms"
     local = _backend(backend) == "ollama"
@@ -289,6 +305,9 @@ def run_command(
     if lipograms and checked_level != "easy":
         # Spec D10: not levelled; its length is its own floor.
         raise typer.BadParameter("the lipogram suite is easy only", param_hint="--level")
+    if checked_ladder != "size" and not lipograms:
+        # Spec D11 §1: the ladder is the lipogram suite's.
+        raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
@@ -299,7 +318,7 @@ def run_command(
     if transforms:
         rows, excluded = transform_rows(checked_lang)
     elif lipograms:
-        rows, excluded = lipogram_rows(checked_lang)
+        rows, excluded = lipogram_rows(checked_lang, checked_ladder)
     else:
         rows, excluded = mintable_pool(checked_lang)
     try:
@@ -312,6 +331,7 @@ def run_command(
             level=checked_level,
             compose=compose,
             suite=checked_suite,
+            ladder=checked_ladder,
         )
     except NoComposite as error:
         # Before any model call: an error, never a silent skip (spec D8).
@@ -405,6 +425,7 @@ def run_command(
         level=checked_level,
         compose=compose,
         suite=checked_suite,
+        ladder=checked_ladder,
     )
     result.write(path)
     journal.unlink()
@@ -450,8 +471,13 @@ def _lipogram_summary(agg: Aggregates) -> None:
     """A lipogram run's breakdowns (spec D10): pass@1 by rung and its Wilson interval, the mean
     forbidden letters per failed answer, hits per 100 words and the avoidance ratio with their
     answer-level intervals (D11); its failure classes stay, its shape (always `open`) does not."""
-    sizes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in (agg.by_size or {}).items())
-    typer.echo(f"pass@1 by size (scored/pass@1): {sizes or 'n/a'}")
+    if agg.by_words is None:
+        sizes = " ".join(
+            f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in (agg.by_size or {}).items()
+        )
+        typer.echo(f"pass@1 by size (scored/pass@1): {sizes or 'n/a'}")
+    else:
+        _length_ladder_summary(agg)
     typer.echo(f"pass@1 95% Wilson interval={_pct(agg.pass_at_1_low)}-{_pct(agg.pass_at_1_high)}")
     typer.echo(f"mean forbidden letters per failed answer={_pct(agg.mean_forbidden_hits)}")
     if (letters := agg.letter_avoidance) is not None:
@@ -466,11 +492,48 @@ def _lipogram_summary(agg: Aggregates) -> None:
     typer.echo(f"failure classes: {classes or 'none'}")
 
 
+def _length_ladder_summary(agg: Aggregates) -> None:
+    """The length ladder's lines (spec D11 §1): per rung its window, pass@1 with its Wilson
+    interval and hits per 100 words with their answer-level interval, then λ and W50."""
+    for rung in (agg.by_words or {}).values():
+        letters = rung.letter_avoidance
+        typer.echo(
+            f"rung {rung.floor}-{rung.ceiling} words: scored={rung.scored} "
+            f"pass@1={_pct(rung.pass_at_1)} "
+            f"({_pct(rung.pass_at_1_low)}-{_pct(rung.pass_at_1_high)}) "
+            f"forbidden letters per 100 words={_pct(letters.hits_per_100_words)} "
+            f"({_pct(letters.hits_per_100_words_low)}-{_pct(letters.hits_per_100_words_high)})"
+        )
+    if (slip := agg.slip_rate) is not None:
+        w50 = "n/a" if slip.rate is None else _words(slip.w50)
+        bounds = (
+            "n/a" if slip.rate_low is None else f"{_words(slip.w50_low)}-{_words(slip.w50_high)}"
+        )
+        typer.echo(
+            f"slip rate per word={_rate(slip.rate)} "
+            f"(95% interval by answer {_rate(slip.rate_low)}-{_rate(slip.rate_high)}; "
+            f"{slip.hits} in {slip.words} words) W50={w50} words ({bounds})"
+        )
+
+
+def _rate(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.5f}"
+
+
+def _words(value: float | None) -> str:
+    """A W50 or a bound of it, where the rate it comes from is known: `unbounded` at a rate
+    of 0."""
+    return "unbounded" if value is None else f"{value:.0f}"
+
+
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
     level = result.manifest.level
     if result.manifest.suite == "transforms":
         typer.echo(f"suite=transforms level={level} source words={SOURCE_WORDS[level]}")
+    elif result.manifest.lipogram_ladder == "length":
+        windows = " ".join(f"{b.floor}-{b.ceiling}" for b in (agg.by_words or {}).values())
+        typer.echo(f"suite=lipograms ladder=length windows={windows or 'n/a'}")
     elif result.manifest.suite == "lipograms":
         typer.echo(f"suite=lipograms word floor={result.manifest.word_floor}")
     else:

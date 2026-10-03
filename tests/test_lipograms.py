@@ -561,6 +561,7 @@ def test_a_lipogram_run_records_its_suite_version_and_constants(tmp_path: Path) 
     m = result.manifest
     assert (m.suite, m.lipogram_template_version) == ("lipograms", LIPOGRAM_TEMPLATE_VERSION)
     assert m.lipogram_constants == drawing_constants()
+    assert (m.ladder, m.lipogram_length_template_version) == ("size", None)
     assert (m.compose, m.transform_template_version, m.level) == (None, None, "easy")
     assert m.word_floor == LIPOGRAM_WORDS
     assert m.word_source == lipograms_module.word_source("en")
@@ -579,6 +580,8 @@ _LIPOGRAM_AGGREGATES = (
 )
 #: Lipogram-only, but optional: lipogram results written before it existed lack it (spec D11).
 _LETTER_MANIFEST = "letter_frequencies_version"
+#: Likewise: lipogram results written before ladders have none, and are size runs (D11 §1).
+_LADDER_MANIFEST = "ladder"
 
 
 def test_other_suites_results_gain_no_lipogram_keys() -> None:
@@ -597,10 +600,10 @@ def test_other_suites_results_gain_no_lipogram_keys() -> None:
     )  # fmt: skip
     for result in (constraints, transforms):
         data = json.loads(result.model_dump_json())
-        assert not {*_LIPOGRAM_MANIFEST, _LETTER_MANIFEST} & set(data["manifest"])
+        assert not {*_LIPOGRAM_MANIFEST, _LETTER_MANIFEST, _LADDER_MANIFEST} & set(data["manifest"])
         assert not set(_LIPOGRAM_AGGREGATES) & set(data["aggregates"])
     lipogram = json.loads(_run(stray_letter_fake).model_dump_json())
-    assert {*_LIPOGRAM_MANIFEST, _LETTER_MANIFEST} <= set(lipogram["manifest"])
+    assert {*_LIPOGRAM_MANIFEST, _LETTER_MANIFEST, _LADDER_MANIFEST} <= set(lipogram["manifest"])
     assert set(_LIPOGRAM_AGGREGATES) <= set(lipogram["aggregates"])
     assert "transform_template_version" not in lipogram["manifest"]
     assert "by_row" not in lipogram["aggregates"]
@@ -608,7 +611,7 @@ def test_other_suites_results_gain_no_lipogram_keys() -> None:
 
 def test_a_result_refuses_lipogram_records_in_another_suite() -> None:
     data = json.loads(_run(witness_fake).model_dump_json())
-    lipogram_only = ("suite", *_LIPOGRAM_MANIFEST, _LETTER_MANIFEST)
+    lipogram_only = ("suite", *_LIPOGRAM_MANIFEST, _LETTER_MANIFEST, _LADDER_MANIFEST)
     bare = {k: v for k, v in data["manifest"].items() if k not in lipogram_only}
     with pytest.raises(ValueError, match="suite"):
         RunResult.model_validate({**data, "manifest": bare})
@@ -636,14 +639,15 @@ def test_a_manifest_refuses_a_half_levelled_or_composed_lipogram_suite(
 
 def test_a_constraints_manifest_refuses_lipogram_fields() -> None:
     manifest = _run(witness_fake).manifest.model_dump()
-    lipogram_only = ("suite", *_LIPOGRAM_MANIFEST, _LETTER_MANIFEST)
+    lipogram_only = ("suite", *_LIPOGRAM_MANIFEST, _LETTER_MANIFEST, _LADDER_MANIFEST)
     clean = {k: v for k, v in manifest.items() if k not in lipogram_only}
     Manifest.model_validate(clean)
     for name in _LIPOGRAM_MANIFEST:
         with pytest.raises(ValueError, match="go together"):
             Manifest.model_validate({**clean, name: manifest[name]})
-    with pytest.raises(ValueError, match="suite lipograms only"):
-        Manifest.model_validate({**clean, _LETTER_MANIFEST: manifest[_LETTER_MANIFEST]})
+    for name in (_LETTER_MANIFEST, _LADDER_MANIFEST):
+        with pytest.raises(ValueError, match="suite lipograms only"):
+            Manifest.model_validate({**clean, name: manifest[name]})
 
 
 def test_a_lipogram_manifest_from_before_the_letter_table_loads() -> None:

@@ -59,7 +59,14 @@ from denckring_bench.levels import (
     levels_version,
     recorded_shape,
 )
-from denckring_bench.lipograms import LIPOGRAM_WORDS, SIZES, drawing_constants, mint_lipogram
+from denckring_bench.lipograms import (
+    LENGTHS,
+    LIPOGRAM_WORDS,
+    SIZES,
+    ladder_constants,
+    mint_length_lipogram,
+    mint_lipogram,
+)
 from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ID
 from denckring_bench.lipograms import word_source as lipogram_word_source
 from denckring_bench.manifest import (
@@ -68,6 +75,7 @@ from denckring_bench.manifest import (
     Manifest,
     RepairAttempt,
     RunResult,
+    ceiling_of,
     floor_of,
     passed,
     provenance_of,
@@ -80,6 +88,7 @@ from denckring_bench.prompts import (
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
     FORMAT_REPAIR_STATUSES,
+    LIPOGRAM_LENGTH_TEMPLATE_VERSION,
     LIPOGRAM_TEMPLATE_VERSION,
     PROMPT_TEMPLATE_VERSION,
     TRANSFORM_TEMPLATE_VERSION,
@@ -90,7 +99,7 @@ from denckring_bench.prompts import (
     render_transform_feedback,
 )
 from denckring_bench.taxonomy import taxonomy_version
-from denckring_bench.templates import Suite
+from denckring_bench.templates import Ladder, Suite
 from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.transforms import graded_text, mint_transform, raw_text_offset
 from denckring_bench.transforms import word_source as transform_word_source
@@ -165,6 +174,7 @@ def plan_instances(
     level: Level = "easy",
     compose: Literal[1] = 1,
     suite: Suite = "constraints",
+    ladder: Ladder = "size",
 ) -> list[Instance]: ...
 
 
@@ -179,6 +189,7 @@ def plan_instances(
     level: Level = "easy",
     compose: int,
     suite: Suite = "constraints",
+    ladder: Ladder = "size",
 ) -> Sequence[Task]: ...
 
 
@@ -192,6 +203,7 @@ def plan_instances(
     level: Level = "easy",
     compose: int = 1,
     suite: Suite = "constraints",
+    ladder: Ladder = "size",
 ) -> Sequence[Task]:
     """Rows in pool order, then index. A fixture plan is every fixture instance; `n` is unused,
     and so is `level`, which must be easy: a fixture instance is its golden case's own task.
@@ -207,10 +219,14 @@ def plan_instances(
     With `suite="lipograms"` (spec D10), `rows` is the suite's one row (`lipograms.
     lipogram_rows`) and the plan is `n` instances per rung, rungs in `lipograms.SIZES` order,
     each by `lipograms.mint_lipogram` from the same instance seeds; lipograms are minted, easy
-    and never composed.
+    and never composed. With `ladder="length"` (spec D11 §1) the rungs are `lipograms.LENGTHS`
+    instead, each by `lipograms.mint_length_lipogram`: the i-th instance of every rung forbids
+    the same set (ruling R95).
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
+    if ladder != "size" and suite != "lipograms":
+        raise ValueError(f"only the lipogram suite has a {ladder} ladder")
     if suite == "lipograms":
         if origin != "minted" or compose != 1 or level != "easy":
             raise ValueError("lipograms are minted, easy and not composed (spec D10)")
@@ -218,6 +234,12 @@ def plan_instances(
             raise ValueError(f"the lipogram suite has one row, {LIPOGRAM_ID}, not {stray}")
         if not rows:
             return []
+        if ladder == "length":
+            return [
+                mint_length_lipogram(words, lang, instance_seed(seed, index))
+                for words in LENGTHS
+                for index in range(n)
+            ]
         return [
             mint_lipogram(size, lang, instance_seed(seed, index))
             for size in SIZES
@@ -262,7 +284,7 @@ def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
     if isinstance(task, Instance) and task.suite == "transforms":
         text = graded_text(text)  # ruling R74: each line stripped; the record keeps the raw text
     reports = [check(p.procedure_id, text, lang=p.lang, **p.params) for p in parts]
-    return reports, length_verdict(text, floor_of(task), task.lang)
+    return reports, length_verdict(text, floor_of(task), task.lang, ceiling_of(task))
 
 
 def _attempt(
@@ -481,6 +503,7 @@ def run(
     level: Level = "easy",
     compose: int = 1,
     suite: Suite = "constraints",
+    ladder: Ladder = "size",
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -491,7 +514,7 @@ def run(
     `level` is the difficulty (`levels`); a fixture run is easy only. `compose` k > 1 runs
     composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged. `suite`
     `"transforms"` runs the transform suite over transform `rows` (spec D9), `"lipograms"` the
-    lipogram suite over its one row (D10).
+    lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1).
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -505,7 +528,15 @@ def run(
         raise ValueError("the run clock must return a timezone-aware datetime")
     by_id = {row.procedure_id: row for row in rows}
     plan = plan_instances(
-        rows, lang=lang, seed=seed, n=n, origin=origin, level=level, compose=compose, suite=suite
+        rows,
+        lang=lang,
+        seed=seed,
+        n=n,
+        origin=origin,
+        level=level,
+        compose=compose,
+        suite=suite,
+        ladder=ladder,
     )
     if limit is not None:
         plan = plan[:limit]
@@ -524,7 +555,9 @@ def run(
         words = lipogram_word_source(lang)
     else:
         words = word_source(lang, level)
-    floor = None if transforms else LIPOGRAM_WORDS if lipograms else WORD_FLOORS[level]
+    length = lipograms and ladder == "length"
+    # A transform has no floor, and a length run one per rung (spec D11 §1).
+    floor = None if transforms or length else LIPOGRAM_WORDS if lipograms else WORD_FLOORS[level]
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -557,8 +590,10 @@ def run(
             suite=None if suite == "constraints" else suite,
             transform_template_version=TRANSFORM_TEMPLATE_VERSION if transforms else None,
             lipogram_template_version=LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
-            lipogram_constants=drawing_constants() if lipograms else None,
+            lipogram_constants=ladder_constants(ladder) if lipograms else None,
             letter_frequencies_version=letter_frequencies_version() if lipograms else None,
+            ladder=ladder if lipograms else None,
+            lipogram_length_template_version=LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
         )
 
     records: list[InstanceRecord] = []

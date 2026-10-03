@@ -1,0 +1,141 @@
+{
+ "lipogram_length_template_version": "1",
+ "history": {
+  "lipogram_length_template_version=1": "30bc298efcc9c7205094c5aa2621946381196288a7d2e1eeeed4f335186c9a5a"
+ },
+ "content": {
+  "text": {
+   "templates_and_constants": "c3fb606a1548e232c515b7254dc5c7df97fcd39c1e519d518efae88f680bb6a4"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ts"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 75
+    },
+    "prompt": "Write a passage of at least 75 and at most 83 words (numerals do not count) that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ea"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 75
+    },
+    "prompt": "Write a passage of at least 75 and at most 83 words (numerals do not count) that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ts"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 150
+    },
+    "prompt": "Write a passage of at least 150 and at most 165 words (numerals do not count) that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ea"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 150
+    },
+    "prompt": "Write a passage of at least 150 and at most 165 words (numerals do not count) that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ts"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 300
+    },
+    "prompt": "Write a passage of at least 300 and at most 330 words (numerals do not count) that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ea"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 300
+    },
+    "prompt": "Write a passage of at least 300 and at most 330 words (numerals do not count) that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ts"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 600
+    },
+    "prompt": "Write a passage of at least 600 and at most 660 words (numerals do not count) that never uses any of the letters \"t\", \"s\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "en",
+     "params": {
+      "forbidden": "ea"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 600
+    },
+    "prompt": "Write a passage of at least 600 and at most 660 words (numerals do not count) that never uses any of the letters \"e\", \"a\", in any case or accented form.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block."
+   }
+  ]
+ }
+}

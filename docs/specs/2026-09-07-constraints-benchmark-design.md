@@ -863,8 +863,9 @@ D10's `mean_forbidden_hits` stays for comparison with earlier runs.
 `--ladder length`: two-letter sets drawn as D10 draws them, at 75, 150, 300 and 600 words, each
 with a window of [W, ⌈1.1·W⌉] words, so a model cannot pad or run long. Above the window is the
 bench's `above_word_ceiling` (class `length`), as `below_word_floor` is below it. Aggregates add
-`by_length` and the fitted per-word slip rate λ (maximum likelihood over all scored answers'
-hits and words) with W50 = ln 2 / λ, the length at which pass@1 would be one half.
+`by_length` (built as `by_words`, R96) and the fitted per-word slip rate λ (maximum likelihood
+over all scored answers' hits and words) with W50 = ln 2 / λ, the length at which pass@1 would be
+one half.
 
 **2. Chronograms at length.** `--suite chronogram`: "at least W words whose Roman-numeral letters
 total exactly Y", W in {100, 150}, Y drawn from 1000 to 3000, checked by `chronogram(year=Y)` and
@@ -943,6 +944,46 @@ Fix round 1 (review of V1, 2026-10-03); intervals are in `stats.py`:
   rounded.
 - **R92, pass@1's Wilson interval** (`stats.wilson_interval`, 95%, over the scored instances
   `pass_at_1` is over) is built for the lipogram suite; later suites reuse it.
+
+**Built 2026-10-03 (V2: the length ladder).** `--ladder size|length` (`templates.Ladder`; size by
+default, its prompts, instances and snapshot byte-identical). `lipograms.LENGTHS` = 75, 150, 300,
+600; `mint_length_lipogram`; `Instance.words` (the rung, omitted from the JSON when unset);
+`data/lipograms-length.en.toml`: "Write a passage of at least {words} and at most {ceiling} words
+(numerals do not count) that never uses {forbidden}, in any case or accented form." D6's guards
+hold it as they hold the size template, with `{words}` and `{ceiling}` as its suite placeholders.
+Rulings:
+- **R93, the length ladder's text is versioned apart.** Its template file, its ceiling feedback
+  and `lipograms.length_constants()` (D10's constants plus the lengths, the set size and the
+  ceiling) are pinned to `LIPOGRAM_LENGTH_TEMPLATE_VERSION` "1", with its own snapshot
+  `tests/data/lipogram-length-snapshot.json`. `lipograms.en.toml`, `LIPOGRAM_TEMPLATE_VERSION`
+  "3", its pin and `lipogram-snapshot.json` are untouched.
+- **R94, the window.** The ceiling is ⌈1.1·W⌉ in integers (83, 165, 330, 660; float arithmetic
+  would give 166 at 150). `LengthVerdict.ceiling` (omitted when unset): met only for W ≤ words ≤
+  ceiling. Above it the answer fails with `above_word_ceiling` (class `length`, a bench rule as
+  `below_word_floor` is) and scores the checker's score times ceiling/words, the share of the
+  answer the window holds, as words/floor below it. Its feedback leads "Your text meets the
+  constraint but is too long." (or the checker's lead) and lists the rule with "at most C
+  words". The mapping file gained the rule, so `taxonomy_version` moves for every run.
+- **R95, the rungs are paired.** A rung draws with D10's two-letter generator,
+  `lipogram_key(seed, 2, lang)`, which does not depend on W: the i-th instance of every rung
+  forbids the same set, the size ladder's two-letter set for that seed. Length is the only thing
+  that varies between rungs; a shorter rung's witness is a prefix of a longer one's.
+- **R96, `by_words`, not `by_length`.** `Aggregates.by_length` already means the levels' length
+  verdict, so the rungs are `by_words`, keyed by W: each the bench's `Breakdown`, its window,
+  pass@1's Wilson interval and the shared letter metrics over the rung's answers. A length run
+  has no `by_size`; a size run has neither `by_words` nor `slip_rate`.
+- **R97, λ and W50.** `slip_rate.rate` is pooled hits over pooled words over every rung's
+  round-0 scored answers (the Poisson maximum-likelihood estimate with words as exposure, so
+  hits per 100 words / 100), with R87's answer-level interval. W50 = ln 2 / λ; its interval is
+  [ln 2 / λ_high, ln 2 / λ_low], `None` (unbounded) where λ or λ_low is 0. No
+  negative-binomial fit yet.
+- **R98, the manifest.** Every new lipogram run records `ladder` (`None`, for results written
+  before, reads as `size`: `Manifest.lipogram_ladder`). A length run adds
+  `lipogram_length_template_version`, records `length_constants()` as `lipogram_constants` and
+  has no single `word_floor`. The manifest refuses a ladder outside the lipogram suite, the
+  version without the length ladder or the reverse, constants that list lengths on a size run or
+  not on a length run, and a length run's `word_floor`. A result refuses a record of the other
+  ladder, a rung its constants do not list, and a length verdict outside its instance's window.
 
 ## Risks, stated rather than discovered later
 

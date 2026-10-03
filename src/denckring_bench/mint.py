@@ -48,10 +48,11 @@ from pydantic import (
 
 from denckring_bench.levels import Level, word_floor
 from denckring_bench.templates import (
-    SUITE_PLACEHOLDERS,
+    Ladder,
     NoPromptTemplate,
     Suite,
     placeholders,
+    suite_placeholders,
     template,
 )
 from denckring_bench.tiers import Exclusion, Row, met_cases, phase1_pool
@@ -89,6 +90,10 @@ class Instance(BaseModel):
     #: `None`, and omitted from the JSON, for a constraints instance, so its JSON is what it
     #: always was.
     suite: Literal["transforms", "lipograms"] | None = None
+    #: A length-ladder lipogram's rung (spec D11 §1): the floor W its window starts at, the
+    #: ceiling being `lipograms.ceiling_of(W)`. `None`, and omitted from the JSON, for every
+    #: other instance, a size-ladder lipogram's included (its floor is the suite's).
+    words: int | None = None
 
     @model_validator(mode="after")
     def _floor_fits_level(self) -> "Instance":
@@ -111,13 +116,17 @@ class Instance(BaseModel):
         ):
             # Its floor is the suite's own (`lipograms.LIPOGRAM_WORDS`), stated by its template.
             raise ValueError("a lipogram instance is minted at easy, forbids letters, no floor")
+        if self.words is not None and (self.suite != "lipograms" or self.words < 1):
+            raise ValueError("only a length-ladder lipogram has a rung, a positive word count")
         return self
 
     @model_serializer(mode="wrap")
     def _omit_unset_suite(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = handler(self)
-        if isinstance(data, dict) and data.get("suite") is None:
-            data.pop("suite", None)
+        if isinstance(data, dict):
+            for key in ("suite", "words"):
+                if data.get(key, 0) is None:
+                    data.pop(key)
         return data
 
 
@@ -657,16 +666,16 @@ CHANNELS: dict[Suite, frozenset[str]] = {
 
 @cache
 def placeholder_schemas(
-    procedure_id: str, lang: Lang, suite: Suite = "constraints"
+    procedure_id: str, lang: Lang, suite: Suite = "constraints", ladder: Ladder = "size"
 ) -> tuple[tuple[str, ...], dict[str, Any]]:
-    """The row's placeholder names in `suite`'s template, sorted, less the suite's own
-    (`SUITE_PLACEHOLDERS`, which name no parameter), and its parameters' JSON schemas (read
-    only)."""
+    """The row's placeholder names in `suite`'s template (`ladder`'s, for the lipogram suite),
+    sorted, less the suite's own (`suite_placeholders`, which name no parameter), and its
+    parameters' JSON schemas (read only)."""
     procedure = get(procedure_id)
-    text = template(procedure_id, lang, suite)
+    text = template(procedure_id, lang, suite, ladder)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
-    names = sorted(set(placeholders(text)) - SUITE_PLACEHOLDERS[suite])
+    names = sorted(set(placeholders(text)) - suite_placeholders(suite, ladder))
     schema = procedure.params_schema()
     for name in sorted(set(schema.get("required", ())) - set(names) - CHANNELS[suite]):
         # Ledger R18: a required value the hint cannot state (a `source` text, a data blob)

@@ -30,6 +30,12 @@ The lipogram suite (spec D10) has one template, `data/lipograms.<lang>.toml`, fo
 names each forbidden letter quoted and comma-separated (`show_letters`, `SUITE_SHOW`), never as
 the raw string, and its `{words}` is a suite placeholder (`SUITE_PLACEHOLDERS`), the floor the
 suite states itself, given to `render_hint` as `stated` rather than as a checker parameter.
+
+Its length ladder (spec D11 §1, `--ladder length`) has a template of its own,
+`data/lipograms-length.<lang>.toml`, kept apart so the size ladder's file, and the version and
+snapshot pinned to it, never move with it (ruling R93). It states the window: `{words}`, the
+rung's floor, and `{ceiling}`, its ceiling (`LADDER_PLACEHOLDERS`); every other rule is the
+lipogram template's.
 """
 
 import tomllib
@@ -55,6 +61,25 @@ SUITE_PLACEHOLDERS: dict[Suite, frozenset[str]] = {
     "transforms": frozenset(),
     "lipograms": frozenset({"words"}),
 }
+
+#: The lipogram suite's ladders (spec D11 §1): `size` (D10's rungs, 1 to 4 letters at one floor)
+#: or `length` (two letters at four lengths, each in a window).
+Ladder = Literal["size", "length"]
+LADDERS: tuple[Ladder, ...] = get_args(Ladder)
+
+#: The suite placeholders of the length ladder's template: the window's floor and ceiling.
+LADDER_PLACEHOLDERS: frozenset[str] = frozenset({"words", "ceiling"})
+
+
+def suite_placeholders(suite: Suite, ladder: Ladder = "size") -> frozenset[str]:
+    """The placeholders `suite`'s templates may state themselves (`SUITE_PLACEHOLDERS`), or
+    with the lipogram suite's `length` ladder its window's (`LADDER_PLACEHOLDERS`)."""
+    if ladder == "size":
+        return SUITE_PLACEHOLDERS[suite]
+    if suite != "lipograms":
+        raise ValueError(f"only the lipogram suite has a {ladder} ladder, not {suite}")
+    return LADDER_PLACEHOLDERS
+
 
 #: Rows whose prompt cannot be one template: `multiple_constraint` would need each named
 #: constraint's own hint rendered from its `constraint_params`.
@@ -156,6 +181,18 @@ def lipogram_templates(lang: Lang) -> Mapping[str, str]:
     return _load(lipogram_template_path(lang), lang)
 
 
+def lipogram_length_template_path(lang: Lang) -> Traversable:
+    """The packaged template file of the lipogram length ladder for `lang` (spec D11 §1)."""
+    return data_dir().joinpath(f"lipograms-length.{lang}.toml")
+
+
+@cache
+def lipogram_length_templates(lang: Lang) -> Mapping[str, str]:
+    """The length ladder's template in `lang`, by procedure id; empty for a language with no
+    file."""
+    return _load(lipogram_length_template_path(lang), lang)
+
+
 class Omissions(NamedTuple):
     """Parameters no template states: house-wide, per constraints row, per transform row
     (spec D9) and per lipogram row (spec D10); each maps to its reason."""
@@ -165,7 +202,8 @@ class Omissions(NamedTuple):
     #: Omissions of the transform templates (`data/transforms.<lang>.toml`), apart from `rows`,
     #: which explain the constraints hints.
     transforms: Mapping[str, Mapping[str, str]] = {}
-    #: Omissions of the lipogram template (`data/lipograms.<lang>.toml`), likewise apart.
+    #: Omissions of the lipogram templates (`data/lipograms.<lang>.toml` and the length
+    #: ladder's), likewise apart: one row, the same parameters, so one table serves both.
     lipograms: Mapping[str, Mapping[str, str]] = {}
 
 
@@ -198,9 +236,14 @@ def omissions() -> Omissions:
     return parse_omissions(path.read_text(encoding="utf-8"), path.name)
 
 
-def template(procedure_id: str, lang: Lang, suite: Suite = "constraints") -> str | None:
-    """The row's template in `lang` for `suite`, or `None` if it has none (an empty one counts
-    as none)."""
+def template(
+    procedure_id: str, lang: Lang, suite: Suite = "constraints", ladder: Ladder = "size"
+) -> str | None:
+    """The row's template in `lang` for `suite` (with the lipogram suite's `length` ladder, that
+    ladder's), or `None` if it has none (an empty one counts as none)."""
+    if ladder == "length":
+        suite_placeholders(suite, ladder)  # refuses a length ladder outside the lipogram suite
+        return lipogram_length_templates(lang).get(procedure_id) or None
     tables = {
         "constraints": templates,
         "transforms": transform_templates,
@@ -242,23 +285,25 @@ def render_hint(
     params: Mapping[str, Any],
     suite: Suite = "constraints",
     stated: Mapping[str, Any] | None = None,
+    ladder: Ladder = "size",
 ) -> str:
-    """The row's template in `lang` for `suite` filled from `params` validated as `check`
-    would, and from `stated` for the suite's own placeholders (`SUITE_PLACEHOLDERS`)."""
+    """The row's template in `lang` for `suite` (and `ladder`) filled from `params` validated as
+    `check` would, and from `stated` for the suite's own placeholders (`suite_placeholders`)."""
     procedure = get(procedure_id)  # an unknown id raises `UnknownProcedure`, as `check` does
     if procedure_id in COMPOSITES:
         raise CompositeTemplate(procedure_id)
-    text = template(procedure_id, lang, suite)
+    own = suite_placeholders(suite, ladder)
+    text = template(procedure_id, lang, suite, ladder)
     if text is None:
         raise NoPromptTemplate(procedure_id, lang)
     stated = stated or {}
-    if extra := sorted(set(stated) - SUITE_PLACEHOLDERS[suite]):
+    if extra := sorted(set(stated) - own):
         raise ValueError(f"{procedure_id}: {extra} are no placeholders the {suite} suite states")
     values = dict(procedure.parse_params(dict(params)))
     shown = SUITE_SHOW.get(suite, {})
     filled: dict[str, str] = {}
     for name in placeholders(text):
-        if name in SUITE_PLACEHOLDERS[suite]:
+        if name in own:
             if stated.get(name) is None:
                 raise UnsetTemplateParameter(procedure_id, name)
             filled[name] = show(stated[name])

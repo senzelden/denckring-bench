@@ -20,6 +20,10 @@ A missed floor fails the instance whatever the checker said: the record keeps th
 `Report` untouched and adds a `LengthVerdict`; the bench's own violation for it is
 `below_word_floor` (ruling R46), and the instance scores `checker score * min(1, words/floor)`.
 
+The lipogram length ladder (spec D11 §1) adds a ceiling: an answer above it fails as one below
+the floor does, with the bench's violation `above_word_ceiling` (class `length`), and scores
+`checker score * ceiling/words` (ruling R94). Nothing else has a ceiling.
+
 Each row's medium and hard settings carry a satisfiability flag (D4): `proven` (a known text,
 a golden case, passes), `construction` (a mechanical construction passes; `witnesses` builds
 it), or `unproven`. A test checks either claim at every draw of a fixed sample of seeds per
@@ -30,11 +34,17 @@ constructed fixture: the word draws have too many values to enumerate.
 import hashlib
 import tomllib
 from functools import cache
-from typing import Literal, get_args
+from typing import Any, Literal, get_args
 
 from denckring import Lang
 from denckring.lang import get_pack
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+    model_validator,
+)
 
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
@@ -52,6 +62,9 @@ Proof = Literal["proven", "construction", "unproven"]
 
 #: The bench's own violation rule for a missed floor (ruling R46; class `length`).
 BELOW_WORD_FLOOR = "below_word_floor"
+
+#: The bench's own violation rule for an answer above its ceiling (spec D11 §1; class `length`).
+ABOVE_WORD_CEILING = "above_word_ceiling"
 
 
 class Satisfiability(BaseModel):
@@ -163,24 +176,62 @@ class LengthVerdict(BaseModel):
     words: int
     floor: int
     met: bool
+    #: The most words the answer may have: a length-ladder lipogram's window (spec D11 §1).
+    #: `None`, and omitted from the JSON, for every other floor.
+    ceiling: int | None = None
 
     @model_validator(mode="after")
     def _consistent(self) -> "LengthVerdict":
         if self.floor < 1 or self.words < 0:
             raise ValueError(f"floor must be at least 1 and words at least 0: {self!r}")
-        if self.met != (self.words >= self.floor):
-            raise ValueError(f"met must say whether {self.words} >= {self.floor}")
+        if self.ceiling is not None and self.ceiling < self.floor:
+            raise ValueError(f"a ceiling is at least the floor: {self!r}")
+        if self.met != (self.words >= self.floor and not self.above):
+            raise ValueError(f"met must say whether {self.words} words fit {self.window}")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_ceiling(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and data.get("ceiling", 0) is None:
+            data.pop("ceiling")
+        return data
+
+    @property
+    def above(self) -> bool:
+        """Whether the answer runs past its ceiling."""
+        return self.ceiling is not None and self.words > self.ceiling
+
+    @property
+    def window(self) -> str:
+        return f">= {self.floor}" if self.ceiling is None else f"[{self.floor}, {self.ceiling}]"
+
+    @property
+    def rule(self) -> str | None:
+        """The bench's violation for a missed window: `below_word_floor` or
+        `above_word_ceiling`; `None` when it is met."""
+        if self.words < self.floor:
+            return BELOW_WORD_FLOOR
+        return ABOVE_WORD_CEILING if self.above else None
 
     @property
     def factor(self) -> float:
-        """What the checker's score is multiplied by: `min(1, words / floor)`."""
+        """What the checker's score is multiplied by: `min(1, words / floor)`, and above a
+        ceiling `ceiling / words`, the share of the answer the window holds (ruling R94)."""
+        if self.above:
+            assert self.ceiling is not None  # `above` says so
+            return self.ceiling / self.words
         return min(1.0, self.words / self.floor)
 
 
-def length_verdict(text: str, floor: int | None, lang: Lang) -> LengthVerdict | None:
-    """`text` against `floor`; `None` when there is no floor."""
+def length_verdict(
+    text: str, floor: int | None, lang: Lang, ceiling: int | None = None
+) -> LengthVerdict | None:
+    """`text` against `floor` and any `ceiling`; `None` when there is no floor."""
     if floor is None:
+        if ceiling is not None:
+            raise ValueError("a ceiling needs a floor")
         return None
     words = count_words(text, lang)
-    return LengthVerdict(words=words, floor=floor, met=words >= floor)
+    met = words >= floor and (ceiling is None or words <= ceiling)
+    return LengthVerdict(words=words, floor=floor, met=met, ceiling=ceiling)

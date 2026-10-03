@@ -10,6 +10,8 @@
 #
 # `below_word_floor` is the bench's own rule (plan Task C, ruling R46): the answer has fewer words
 # than the level's floor. eodermdrome's `too_short` (under two letters) is the checker's.
+# `above_word_ceiling` is the bench's too (spec D11 §1): a lipogram length-ladder answer has more
+# words than its window's ceiling.
 #
 # A run records this file's hash as `taxonomy_version`; class counts compare only across runs
 # with the same version. Classes are listed from the letter up to the whole text. Two names are
@@ -101,8 +103,9 @@ rules = [
 ]
 
 [class.length]
-definition = "The text is too short: below the bench's word floor, or too short for the checker to judge."
+definition = "The text is the wrong length: below the bench's word floor, above a length-ladder window's ceiling, or too short for the checker to judge."
 rules = [
+    "above_word_ceiling",
     "below_word_floor",
     "too_short",
 ]

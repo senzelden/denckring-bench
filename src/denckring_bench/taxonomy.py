@@ -58,7 +58,7 @@ from typing import Any
 from denckring import Lang, get
 from pydantic import BaseModel, ConfigDict
 
-from denckring_bench.levels import BELOW_WORD_FLOOR
+from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR
 from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.mint import mintable_pool
 from denckring_bench.templates import MalformedTemplateFile, data_dir
@@ -74,8 +74,9 @@ PROCEDURES = "denckring.procedures"
 UNCLASSIFIED = "unclassified"
 
 #: Rules the bench itself emits, not any checker: the word floor (plan Task C, ruling R46; not
-#: `too_short`, which eodermdrome already emits for a text under two letters).
-BENCH_RULES: frozenset[str] = frozenset({BELOW_WORD_FLOOR})
+#: `too_short`, which eodermdrome already emits for a text under two letters) and the lipogram
+#: length ladder's ceiling (spec D11 §1).
+BENCH_RULES: frozenset[str] = frozenset({BELOW_WORD_FLOOR, ABOVE_WORD_CEILING})
 
 
 class FailureClass(BaseModel):

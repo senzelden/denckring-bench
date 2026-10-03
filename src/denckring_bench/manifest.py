@@ -47,6 +47,13 @@ carries none, ruling R78), and its aggregates are the single-row ones plus `by_s
 manifest records `suite`, `lipogram_template_version`, `lipogram_constants` and
 `letter_frequencies_version`; every other run omits them, and those aggregates, from the JSON.
 
+Its length ladder (spec D11 §1) records `ladder="length"` and
+`lipogram_length_template_version`, and its records are length rungs only (`Instance.words`),
+graded against their window (`floor_of`, `ceiling_of`); its aggregates replace `by_size` with
+`by_words` (pass@1 with its Wilson interval and the shared letter metrics per rung) and add
+`slip_rate` (λ and W50). A size-ladder run records `ladder="size"`; one written before ladders
+has none, and is a size run.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
@@ -69,13 +76,19 @@ from pydantic import (
 
 from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
-from denckring_bench.letters import LetterAvoidance
-from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof, Shape
-from denckring_bench.lipograms import FORBIDDEN_LETTER, LIPOGRAM_WORDS
+from denckring_bench.letters import LetterAvoidance, SlipRate
+from denckring_bench.levels import LengthVerdict, Level, Proof, Shape
+from denckring_bench.lipograms import (
+    FORBIDDEN_LETTER,
+    ceiling_words,
+    floor_words,
+    ladder_of,
+)
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams
 from denckring_bench.stats import wilson_interval
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
+from denckring_bench.templates import Ladder
 from denckring_bench.tiers import Exclusion
 from denckring_bench.upstream import BenchSource, UpstreamSource
 
@@ -96,10 +109,18 @@ def _omit_none(data: Any, keys: Iterable[str]) -> Any:
 def floor_of(instance: Instance | Composite) -> int | None:
     """The word floor an answer to `instance` is graded against: a lipogram's is its suite's,
     `LIPOGRAM_WORDS` (spec D10; ruling R78: not on the instance, which keeps `word_floor` for the
-    levels), any other's its own `word_floor`."""
+    levels) or its length rung's W (D11 §1), any other's its own `word_floor`."""
     if isinstance(instance, Instance) and instance.suite == "lipograms":
-        return LIPOGRAM_WORDS
+        return floor_words(instance)
     return instance.word_floor
+
+
+def ceiling_of(instance: Instance | Composite) -> int | None:
+    """The word ceiling an answer to `instance` is graded against: a length-ladder lipogram's
+    window's (spec D11 §1); no other instance has one."""
+    if isinstance(instance, Instance) and instance.suite == "lipograms":
+        return ceiling_words(instance)
+    return None
 
 
 def _graded(report: Report | None, components: list[Report] | None) -> list[Report] | None:
@@ -312,6 +333,13 @@ class Manifest(BaseModel):
     #: was computed with (spec D11); with `suite="lipograms"` only, and `None` for lipogram
     #: results written before it existed.
     letter_frequencies_version: str | None = None
+    #: The lipogram suite's ladder (spec D11 §1): `size` (D10) or `length`; with
+    #: `suite="lipograms"` only, and `None` for lipogram results written before ladders, which
+    #: are size runs.
+    ladder: Ladder | None = None
+    #: `prompts.LIPOGRAM_LENGTH_TEMPLATE_VERSION`: the length ladder's template, window feedback
+    #: and constants; with `ladder="length"` only.
+    lipogram_length_template_version: str | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -335,7 +363,24 @@ class Manifest(BaseModel):
             raise ValueError(f"{self.suite} are not composed (spec D9, D10)")
         if self.suite == "lipograms" and self.level != "easy":
             raise ValueError(f"the lipogram suite is not levelled: easy, not {self.level!r}")
+        if self.ladder is not None and self.suite != "lipograms":
+            raise ValueError("ladder goes with suite lipograms only")
+        length = self.ladder == "length"
+        if length != (self.lipogram_length_template_version is not None):
+            raise ValueError("ladder length and lipogram_length_template_version go together")
+        if self.lipogram_constants is not None and length != ("lengths" in self.lipogram_constants):
+            raise ValueError("a length ladder's constants, and only its, list the lengths")
+        if length and self.word_floor is not None:
+            raise ValueError("a length ladder has a floor per rung, not one word_floor")
         return self
+
+    @property
+    def lipogram_ladder(self) -> Ladder | None:
+        """The lipogram ladder the run's records belong to (`size` for a lipogram result
+        written before ladders); `None` outside the lipogram suite."""
+        if self.suite != "lipograms":
+            return None
+        return self.ladder or "size"
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -351,6 +396,8 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "lipogram_template_version",
     "lipogram_constants",
     "letter_frequencies_version",
+    "ladder",
+    "lipogram_length_template_version",
 )
 
 
@@ -478,6 +525,37 @@ def _component_breakdown(draws: list[Report | None]) -> Breakdown:
     )
 
 
+class LengthRung(Breakdown):
+    """One rung of the lipogram length ladder (spec D11 §1): the bench's verdict, pass@1's
+    Wilson interval and the shared letter metrics over the rung's scored round-0 answers."""
+
+    #: The window the rung's answers were held to.
+    floor: int
+    ceiling: int
+    #: Wilson's interval on `pass_at_1` (ruling R92); `None` with nothing scored.
+    pass_at_1_low: float | None
+    pass_at_1_high: float | None
+    letter_avoidance: LetterAvoidance
+
+    @classmethod
+    def for_rung(cls, words: int, records: list[InstanceRecord]) -> "LengthRung":
+        """Over the length-ladder `records` whose rung is `words`."""
+        verdict = Breakdown.from_records(records)
+        scored = [r for r in records if r.reports is not None]
+        wilson = wilson_interval(len(scored) - sum(_failed(r) for r in scored), len(scored))
+        ceilings = {ceiling_of(r.instance) for r in records}
+        if len(ceilings) != 1 or (ceiling := ceilings.pop()) is None:
+            raise ValueError(f"the rung of {words} words needs one ceiling, not {ceilings}")
+        return cls(
+            **verdict.model_dump(),
+            floor=words,
+            ceiling=ceiling,
+            pass_at_1_low=None if wilson is None else wilson[0],
+            pass_at_1_high=None if wilson is None else wilson[1],
+            letter_avoidance=_letter_avoidance(records),
+        )
+
+
 class Aggregates(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -571,6 +649,13 @@ class Aggregates(BaseModel):
     #: every other suite and with nothing scored.
     pass_at_1_low: float | None = None
     pass_at_1_high: float | None = None
+    #: A length-ladder run's verdict per rung (spec D11 §1), keyed by the rung's floor W in
+    #: words (named apart from the levels' `by_length`, ruling R96); `None`, and omitted from the
+    #: JSON, in every other run.
+    by_words: dict[str, LengthRung] | None = None
+    #: A length-ladder run's fitted slip rate λ and W50 over every rung's scored answers;
+    #: `None`, and omitted from the JSON, in every other run.
+    slip_rate: SlipRate | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -585,6 +670,8 @@ class Aggregates(BaseModel):
                 "letter_avoidance",
                 "pass_at_1_low",
                 "pass_at_1_high",
+                "by_words",
+                "slip_rate",
             ),
         )
 
@@ -626,6 +713,8 @@ class Aggregates(BaseModel):
         floored = [r.length for r in records if r.length is not None]
         transforms = any(_suite(r.instance) == "transforms" for r in records)
         lipograms = [r for r in records if _suite(r.instance) == "lipograms"]
+        rungs = [r for r in lipograms if _rung(r) is not None]
+        sized = [r for r in lipograms if _rung(r) is None]
         hits = [_forbidden_hits(r) for r in lipograms if _failed(r)]
         scored = [r for r in lipograms if r.reports is not None]
         wilson = (
@@ -675,11 +764,13 @@ class Aggregates(BaseModel):
             ),
             by_row=_group(records, lambda r: _name(r.instance)) if transforms else None,
             pass_at_1_fenced=Breakdown.from_records(fenced).pass_at_1 if transforms else None,
-            by_size=_group(lipograms, _size) if lipograms else None,
+            by_size=_group(sized, _size) if sized else None,
             mean_forbidden_hits=_rate(sum(hits), len(hits)),
             letter_avoidance=_letter_avoidance(lipograms) if lipograms else None,
             pass_at_1_low=wilson[0] if wilson else None,
             pass_at_1_high=wilson[1] if wilson else None,
+            by_words=_by_words(rungs) if rungs else None,
+            slip_rate=SlipRate.from_avoidance(_letter_avoidance(rungs)) if rungs else None,
         )
 
 
@@ -705,6 +796,21 @@ def _letter_avoidance(records: list[InstanceRecord]) -> LetterAvoidance:
     return LetterAvoidance.from_answers(answers)
 
 
+def _rung(record: InstanceRecord) -> int | None:
+    """A length-ladder record's rung W; `None` for any other record."""
+    return record.instance.words if isinstance(record.instance, Instance) else None
+
+
+def _by_words(records: list[InstanceRecord]) -> dict[str, LengthRung]:
+    """The length-ladder `records` per rung, in rung order."""
+    groups: dict[int, list[InstanceRecord]] = {}
+    for record in records:
+        rung = _rung(record)
+        assert rung is not None  # length-ladder records only
+        groups.setdefault(rung, []).append(record)
+    return {str(w): LengthRung.for_rung(w, group) for w, group in sorted(groups.items())}
+
+
 def _size(record: InstanceRecord) -> str:
     """A lipogram record's rung: how many letters it forbids."""
     assert isinstance(record.instance, Instance)  # a lipogram is a single row
@@ -713,13 +819,14 @@ def _size(record: InstanceRecord) -> str:
 
 def _failed_rules(record: InstanceRecord) -> list[str]:
     """The rules a round-0 scored answer the bench failed broke: the checker's violations if
-    the checker failed it, then `below_word_floor` if it missed its floor."""
+    the checker failed it, then `below_word_floor` if it missed its floor or
+    `above_word_ceiling` if it ran past a length rung's ceiling (spec D11 §1)."""
     reports, length = record.reports, record.length
     if reports is None or passed(reports, length):
         return []
     rules = [v.rule for report in reports if not report.satisfied for v in report.violations]
-    if length is not None and not length.met:
-        rules.append(BELOW_WORD_FLOOR)
+    if length is not None and (rule := length.rule) is not None:
+        rules.append(rule)
     return rules
 
 
@@ -862,8 +969,12 @@ class RunResult(BaseModel):
     @model_validator(mode="after")
     def _records_match_suite(self) -> "RunResult":
         """Every record is of the manifest's suite (spec D9, D10): transforms in a transform run,
-        lipograms in a lipogram run, and neither in a constraints run (`suite` unset)."""
+        lipograms in a lipogram run, and neither in a constraints run (`suite` unset). A
+        lipogram record is of the run's ladder (D11 §1): a length rung the constants list,
+        whose length verdicts hold it to its window, in a length run, and none elsewhere."""
         suite = self.manifest.suite
+        ladder = self.manifest.lipogram_ladder
+        lengths = (self.manifest.lipogram_constants or {}).get("lengths", [])
         for record in self.records:
             found = _suite(record.instance)
             if found != suite:
@@ -871,6 +982,20 @@ class RunResult(BaseModel):
                     f"{_name(record.instance)}: a {found or 'constraints'} record in a "
                     f"{suite or 'constraints'} suite run"
                 )
+            if not isinstance(record.instance, Instance) or found != "lipograms":
+                continue
+            instance = record.instance
+            if ladder_of(instance) != ladder or (
+                ladder == "length" and instance.words not in lengths
+            ):
+                raise ValueError(
+                    f"{_name(instance)}: a {ladder_of(instance)} ladder record of rung "
+                    f"{instance.words} in a {ladder} ladder run (lengths {lengths})"
+                )
+            verdicts = [record.length, *(a.length for a in record.repairs)]
+            window = (floor_of(instance), ceiling_of(instance))
+            if any(v is not None and (v.floor, v.ceiling) != window for v in verdicts):
+                raise ValueError(f"{_name(instance)}: a length verdict outside its window {window}")
         return self
 
     def write(self, path: Path) -> None:

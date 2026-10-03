@@ -18,18 +18,20 @@ from denckring.eval.harness import golden_cases
 from pydantic import BaseModel
 
 from denckring_bench import templates as templates_module
+from denckring_bench.lipograms import LENGTHS, mint_length_lipogram, mint_lipogram
 from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ROW
 from denckring_bench.lipograms import SIZES as LIPOGRAM_SIZES
-from denckring_bench.lipograms import mint_lipogram
 from denckring_bench.mint import from_fixture, mint, mintable_pool, placeholder_schemas
 from denckring_bench.templates import (
     COMPOSITES,
+    LADDER_PLACEHOLDERS,
     SUITE_PLACEHOLDERS,
     SUITES,
     CompositeTemplate,
     MalformedTemplateFile,
     NoPromptTemplate,
     UnsetTemplateParameter,
+    lipogram_length_templates,
     lipogram_templates,
     omissions,
     parse_omissions,
@@ -37,6 +39,7 @@ from denckring_bench.templates import (
     placeholders,
     render_hint,
     show,
+    suite_placeholders,
     template,
     templates,
     transform_templates,
@@ -502,3 +505,70 @@ def test_no_example_in_the_lipogram_template_is_a_passing_answer(pid: str) -> No
             for seed in range(5):
                 params = mint_lipogram(size, "en", seed).params
                 assert not check(pid, example, lang="en", **params).satisfied, (example, params)
+
+
+# --- the length ladder's template (spec D11 §1) ---------------------------------------------
+#
+# The same guards over `data/lipograms-length.<lang>.toml`, the lipogram row's second template.
+# Its suite placeholders are the window's two ends (`LADDER_PLACEHOLDERS`), and it shares the
+# lipogram omissions: one row, one set of parameters.
+
+LENGTH_TEMPLATES = dict(lipogram_length_templates("en"))
+LENGTH_IDS = sorted(LENGTH_TEMPLATES)
+
+
+def test_the_length_template_is_the_lipogram_row() -> None:
+    assert LENGTH_IDS == LIPOGRAM_IDS
+
+
+def _unnamed_length_placeholders(pid: str, text: str) -> list[str]:
+    return sorted(set(placeholders(text)) - set(_properties(pid)) - LADDER_PLACEHOLDERS)
+
+
+@pytest.mark.parametrize("pid", LENGTH_IDS)
+def test_every_length_placeholder_names_a_parameter_or_the_window(pid: str) -> None:
+    assert not _unnamed_length_placeholders(pid, LENGTH_TEMPLATES[pid])
+    assert set(placeholders(LENGTH_TEMPLATES[pid])) >= LADDER_PLACEHOLDERS, (
+        "the template states the window, floor and ceiling"
+    )
+    assert not LADDER_PLACEHOLDERS & set(_properties(pid)), "the window shadows a parameter"
+
+
+def test_the_length_placeholder_guard_names_an_unknown_placeholder() -> None:
+    """Red-proof: a placeholder naming neither a parameter nor an end of the window fails."""
+    text = "Write {words} to {ceiling} words without {forbidden} or {letters}."
+    assert _unnamed_length_placeholders(LIPOGRAM_ROW, text) == ["letters"]
+
+
+@pytest.mark.parametrize("pid", LENGTH_IDS)
+def test_every_length_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
+    assert not _unexplained_lipogram(pid, LENGTH_TEMPLATES[pid]), pid
+
+
+def test_the_length_template_is_the_size_ones_with_the_floor_made_a_window() -> None:
+    """Every rule but the length is D10's: the size template with its floor widened."""
+    size, length = LIPOGRAM_TEMPLATES[LIPOGRAM_ROW], LENGTH_TEMPLATES[LIPOGRAM_ROW]
+    assert length == size.replace("at least {words} words", "at least {words} and at most "
+                                  "{ceiling} words")  # fmt: skip
+
+
+def test_the_length_ladder_mints_exactly_the_parameters_its_template_states() -> None:
+    names, _ = placeholder_schemas(LIPOGRAM_ROW, "en", "lipograms", "length")
+    assert names == ("forbidden",), "the window is no drawn parameter"
+    assert set(mint_length_lipogram(LENGTHS[0], "en", 1).params) == set(names)
+
+
+def test_a_length_ladder_is_the_lipogram_suites_alone() -> None:
+    for suite in SUITES:
+        if suite != "lipograms":
+            with pytest.raises(ValueError):
+                suite_placeholders(suite, "length")
+    assert suite_placeholders("lipograms", "size") == SUITE_PLACEHOLDERS["lipograms"]
+
+
+@pytest.mark.parametrize("pid", LENGTH_IDS)
+def test_no_example_in_the_length_template_is_a_passing_answer(pid: str) -> None:
+    for example in template_examples(LENGTH_TEMPLATES[pid]):
+        for seed in range(5):
+            params = mint_length_lipogram(LENGTHS[0], "en", seed).params
+            assert not check(pid, example, lang="en", **params).satisfied, (example, params)
