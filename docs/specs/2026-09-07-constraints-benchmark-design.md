@@ -1189,19 +1189,32 @@ composite constraint lines to `located`'s.
   (`models.replay_turn`). Only repairs are asked for, in the new run's mode, so modes compared
   over one source share `repair_at_k[0]` exactly. Before any call (and before the journal), the
   source must fit. Its manifest must equal the new run's in everything except
-  `run.REPLAY_MAY_DIFFER`: the repair settings, `limit`, time, environment, provenance,
-  `taxonomy_version` and `letter_frequencies_version`. So the model, backend, sampling, seed,
-  n, suite, ladder, level, compose, word source and every template version must match. Its
+  `run.REPLAY_MAY_DIFFER`: the repair settings, `limit`, `started_at`, `python_version`,
+  `bench_source`, `taxonomy_version` and `letter_frequencies_version`. So the model, backend,
+  sampling, seed, n, suite, ladder, level, compose, word source, every template version and,
+  since R117, the checker's provenance must match (a test changes each other field in turn). Its
   records must cover the plan in order, each with this run's instance and prompt. Otherwise
   `FirstAnswersMismatch` (CLI: exit 2, nothing written). A failed first call stays that error,
-  unrepaired. The manifest records `first_answers_from` (source model id, `started_at`, SHA-256
-  of its records as canonical JSON, and `thinking: "dropped"` on Anthropic). It is omitted when
-  unset and needs repair rounds. **Anthropic caveat:** a record keeps the answer's text, not its
+  unrepaired. The manifest records `first_answers_from`: the source's model id and `started_at`,
+  `records_sha256`, and `thinking: "dropped"` on Anthropic. `records_sha256` is the SHA-256 of
+  all the source's records (unused ones and their repairs included), re-serialised as JSON with
+  sorted keys. It identifies those records, not the file or its manifest, and is never checked
+  again. The key is omitted when unset and needs repair rounds. A replayed run's token and
+  latency aggregates include the source's round 0, as copied. Only `first_answers_from` marks
+  that, so the cost of a replay is its repair tokens alone. **Anthropic caveat:** a record keeps the answer's text, not its
   content blocks, so a replayed Anthropic answer goes back as one text block, its thinking and
   signatures dropped. That conversation differs from a live R32 chain, so compare replayed modes
   with one another, not with a live located run. Ollama is replayed faithfully (its thinking
-  never is, R58). An empty first answer would go back as an empty text block, which the API may
-  refuse; that is recorded as the instance's model error.
+  never is, R58). An Anthropic first answer with no text goes back as an empty text block, which
+  the API may refuse. That refusal is recorded as the instance's model error, not skipped: the
+  record then says what happened.
+
+Fix round 2 (re-review of V5, 2026-10-03):
+- **R117, a replay needs the source's checker** (controller's ruling). `denckring_provenance`
+  and `upstream_source` must equal the source's, since round 0 is graded afresh. Another
+  release, pack or data version would give the same answer another verdict, and
+  `repair_at_k[0]` would no longer be the source's. `bench_source` may still differ: the bench's
+  grading inputs (templates, levels, drawing constants) are covered by the versions compared.
 
 ## Risks, stated rather than discovered later
 

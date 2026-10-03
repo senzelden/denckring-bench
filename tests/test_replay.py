@@ -31,7 +31,13 @@ from denckring_bench.models import (
     replay_turn,
 )
 from denckring_bench.prompts import FEEDBACK_MODES, is_feedback, render_prompt
-from denckring_bench.run import FirstAnswersMismatch, plan_instances, run
+from denckring_bench.run import (
+    REPLAY_MAY_DIFFER,
+    FirstAnswersMismatch,
+    plan_instances,
+    replay_mismatch,
+    run,
+)
 from denckring_bench.tiers import Row
 
 PARAMS = SamplingParams(max_tokens=64)
@@ -169,6 +175,44 @@ def test_a_saved_run_with_other_settings_is_refused_before_any_call(
             journal=journal,
         )
     assert not journal.exists()
+
+
+#: A manifest field set to this differs from every real value.
+CHANGED = {"changed": "by the test"}
+
+
+@pytest.mark.parametrize(
+    "field", sorted(set(Manifest.model_fields) - REPLAY_MAY_DIFFER), ids=lambda f: f
+)
+def test_every_field_outside_the_allowed_set_refuses_when_changed(
+    source: RunResult, field: str
+) -> None:
+    """Review M2: the rule, not a sample. A new manifest field must match unless it is added to
+    `REPLAY_MAY_DIFFER` on purpose."""
+    ours = source.manifest.model_dump(mode="json")
+    assert replay_mismatch(ours, ours) == []
+    assert replay_mismatch(ours, {**ours, field: CHANGED}) == [field]
+    assert replay_mismatch({k: v for k, v in ours.items() if k != field}, {**ours, field: CHANGED})
+
+
+def test_the_allowed_set_names_manifest_fields_only_and_not_the_grading_ones() -> None:
+    assert set(Manifest.model_fields) >= REPLAY_MAY_DIFFER
+    assert not {"denckring_provenance", "upstream_source"} & REPLAY_MAY_DIFFER  # ruling R117
+    for field in REPLAY_MAY_DIFFER:
+        assert replay_mismatch({field: 1}, {field: 2}) == []
+
+
+def test_a_saved_run_graded_under_other_provenance_is_refused(source: RunResult) -> None:
+    """Ruling R117: round 0 is graded afresh, so a source graded by another denckring release,
+    pack or data must not be replayed."""
+    provenance = dict(source.manifest.denckring_provenance or {})
+    provenance["denckring"] = "0.0.0"
+    with pytest.raises(FirstAnswersMismatch, match="denckring_provenance"):
+        _run(
+            LocatingFake(FakeModel(_never)),
+            repair_rounds=1,
+            first_answers=_manifest_change(source, denckring_provenance=provenance),
+        )
 
 
 def test_a_saved_run_of_another_suite_is_refused(tmp_path: Path) -> None:

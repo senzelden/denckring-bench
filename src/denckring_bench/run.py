@@ -790,9 +790,11 @@ class FirstAnswersMismatch(ValueError):
     """A saved run cannot give this run its first answers (ruling R116)."""
 
 
-#: Manifest fields a replayed run may differ from its source in (ruling R116): the repair
-#: settings, the run's own time and environment, the provenance its re-grading records, and
-#: tables that change aggregates but not an answer. Every other field must be equal.
+#: Manifest fields a replayed run may differ from its source in (rulings R116, R117): the repair
+#: settings, the run's own time, Python and bench checkout (the bench's grading inputs are the
+#: versions compared), and tables that change aggregates but not a verdict. Every other field
+#: must be equal, `denckring_provenance` and `upstream_source` among them: round 0 is graded
+#: afresh, so another checker release, pack or data would give the same answer another verdict.
 REPLAY_MAY_DIFFER = frozenset(
     {
         "repair_rounds",
@@ -803,13 +805,21 @@ REPLAY_MAY_DIFFER = frozenset(
         "limit",
         "started_at",
         "python_version",
-        "upstream_source",
         "bench_source",
-        "denckring_provenance",
         "taxonomy_version",
         "letter_frequencies_version",
     }
 )
+
+
+def replay_mismatch(ours: Mapping[str, Any], theirs: Mapping[str, Any]) -> list[str]:
+    """The manifest fields, as JSON, in which a source differs from this run where it may not
+    (`REPLAY_MAY_DIFFER`), sorted; a field one side lacks counts as `None` there."""
+    return sorted(
+        key
+        for key in ours.keys() | theirs.keys()
+        if key not in REPLAY_MAY_DIFFER and ours.get(key) != theirs.get(key)
+    )
 
 
 def _first_answers(
@@ -820,11 +830,7 @@ def _first_answers(
     planned instance, in plan order, with this run's instance and prompt."""
     ours = manifest.model_dump(mode="json")
     theirs = source.manifest.model_dump(mode="json")
-    if differ := sorted(
-        key
-        for key in ours.keys() | theirs.keys()
-        if key not in REPLAY_MAY_DIFFER and ours.get(key) != theirs.get(key)
-    ):
+    if differ := replay_mismatch(ours, theirs):
         raise FirstAnswersMismatch(f"the saved run differs from this one in {', '.join(differ)}")
     if len(source.records) < len(plan):
         raise FirstAnswersMismatch(
