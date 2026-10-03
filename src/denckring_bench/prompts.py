@@ -38,6 +38,12 @@ with its forbidden letters, each quoted, and the suite's floor (`lipograms.LIPOG
 its `{words}`, then the fence instruction; it has no separate floor line, since the template
 states the floor. The template, with the drawing constants, is versioned by
 `LIPOGRAM_TEMPLATE_VERSION`.
+
+A chronogram instance (spec D11 §2) is the suite's template (`data/chronograms.<lang>.toml`)
+rendered with its year and its rung's floor as `{words}`, then the fence instruction; it has no
+separate floor line either. Its repair feedback is the constraints suite's: the checker's
+`expected` and `found` are the year and the answer's total (ruling R103). The template, with
+the drawing constants, is versioned by `CHRONOGRAM_TEMPLATE_VERSION`.
 """
 
 import json
@@ -89,6 +95,11 @@ LIPOGRAM_TEMPLATE_VERSION: str = "3"
 #: length-ladder run's manifest records it. A test pins it to them. The size ladder's prompts
 #: are `LIPOGRAM_TEMPLATE_VERSION`'s and never move with it.
 LIPOGRAM_LENGTH_TEMPLATE_VERSION: str = "1"
+
+#: Bump whenever the chronogram template file (`data/chronograms.<lang>.toml`), its wrapper or
+#: its drawing constants (`chronograms.constants`) change (spec D11 §2); a chronogram run's
+#: manifest records it. A test pins it to them.
+CHRONOGRAM_TEMPLATE_VERSION: str = "1"
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20
@@ -207,6 +218,8 @@ def render_prompt(instance: Instance | Composite) -> str:
         return _render_transform(instance)
     if instance.suite == "lipograms":
         return _render_lipogram(instance)
+    if instance.suite == "chronogram":
+        return _render_chronogram(instance)
     instruction = _fence_instruction(instance.lang)
     hint = render_hint(instance.procedure_id, instance.lang, instance.params)
     if instance.word_floor is None:
@@ -239,6 +252,18 @@ def _render_lipogram(instance: Instance) -> str:
         suite="lipograms",
         stated=stated if ceiling is None else {**stated, "ceiling": ceiling},
         ladder=ladder_of(instance),
+    )
+    return f"{task}\n\n{_fence_instruction(instance.lang)}"
+
+
+def _render_chronogram(instance: Instance) -> str:
+    """The suite's template stating the year and the rung's floor (spec D11 §2)."""
+    task = render_hint(
+        instance.procedure_id,
+        instance.lang,
+        instance.params,
+        suite="chronogram",
+        stated={"words": instance.words},
     )
     return f"{task}\n\n{_fence_instruction(instance.lang)}"
 

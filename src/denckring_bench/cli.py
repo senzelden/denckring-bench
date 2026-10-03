@@ -12,11 +12,12 @@ from denckring.core.errors import UnknownLanguage
 from denckring.lang import get_pack
 
 from denckring_bench import __version__
+from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, witness_fake
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
-from denckring_bench.manifest import Aggregates, RunResult
+from denckring_bench.manifest import Aggregates, Distance, RunResult
 from denckring_bench.mint import mintable_pool
 from denckring_bench.models import (
     DEFAULT_NUM_CTX,
@@ -170,7 +171,8 @@ def run_command(
         int,
         typer.Option(
             min=1,
-            help="Instances minted per row (per rung with --suite lipograms); only 1 with "
+            help="Instances minted per row (per rung with --suite lipograms or chronogram); "
+            "only 1 with "
             "--fixture-params.",
         ),
     ] = 1,
@@ -233,7 +235,10 @@ def run_command(
             help="constraints (default): write a text under a constraint; transforms: rewrite a "
             "given source text by a mechanical rule (its own headline; --level sets the source "
             "length: 40, 120 or 300 words); lipograms: 150 words without 1 to 4 drawn letters "
-            "(its own headline; --n instances per size, easy only)."
+            "(its own headline; --n instances per size, easy only); chronogram: at least "
+            + " or ".join(map(str, RUNGS))
+            + " words whose Roman-numeral letters total a drawn year (its own headline; --n "
+            "instances per length, easy only)."
         ),
     ] = "constraints",
     ladder: Annotated[
@@ -262,6 +267,7 @@ def run_command(
     checked_ladder = _ladder(ladder)
     transforms = checked_suite == "transforms"
     lipograms = checked_suite == "lipograms"
+    chronogram = checked_suite == "chronogram"
     local = _backend(backend) == "ollama"
     if fake and local:
         raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
@@ -305,6 +311,15 @@ def run_command(
     if lipograms and checked_level != "easy":
         # Spec D10: not levelled; its length is its own floor.
         raise typer.BadParameter("the lipogram suite is easy only", param_hint="--level")
+    if chronogram and compose != 1:
+        # Spec D11 §2: the suite is its own headline, not composed.
+        raise typer.BadParameter("chronograms are not composed", param_hint="--compose")
+    if chronogram and fixture_params:
+        # Its instances are drawn years, proven by their witnesses; no golden case.
+        raise typer.BadParameter("chronograms are minted only", param_hint="--fixture-params")
+    if chronogram and checked_level != "easy":
+        # Spec D11 §2: not levelled; its length is its rung.
+        raise typer.BadParameter("the chronogram suite is easy only", param_hint="--level")
     if checked_ladder != "size" and not lipograms:
         # Spec D11 §1: the ladder is the lipogram suite's.
         raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
@@ -319,6 +334,8 @@ def run_command(
         rows, excluded = transform_rows(checked_lang)
     elif lipograms:
         rows, excluded = lipogram_rows(checked_lang, checked_ladder)
+    elif chronogram:
+        rows, excluded = chronogram_rows(checked_lang)
     else:
         rows, excluded = mintable_pool(checked_lang)
     try:
@@ -340,6 +357,10 @@ def run_command(
     except NoLipogramDraw as error:
         # Before any model call: the lexicon no longer leaves enough words for a set (spec D10).
         typer.echo(f"error: cannot plan --suite lipograms: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
+    except NoChronogramDraw as error:
+        # Before any model call: no year in range had a witness (spec D11 §2).
+        typer.echo(f"error: cannot plan --suite chronogram: {error}; nothing written", err=True)
         raise typer.Exit(2) from error
     if limit is not None:
         plan = plan[:limit]
@@ -368,8 +389,8 @@ def run_command(
     if fake and transforms:
         # A transform's answer is `apply`'s, proven when it was minted.
         client = apply_fake(plan)
-    elif fake and lipograms:
-        # A lipogram's answer is the witness it was proven by, at the suite's floor.
+    elif fake and (lipograms or chronogram):
+        # A lipogram's or chronogram's answer is the witness it was proven by, at its floor.
         client = witness_fake(plan)
     elif fake:
         # A composite has no golden text; its witness is the one it was proven by.
@@ -517,6 +538,43 @@ def _length_ladder_summary(agg: Aggregates) -> None:
         )
 
 
+def _chronogram_summary(agg: Aggregates) -> None:
+    """A chronogram run's lines (spec D11 §2): pass@1 with its Wilson interval per rung and
+    overall, the checker's exact-total rate, and the totals' distance from the year."""
+    parts = agg.chronogram
+    if parts is None:
+        typer.echo("pass@1 by rung: n/a")
+        return
+    for rung in parts.by_words.values():
+        typer.echo(
+            f"rung {rung.floor} words: scored={rung.scored} pass@1={_pct(rung.pass_at_1)} "
+            f"({_pct(rung.pass_at_1_low)}-{_pct(rung.pass_at_1_high)}) "
+            f"{_distance(rung.distance)}"
+        )
+    typer.echo(f"pass@1 95% Wilson interval={_pct(agg.pass_at_1_low)}-{_pct(agg.pass_at_1_high)}")
+    typer.echo(
+        f"exact total (floor ignored)={_pct(parts.exact_total_rate)} {_distance(parts.distance)}"
+    )
+    classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+    typer.echo(f"failure classes: {classes or 'none'}")
+
+
+def _distance(distance: Distance) -> str:
+    """The totals' distance from the year (total minus year): signed, then absolute."""
+
+    def show(value: float | None) -> str:
+        return "n/a" if value is None else f"{value:+.1f}"
+
+    def size(value: float | None) -> str:
+        return "n/a" if value is None else f"{value:.1f}"
+
+    return (
+        f"distance from the year: median {show(distance.signed_median)} "
+        f"mean {show(distance.signed_mean)}, absolute median {size(distance.absolute_median)} "
+        f"mean {size(distance.absolute_mean)}"
+    )
+
+
 def _rate(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.5f}"
 
@@ -537,6 +595,9 @@ def _summary(result: RunResult, path: Path) -> None:
         typer.echo(f"suite=lipograms ladder=length windows={windows or 'n/a'}")
     elif result.manifest.suite == "lipograms":
         typer.echo(f"suite=lipograms word floor={result.manifest.word_floor}")
+    elif result.manifest.suite == "chronogram":
+        rungs = (result.manifest.chronogram_constants or {}).get("rungs", [])
+        typer.echo(f"suite=chronogram word floors={','.join(map(str, rungs)) or 'n/a'}")
     else:
         typer.echo(f"level={level} word floor={result.manifest.word_floor}")
     typer.echo(
@@ -568,6 +629,8 @@ def _summary(result: RunResult, path: Path) -> None:
         _transform_summary(agg)
     elif result.manifest.suite == "lipograms":
         _lipogram_summary(agg)
+    elif result.manifest.suite == "chronogram":
+        _chronogram_summary(agg)
     else:
         shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
         typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")

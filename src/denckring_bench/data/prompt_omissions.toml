@@ -8,6 +8,8 @@
 # tables (none needed today; tests/test_transforms.py holds them).
 # The lipogram template (lipograms.<lang>.toml, spec D10) reads only [house] and its own
 # [lipograms.<procedure_id>] tables (none needed today; tests/test_templates.py holds them).
+# The chronogram template (chronograms.<lang>.toml, spec D11 §2) likewise reads only [house] and
+# its own [chronogram.<procedure_id>] tables (none needed today).
 #
 # Seeded on 2026-09-30 from denckring's UNSTATED_PARAMS and catalogue hint_omits at commit
 # 10f4afbfbf2a34b1dfa510801594c0e063402b84, for rows registered in denckring 0.3.1; owned

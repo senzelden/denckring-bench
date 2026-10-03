@@ -18,6 +18,9 @@ from denckring.eval.harness import golden_cases
 from pydantic import BaseModel
 
 from denckring_bench import templates as templates_module
+from denckring_bench.chronograms import PROCEDURE_ID as CHRONOGRAM_ROW
+from denckring_bench.chronograms import RUNGS as CHRONOGRAM_RUNGS
+from denckring_bench.chronograms import mint_chronogram
 from denckring_bench.lipograms import LENGTHS, mint_length_lipogram, mint_lipogram
 from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ROW
 from denckring_bench.lipograms import SIZES as LIPOGRAM_SIZES
@@ -31,6 +34,7 @@ from denckring_bench.templates import (
     MalformedTemplateFile,
     NoPromptTemplate,
     UnsetTemplateParameter,
+    chronogram_templates,
     lipogram_length_templates,
     lipogram_templates,
     omissions,
@@ -416,17 +420,19 @@ LIPOGRAM_TEMPLATES = dict(lipogram_templates("en"))
 LIPOGRAM_IDS = sorted(LIPOGRAM_TEMPLATES)
 
 
-def test_only_the_lipogram_suite_states_placeholders_of_its_own() -> None:
+def test_only_the_lipogram_and_chronogram_suites_state_placeholders_of_their_own() -> None:
     """For the constraints and transform templates the guard is unchanged: every placeholder
     names a parameter."""
     assert set(SUITE_PLACEHOLDERS) == set(SUITES)
-    assert {suite for suite in SUITES if SUITE_PLACEHOLDERS[suite]} == {"lipograms"}
+    stating = {suite for suite in SUITES if SUITE_PLACEHOLDERS[suite]}
+    assert stating == {"lipograms", "chronogram"}
 
 
 def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
     """Else `{words}` could mean the checker's value or the suite's."""
     tables = {"constraints": TEMPLATES, "transforms": dict(transform_templates("en"))}
     tables["lipograms"] = LIPOGRAM_TEMPLATES
+    tables["chronogram"] = dict(chronogram_templates("en"))
     for suite, names in SUITE_PLACEHOLDERS.items():
         for pid in tables[suite]:
             assert not names & set(_properties(pid)), f"{suite}:{pid} has a parameter {names}"
@@ -572,3 +578,85 @@ def test_no_example_in_the_length_template_is_a_passing_answer(pid: str) -> None
         for seed in range(5):
             params = mint_length_lipogram(LENGTHS[0], "en", seed).params
             assert not check(pid, example, lang="en", **params).satisfied, (example, params)
+
+
+# --- the chronogram template (spec D11 §2) ---------------------------------------------------
+#
+# The same guards over `data/chronograms.<lang>.toml` and its own omissions. Its `{words}` is
+# the rung's floor, a suite placeholder.
+
+CHRONOGRAM_TEMPLATES = dict(chronogram_templates("en"))
+CHRONOGRAM_IDS = sorted(CHRONOGRAM_TEMPLATES)
+
+
+def test_the_chronogram_template_is_its_one_row() -> None:
+    assert CHRONOGRAM_IDS == [CHRONOGRAM_ROW]
+    assert CHRONOGRAM_ROW in PROCEDURES
+
+
+def _unnamed_chronogram_placeholders(pid: str, text: str) -> list[str]:
+    own = SUITE_PLACEHOLDERS["chronogram"]
+    return sorted(set(placeholders(text)) - set(_properties(pid)) - own)
+
+
+@pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
+def test_every_chronogram_placeholder_names_a_parameter_or_the_rungs_floor(pid: str) -> None:
+    assert not _unnamed_chronogram_placeholders(pid, CHRONOGRAM_TEMPLATES[pid])
+    assert SUITE_PLACEHOLDERS["chronogram"] <= set(placeholders(CHRONOGRAM_TEMPLATES[pid])), (
+        "the template states the rung's floor"
+    )
+
+
+def test_the_chronogram_placeholder_guard_names_an_unknown_placeholder() -> None:
+    """Red-proof: a placeholder naming neither a parameter nor the floor fails."""
+    text = "Write {words} words totalling {year} by {date}."
+    assert _unnamed_chronogram_placeholders(CHRONOGRAM_ROW, text) == ["date"]
+
+
+def _unexplained_chronogram(pid: str, text: str) -> list[str]:
+    listed = omissions()
+    stated = set(placeholders(text))
+    return sorted(
+        set(_properties(pid)) - stated - set(listed.house) - set(listed.chronogram.get(pid, {}))
+    )
+
+
+@pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
+def test_every_chronogram_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
+    assert not _unexplained_chronogram(pid, CHRONOGRAM_TEMPLATES[pid]), pid
+
+
+def test_the_chronogram_omission_guard_names_a_parameter_the_template_drops() -> None:
+    """Red-proof: without `{year}` the template fails, whatever `[rows.*]` lists."""
+    assert _unexplained_chronogram(CHRONOGRAM_ROW, "Write {words} words.") == ["year"]
+
+
+def test_every_chronogram_omission_is_a_parameter_its_template_leaves_unstated() -> None:
+    for pid, params in omissions().chronogram.items():
+        assert pid in CHRONOGRAM_TEMPLATES, f"chronogram omissions for {pid}, no template"
+        for name in params:
+            assert name in _properties(pid), f"{pid}.{name}"
+            assert name not in placeholders(CHRONOGRAM_TEMPLATES[pid]), f"{pid}.{name} is stated"
+
+
+def test_the_omissions_file_reads_chronogram_tables() -> None:
+    parsed = parse_omissions('[chronogram.chronogram]\nyear = "why"\n', "f")
+    assert parsed.chronogram == {"chronogram": {"year": "why"}}
+    assert parse_omissions("", "f").chronogram == {}
+
+
+def test_the_chronogram_suite_mints_exactly_the_parameters_its_template_states() -> None:
+    names, _ = placeholder_schemas(CHRONOGRAM_ROW, "en", "chronogram")
+    assert names == ("year",), "the rung's floor is no drawn parameter"
+    assert set(mint_chronogram(CHRONOGRAM_RUNGS[0], "en", 1).params) == set(names)
+
+
+@pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
+def test_no_example_in_the_chronogram_template_is_a_passing_answer(pid: str) -> None:
+    examples = template_examples(CHRONOGRAM_TEMPLATES[pid])
+    assert examples, "the additive example is found"
+    for example in examples:
+        for words in CHRONOGRAM_RUNGS:
+            for seed in range(5):
+                params = mint_chronogram(words, "en", seed).params
+                assert not check(pid, example, lang="en", **params).satisfied, (example, params)

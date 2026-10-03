@@ -39,6 +39,10 @@ import anthropic
 from denckring import Lang, Report, check
 
 from denckring_bench import __version__
+from denckring_bench.chronograms import PROCEDURE_ID as CHRONOGRAM_ID
+from denckring_bench.chronograms import RUNGS, mint_chronogram
+from denckring_bench.chronograms import constants as chronogram_constants
+from denckring_bench.chronograms import word_source as chronogram_word_source
 from denckring_bench.composition import (
     COMPOSE_SIZES,
     Composite,
@@ -84,6 +88,7 @@ from denckring_bench.manifest import (
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
 from denckring_bench.models import Completion, Model, ModelCallError, SamplingParams, Turn
 from denckring_bench.prompts import (
+    CHRONOGRAM_TEMPLATE_VERSION,
     COMPOSITE_TEMPLATE_VERSION,
     FEEDBACK_LANGS,
     FEEDBACK_TEMPLATE_VERSION,
@@ -222,6 +227,11 @@ def plan_instances(
     and never composed. With `ladder="length"` (spec D11 §1) the rungs are `lipograms.LENGTHS`
     instead, each by `lipograms.mint_length_lipogram`: the i-th instance of every rung forbids
     the same set (ruling R95).
+
+    With `suite="chronogram"` (spec D11 §2), `rows` is the suite's one row (`chronograms.
+    chronogram_rows`) and the plan is `n` instances per rung, rungs in `chronograms.RUNGS` order,
+    each by `chronograms.mint_chronogram` from the same instance seeds: the i-th instance of
+    every rung asks for the same year. Chronograms are minted, easy and never composed.
     """
     if compose != 1 and compose not in COMPOSE_SIZES:
         raise ValueError(f"compose must be 1 or one of {COMPOSE_SIZES}, not {compose}")
@@ -243,6 +253,18 @@ def plan_instances(
         return [
             mint_lipogram(size, lang, instance_seed(seed, index))
             for size in SIZES
+            for index in range(n)
+        ]
+    if suite == "chronogram":
+        if origin != "minted" or compose != 1 or level != "easy":
+            raise ValueError("chronograms are minted, easy and not composed (spec D11 §2)")
+        if stray := sorted({row.procedure_id for row in rows} - {CHRONOGRAM_ID}):
+            raise ValueError(f"the chronogram suite has one row, {CHRONOGRAM_ID}, not {stray}")
+        if not rows:
+            return []
+        return [
+            mint_chronogram(words, lang, instance_seed(seed, index))
+            for words in RUNGS
             for index in range(n)
         ]
     if suite == "transforms":
@@ -419,7 +441,7 @@ def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
     `data/levels.toml`."""
     if instance.suite == "transforms":
         return "shaped", None if instance.level == "easy" else "construction"
-    if instance.suite == "lipograms":
+    if instance.suite in ("lipograms", "chronogram"):
         return "open", None
     return recorded_shape(instance.procedure_id), level_proof(instance.procedure_id, instance.level)
 
@@ -514,7 +536,8 @@ def run(
     `level` is the difficulty (`levels`); a fixture run is easy only. `compose` k > 1 runs
     composites of k rows instead (spec D8); 1 is the single-row benchmark, unchanged. `suite`
     `"transforms"` runs the transform suite over transform `rows` (spec D9), `"lipograms"` the
-    lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1).
+    lipogram suite over its one row (D10), on `ladder` (`size` or `length`, D11 §1),
+    `"chronogram"` the chronogram suite over its one row (D11 §2).
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -549,15 +572,24 @@ def run(
     composed = compose if compose != 1 else None
     transforms = suite == "transforms"
     lipograms = suite == "lipograms"
+    chronogram = suite == "chronogram"
     if transforms:
         words = transform_word_source(lang)
     elif lipograms:
         words = lipogram_word_source(lang)
+    elif chronogram:
+        words = chronogram_word_source(lang)
     else:
         words = word_source(lang, level)
     length = lipograms and ladder == "length"
-    # A transform has no floor, and a length run one per rung (spec D11 §1).
-    floor = None if transforms or length else LIPOGRAM_WORDS if lipograms else WORD_FLOORS[level]
+    # A transform has no floor, and a length or chronogram run one per rung (spec D11 §1, §2).
+    floor = (
+        None
+        if transforms or length or chronogram
+        else LIPOGRAM_WORDS
+        if lipograms
+        else WORD_FLOORS[level]
+    )
 
     def manifest(provenance: dict[str, Any] | None) -> Manifest:
         return Manifest(
@@ -594,6 +626,8 @@ def run(
             letter_frequencies_version=letter_frequencies_version() if lipograms else None,
             ladder=ladder if lipograms else None,
             lipogram_length_template_version=LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
+            chronogram_template_version=CHRONOGRAM_TEMPLATE_VERSION if chronogram else None,
+            chronogram_constants=chronogram_constants() if chronogram else None,
         )
 
     records: list[InstanceRecord] = []

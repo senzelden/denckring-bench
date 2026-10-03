@@ -86,13 +86,15 @@ class Instance(BaseModel):
     #: for a shaped row.
     word_floor: int | None = None
     #: `"transforms"` for a transform instance (spec D9: `params` carry its `source` text),
-    #: `"lipograms"` for a lipogram instance (spec D10: `params` are its `forbidden` letters);
+    #: `"lipograms"` for a lipogram instance (spec D10: `params` are its `forbidden` letters),
+    #: `"chronogram"` for a chronogram instance (D11 §2: `params` are its `year`);
     #: `None`, and omitted from the JSON, for a constraints instance, so its JSON is what it
     #: always was.
-    suite: Literal["transforms", "lipograms"] | None = None
+    suite: Literal["transforms", "lipograms", "chronogram"] | None = None
     #: A length-ladder lipogram's rung (spec D11 §1): the floor W its window starts at, the
-    #: ceiling being `lipograms.ceiling_of(W)`. `None`, and omitted from the JSON, for every
-    #: other instance, a size-ladder lipogram's included (its floor is the suite's).
+    #: ceiling being `lipograms.ceiling_of(W)`; a chronogram's rung (D11 §2), its floor W.
+    #: `None`, and omitted from the JSON, for every other instance, a size-ladder lipogram's
+    #: included (its floor is the suite's).
     words: int | None = None
 
     @model_validator(mode="after")
@@ -116,8 +118,22 @@ class Instance(BaseModel):
         ):
             # Its floor is the suite's own (`lipograms.LIPOGRAM_WORDS`), stated by its template.
             raise ValueError("a lipogram instance is minted at easy, forbids letters, no floor")
-        if self.words is not None and (self.suite != "lipograms" or self.words < 1):
-            raise ValueError("only a length-ladder lipogram has a rung, a positive word count")
+        if self.suite == "chronogram" and (
+            self.origin != "minted"
+            or self.level != "easy"
+            or self.word_floor is not None
+            or set(self.params) != {"year"}
+            or not isinstance(self.params["year"], int)
+            or isinstance(self.params["year"], bool)
+            or self.words is None
+        ):
+            # Its floor is its rung (`words`), stated by its template.
+            raise ValueError("a chronogram instance is minted at easy, has a year and a rung")
+        rungs = ("lipograms", "chronogram")
+        if self.words is not None and (self.suite not in rungs or self.words < 1):
+            raise ValueError(
+                "only a length-ladder lipogram or a chronogram has a rung, a positive word count"
+            )
         return self
 
     @model_serializer(mode="wrap")
@@ -661,6 +677,7 @@ CHANNELS: dict[Suite, frozenset[str]] = {
     "constraints": frozenset(),
     "transforms": frozenset({"source"}),
     "lipograms": frozenset(),
+    "chronogram": frozenset(),
 }
 
 

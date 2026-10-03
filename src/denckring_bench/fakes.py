@@ -25,6 +25,11 @@ Lipograms (spec D10): `witness_fake` answers each lipogram instance with the wit
 proven by (`lipograms.witness`, at the suite's floor, never cut), so a lipogram fake run passes
 everything. `stray_letter_fake` answers with that witness and one forbidden letter added, so
 every answer fails with exactly one `forbidden_letter` violation and still meets the floor.
+
+Chronograms (spec D11 §2): `witness_fake` answers each chronogram instance with the witness it
+was proven by (`chronograms.witness`, at its rung's floor, never cut), so a chronogram fake run
+passes everything. `overshoot_fake` answers with that witness and one "i" put before its first
+word, so every answer meets the floor and fails with a total one above its year.
 """
 
 from collections import deque
@@ -32,6 +37,7 @@ from collections.abc import Sequence
 
 from denckring import check
 
+from denckring_bench.chronograms import witness as chronogram_witness
 from denckring_bench.composition import (
     Composite,
     Task,
@@ -132,6 +138,8 @@ def witness_fake(instances: Sequence[Task]) -> FakeModel:
             text: str | None = composite_witness(instance.components, instance.lang)
         elif instance.suite == "lipograms":
             text = lipogram_witness(instance)
+        elif instance.suite == "chronogram":
+            text = chronogram_witness(instance)
         else:
             text = witness(instance)
         if text is not None and isinstance(instance, Instance) and instance.word_floor is not None:
@@ -230,3 +238,23 @@ def stray_letter_fake(instances: Sequence[Task]) -> FakeModel:
         responses[render_prompt(instance)] = answer_text
 
     return _mapped_fake(responses, "stray-letter-fake")
+
+
+def overshoot(instance: Instance) -> str:
+    """A chronogram instance's witness with an "i" put before its first word: the floor met, the
+    total one above the year."""
+    return f"i{chronogram_witness(instance)}"
+
+
+def overshoot_fake(instances: Sequence[Task]) -> FakeModel:
+    """A `FakeModel` that answers each chronogram instance's prompt with `overshoot` in a fence
+    (every third with commentary around it): every answer fails by +1. Any other instance, and
+    every repair prompt, gets `PLACEHOLDER`; any other prompt raises `KeyError`."""
+    responses: dict[str, str] = {}
+    for index, instance in enumerate(instances, start=1):
+        answer_text = PLACEHOLDER
+        if isinstance(instance, Instance) and instance.suite == "chronogram":
+            answer_text = _fenced(overshoot(instance), index)
+        responses[render_prompt(instance)] = answer_text
+
+    return _mapped_fake(responses, "overshoot-fake")

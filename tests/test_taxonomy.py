@@ -7,6 +7,7 @@ import pytest
 from denckring import check
 
 from denckring_bench import manifest, taxonomy
+from denckring_bench.chronograms import chronogram_rows
 from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR, LengthVerdict
 from denckring_bench.lipograms import FORBIDDEN_LETTER, lipogram_rows
 from denckring_bench.mint import mintable_pool
@@ -15,6 +16,7 @@ from denckring_bench.taxonomy import (
     UNCLASSIFIED,
     UNMAPPED,
     UnresolvedRule,
+    chronogram_rules,
     emittable_rules,
     failure_class,
     failure_classes,
@@ -63,8 +65,9 @@ def test_every_rule_the_lipogram_row_can_emit_is_mapped() -> None:
 
 def test_every_mapped_rule_can_still_be_emitted() -> None:
     emitted = pool_rules("en") | transform_rules("en") | lipogram_rules("en")
+    emitted |= chronogram_rules("en")
     stale = mapped_rules() - emitted - BENCH_RULES
-    assert not stale, f"no pool, transform or lipogram row emits these any more: {sorted(stale)}"
+    assert not stale, f"no pool or suite row emits these any more: {sorted(stale)}"
 
 
 def test_the_transcription_class_holds_only_transform_rules() -> None:
@@ -77,7 +80,7 @@ def test_the_transcription_class_holds_only_transform_rules() -> None:
 
 def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
     # The cross-check: the static scan must not under-approximate what the checkers do.
-    suites = [*transform_rows("en")[0], *lipogram_rows("en")[0]]
+    suites = [*transform_rows("en")[0], *lipogram_rows("en")[0], *chronogram_rows("en")[0]]
     ids = tuple(dict.fromkeys(_pool_ids() + tuple(r.procedure_id for r in suites)))
     scanned = emittable_rules(ids)
     seen: set[str] = set()

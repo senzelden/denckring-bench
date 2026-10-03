@@ -4,7 +4,8 @@ The transform suite's rows (spec D9) are scanned too (`transform_rules`, ruling 
 only they emit form the class `transcription`; a rule a pool row emits as well keeps its
 constraints class.
 The lipogram suite's row (spec D10) is scanned in its own right too (`lipogram_rules`), so its
-rules stay mapped even if the row ever leaves the constraints pool.
+rules stay mapped even if the row ever leaves the constraints pool; so is the chronogram
+suite's (spec D11 §2, `chronogram_rules`).
 
 `violation.rule` strings are not a published upstream API: they are whatever each checker
 passes as `rule=` to `Violation`. The mapping from rule to class is the bench's own, kept in
@@ -58,6 +59,7 @@ from typing import Any
 from denckring import Lang, get
 from pydantic import BaseModel, ConfigDict
 
+from denckring_bench.chronograms import chronogram_rows
 from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR
 from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.mint import mintable_pool
@@ -554,5 +556,13 @@ def lipogram_rules(lang: Lang = "en") -> frozenset[str]:
     """Every rule the lipogram suite's row in `lang` can emit (spec D10), scanned in its own
     right, as R71 scans the transform rows, not only because the row is also in the pool."""
     rows, _ = lipogram_rows(lang)
+    found = emittable_rules(r.procedure_id for r in rows)
+    return frozenset(r for rules in found.values() for r in rules)
+
+
+def chronogram_rules(lang: Lang = "en") -> frozenset[str]:
+    """Every rule the chronogram suite's row in `lang` can emit (spec D11 §2), scanned in its
+    own right, as `lipogram_rules` scans the lipogram row."""
+    rows, _ = chronogram_rows(lang)
     found = emittable_rules(r.procedure_id for r in rows)
     return frozenset(r for rules in found.values() for r in rules)

@@ -54,11 +54,19 @@ graded against their window (`floor_of`, `ceiling_of`); its aggregates replace `
 `slip_rate` (λ and W50). A size-ladder run records `ladder="size"`; one written before ladders
 has none, and is a size run.
 
+**Chronograms** (spec D11 §2, `chronograms`). A chronogram run is its own suite: its records
+are chronogram instances only, each graded by the checker and its rung's floor (`floor_of`:
+`Instance.words`, no ceiling); its aggregates add pass@1's Wilson interval and `chronogram`
+(per rung pass@1 with its Wilson interval, and the answers' total's distance from the year).
+Its manifest records `suite`, `chronogram_template_version` and `chronogram_constants`; every
+other run omits them, and that aggregate, from the JSON.
+
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
 
 import math
+import statistics
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
@@ -112,6 +120,8 @@ def floor_of(instance: Instance | Composite) -> int | None:
     levels) or its length rung's W (D11 §1), any other's its own `word_floor`."""
     if isinstance(instance, Instance) and instance.suite == "lipograms":
         return floor_words(instance)
+    if isinstance(instance, Instance) and instance.suite == "chronogram":
+        return instance.words  # spec D11 §2: the rung's floor
     return instance.word_floor
 
 
@@ -319,7 +329,7 @@ class Manifest(BaseModel):
     #: `"transforms"` for a transform run (spec D9), `"lipograms"` for a lipogram run (D10);
     #: `None`, and omitted from the JSON, for a constraints run (and every result written before
     #: transforms).
-    suite: Literal["transforms", "lipograms"] | None = None
+    suite: Literal["transforms", "lipograms", "chronogram"] | None = None
     #: `prompts.TRANSFORM_TEMPLATE_VERSION`: the transform wrapper, templates and drawing
     #: constants; with `suite="transforms"` only.
     transform_template_version: str | None = None
@@ -340,6 +350,12 @@ class Manifest(BaseModel):
     #: `prompts.LIPOGRAM_LENGTH_TEMPLATE_VERSION`: the length ladder's template, window feedback
     #: and constants; with `ladder="length"` only.
     lipogram_length_template_version: str | None = None
+    #: `prompts.CHRONOGRAM_TEMPLATE_VERSION`: the chronogram template and drawing constants; with
+    #: `suite="chronogram"` only (spec D11 §2).
+    chronogram_template_version: str | None = None
+    #: `chronograms.constants()` as the run drew with them (rungs, years, the numeral values, the
+    #: lexicon's SHA-256); with `suite="chronogram"` only.
+    chronogram_constants: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -372,6 +388,17 @@ class Manifest(BaseModel):
             raise ValueError("a length ladder's constants, and only its, list the lengths")
         if length and self.word_floor is not None:
             raise ValueError("a length ladder has a floor per rung, not one word_floor")
+        chronogram = (self.chronogram_template_version, self.chronogram_constants)
+        if any((f is not None) != (self.suite == "chronogram") for f in chronogram):
+            raise ValueError(
+                "suite chronogram, chronogram_template_version and chronogram_constants go together"
+            )
+        if self.suite == "chronogram" and self.level != "easy":
+            raise ValueError(f"the chronogram suite is not levelled: easy, not {self.level!r}")
+        if self.suite == "chronogram" and self.word_floor is not None:
+            raise ValueError("a chronogram run has a floor per rung, not one word_floor")
+        if self.chronogram_constants is not None and "rungs" not in self.chronogram_constants:
+            raise ValueError("a chronogram run's constants list its rungs")
         return self
 
     @property
@@ -398,6 +425,8 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "letter_frequencies_version",
     "ladder",
     "lipogram_length_template_version",
+    "chronogram_template_version",
+    "chronogram_constants",
 )
 
 
@@ -556,6 +585,103 @@ class LengthRung(Breakdown):
         )
 
 
+class Distance(BaseModel):
+    """How far chronogram answers' totals fall from their year (spec D11 §2): the total minus
+    the year, signed (above the year is positive) and absolute, as a median and a mean, over the
+    round-0 scored answers, passes (distance 0) included."""
+
+    model_config = ConfigDict(frozen=True)
+
+    answers: int
+    signed_median: float | None
+    signed_mean: float | None
+    absolute_median: float | None
+    absolute_mean: float | None
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "Distance":
+        """Over the round-0 scored answers among chronogram `records`."""
+        gaps = [_distance(r) for r in records if r.report is not None]
+        absolute = [abs(g) for g in gaps]
+        return cls(
+            answers=len(gaps),
+            signed_median=float(statistics.median(gaps)) if gaps else None,
+            signed_mean=statistics.fmean(gaps) if gaps else None,
+            absolute_median=float(statistics.median(absolute)) if gaps else None,
+            absolute_mean=statistics.fmean(absolute) if gaps else None,
+        )
+
+
+def _distance(record: "InstanceRecord") -> int:
+    """A scored chronogram answer's total minus its year, from the checker's `total` metric
+    (a whole number; anything else is refused, as R91 refuses a fractional `letters`)."""
+    assert record.report is not None and isinstance(record.instance, Instance)
+    total = record.report.metrics.get("total")
+    if total is None or total != int(total) or total < 0:
+        raise ValueError(f"a chronogram report's total is no whole number: {total!r}")
+    return int(total) - int(record.instance.params["year"])
+
+
+class ChronogramRung(Breakdown):
+    """One rung of the chronogram suite (spec D11 §2): the bench's verdict, pass@1's Wilson
+    interval and the totals' distance from the year over the rung's answers."""
+
+    #: The floor the rung's answers were held to.
+    floor: int
+    #: Wilson's interval on `pass_at_1` (ruling R92); `None` with nothing scored.
+    pass_at_1_low: float | None
+    pass_at_1_high: float | None
+    distance: Distance
+
+    @classmethod
+    def for_rung(cls, words: int, records: list["InstanceRecord"]) -> "ChronogramRung":
+        """Over the chronogram `records` whose rung is `words`."""
+        verdict = Breakdown.from_records(records)
+        low, high = _wilson(records)
+        return cls(
+            **verdict.model_dump(),
+            floor=words,
+            pass_at_1_low=low,
+            pass_at_1_high=high,
+            distance=Distance.from_records(records),
+        )
+
+
+class ChronogramAggregates(BaseModel):
+    """What a chronogram run adds (spec D11 §2): per rung, and the distance over every rung."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Keyed by the rung's floor W in words, in rung order.
+    by_words: dict[str, ChronogramRung]
+    distance: Distance
+    #: The share of round-0 scored answers whose total is the year, the floor ignored (the
+    #: checker's verdict; `checker_pass_at_1` over the suite's one row).
+    exact_total_rate: float | None
+
+    @classmethod
+    def from_records(cls, records: list["InstanceRecord"]) -> "ChronogramAggregates":
+        groups: dict[int, list[InstanceRecord]] = {}
+        for record in records:
+            assert isinstance(record.instance, Instance) and record.instance.words is not None
+            groups.setdefault(record.instance.words, []).append(record)
+        reports = [r.report for r in records if r.report is not None]
+        return cls(
+            by_words={
+                str(w): ChronogramRung.for_rung(w, group) for w, group in sorted(groups.items())
+            },
+            distance=Distance.from_records(records),
+            exact_total_rate=_rate(sum(r.satisfied for r in reports), len(reports)),
+        )
+
+
+def _wilson(records: list["InstanceRecord"]) -> tuple[float | None, float | None]:
+    """Wilson's interval on the bench's pass@1 over the round-0 scored `records`."""
+    scored = [r for r in records if r.reports is not None]
+    wilson = wilson_interval(len(scored) - sum(_failed(r) for r in scored), len(scored))
+    return (None, None) if wilson is None else wilson
+
+
 class Aggregates(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -645,8 +771,8 @@ class Aggregates(BaseModel):
     #: JSON, in another suite (and in lipogram results written before it existed).
     letter_avoidance: LetterAvoidance | None = None
     #: The Wilson interval on `pass_at_1` at `stats.CONFIDENCE` (spec D11, ruling R92), over the
-    #: same scored instances; a lipogram run's only for now, `None` and omitted from the JSON in
-    #: every other suite and with nothing scored.
+    #: same scored instances; a lipogram or chronogram run's only, `None` and omitted from the
+    #: JSON in every other suite and with nothing scored.
     pass_at_1_low: float | None = None
     pass_at_1_high: float | None = None
     #: A length-ladder run's verdict per rung (spec D11 §1), keyed by the rung's floor W in
@@ -656,6 +782,9 @@ class Aggregates(BaseModel):
     #: A length-ladder run's fitted slip rate λ and W50 over every rung's scored answers;
     #: `None`, and omitted from the JSON, in every other run.
     slip_rate: SlipRate | None = None
+    #: A chronogram run's own aggregates (spec D11 §2); `None`, and omitted from the JSON, in
+    #: every other run.
+    chronogram: ChronogramAggregates | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -672,6 +801,7 @@ class Aggregates(BaseModel):
                 "pass_at_1_high",
                 "by_words",
                 "slip_rate",
+                "chronogram",
             ),
         )
 
@@ -716,12 +846,9 @@ class Aggregates(BaseModel):
         rungs = [r for r in lipograms if _rung(r) is not None]
         sized = [r for r in lipograms if _rung(r) is None]
         hits = [_forbidden_hits(r) for r in lipograms if _failed(r)]
-        scored = [r for r in lipograms if r.reports is not None]
-        wilson = (
-            wilson_interval(len(scored) - sum(_failed(r) for r in scored), len(scored))
-            if lipograms
-            else None
-        )
+        chronograms = [r for r in records if _suite(r.instance) == "chronogram"]
+        # Ruling R92: pass@1's Wilson interval, the lipogram and chronogram suites' (D11).
+        wilson = _wilson(lipograms or chronograms) if lipograms or chronograms else (None, None)
         fenced = [
             r for r in records if r.extraction is not None and r.extraction.status == "fenced"
         ]
@@ -767,10 +894,11 @@ class Aggregates(BaseModel):
             by_size=_group(sized, _size) if sized else None,
             mean_forbidden_hits=_rate(sum(hits), len(hits)),
             letter_avoidance=_letter_avoidance(lipograms) if lipograms else None,
-            pass_at_1_low=wilson[0] if wilson else None,
-            pass_at_1_high=wilson[1] if wilson else None,
+            pass_at_1_low=wilson[0],
+            pass_at_1_high=wilson[1],
             by_words=_by_words(rungs) if rungs else None,
             slip_rate=SlipRate.from_avoidance(_letter_avoidance(rungs)) if rungs else None,
+            chronogram=ChronogramAggregates.from_records(chronograms) if chronograms else None,
         )
 
 
@@ -963,6 +1091,28 @@ class RunResult(BaseModel):
                 raise ValueError(
                     f"{_name(record.instance)}: a record of k = {found or 1} in a run of "
                     f"compose = {k or 1}"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _chronogram_records_match_rungs(self) -> "RunResult":
+        """A chronogram record is a rung the run's constants list, graded against that rung's
+        floor and no ceiling (spec D11 §2)."""
+        if self.manifest.suite != "chronogram":
+            return self  # `_records_match_suite` refuses a chronogram record here
+        rungs = (self.manifest.chronogram_constants or {}).get("rungs", [])
+        for record in self.records:
+            instance = record.instance
+            if not isinstance(instance, Instance) or instance.suite != "chronogram":
+                continue
+            if instance.words not in rungs:
+                raise ValueError(f"{_name(instance)}: rung {instance.words} not in {rungs}")
+            verdicts = [record.length, *(a.length for a in record.repairs)]
+            if any(
+                v is not None and (v.floor, v.ceiling) != (instance.words, None) for v in verdicts
+            ):
+                raise ValueError(
+                    f"{_name(instance)}: a length verdict off its floor {instance.words}"
                 )
         return self
 

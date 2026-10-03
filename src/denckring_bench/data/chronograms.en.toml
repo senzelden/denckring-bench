@@ -1,0 +1,11 @@
+# The chronogram suite's prompt template (spec D11 §2), owned by the bench, for its one row,
+# chronogram. {year} is the checker's parameter; {words} is the rung's floor W (100 or 150), a
+# suite placeholder (templates.SUITE_PLACEHOLDERS), not a checker parameter. The counting rule is
+# the installed checker's, stated whole (ruling R102): the seven letters and their values, added
+# wherever they fall and never subtracted, in any case or accented form (the checker folds both);
+# digits are no letters, so they count toward neither the total nor the words. Editing this file
+# changes every chronogram prompt: bump prompts.CHRONOGRAM_TEMPLATE_VERSION (a test pins it to
+# this file's hash).
+
+[en]
+chronogram = "Write a passage of at least {words} words whose Roman-numeral letters add up to exactly {year}. Count every i as 1, v as 5, x as 10, l as 50, c as 100, d as 500 and m as 1000, in any case or accented form, wherever it falls in a word, and add them all: never subtract, so \"iv\" counts 6. Digits count toward neither the total nor the words."

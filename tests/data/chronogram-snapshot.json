@@ -1,0 +1,99 @@
+{
+ "chronogram_template_version": "1",
+ "history": {
+  "chronogram_template_version=1": "0b46be68b383cd6a02926d31caed9af480274efde658dffe172581bafdb2652a"
+ },
+ "content": {
+  "text": {
+   "template_and_constants": "b490387468937a3ba301ca15cd3bc23e2bb84a2ba208a16640f5b1fbda7dec8c"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "en",
+     "params": {
+      "year": 1612
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 100
+    },
+    "prompt": "Write a passage of at least 100 words whose Roman-numeral letters add up to exactly 1612. Count every i as 1, v as 5, x as 10, l as 50, c as 100, d as 500 and m as 1000, in any case or accented form, wherever it falls in a word, and add them all: never subtract, so \"iv\" counts 6. Digits count toward neither the total nor the words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "valued_words": [
+     "examines",
+     "associated"
+    ],
+    "witness_sha256": "8ee371471a98bde36a2d5b6840910f0d34b4270df6534fcd3d0d247063ed2c18"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "en",
+     "params": {
+      "year": 1789
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 100
+    },
+    "prompt": "Write a passage of at least 100 words whose Roman-numeral letters add up to exactly 1789. Count every i as 1, v as 5, x as 10, l as 50, c as 100, d as 500 and m as 1000, in any case or accented form, wherever it falls in a word, and add them all: never subtract, so \"iv\" counts 6. Digits count toward neither the total nor the words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "valued_words": [
+     "mixed",
+     "explicit",
+     "excessive"
+    ],
+    "witness_sha256": "96edd4f4aa36b4196fc93e5ec1132f8355561f3a2df34deaa701576453bd9053"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "en",
+     "params": {
+      "year": 1612
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 150
+    },
+    "prompt": "Write a passage of at least 150 words whose Roman-numeral letters add up to exactly 1612. Count every i as 1, v as 5, x as 10, l as 50, c as 100, d as 500 and m as 1000, in any case or accented form, wherever it falls in a word, and add them all: never subtract, so \"iv\" counts 6. Digits count toward neither the total nor the words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "valued_words": [
+     "examines",
+     "associated"
+    ],
+    "witness_sha256": "f1d184a99cd19aa22c0712ff1060626886c167621ae2924e65c2bf3974109f0f"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "en",
+     "params": {
+      "year": 1789
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 150
+    },
+    "prompt": "Write a passage of at least 150 words whose Roman-numeral letters add up to exactly 1789. Count every i as 1, v as 5, x as 10, l as 50, c as 100, d as 500 and m as 1000, in any case or accented form, wherever it falls in a word, and add them all: never subtract, so \"iv\" counts 6. Digits count toward neither the total nor the words.\n\nWrite only the text itself. Put it inside a single fenced code block (```), with nothing else inside the block.",
+    "valued_words": [
+     "mixed",
+     "explicit",
+     "excessive"
+    ],
+    "witness_sha256": "ed4ed4e1dcca9784b4f8c986326ea07357b0c1071dc031ec4ba528b1e7f0fdc1"
+   }
+  ]
+ }
+}
