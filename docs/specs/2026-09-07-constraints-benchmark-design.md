@@ -1007,7 +1007,8 @@ Fix round 1 (review of V2, 2026-10-03):
   ln 2 · N / 3.689. The summary labels the interval "95% interval", no longer "by answer".
 
 **Built 2026-10-03 (V3: chronograms at length).** `chronograms.py`, `data/chronograms.en.toml`.
-`--suite chronogram` (`Suite` gains `chronogram`): `n` instances per rung, `RUNGS` = 100, 150,
+`--suite chronogram` (`Suite` gains `chronogram`): `n` instances per rung (seed by seed since
+R134), `RUNGS` = 100, 150,
 each `mint_chronogram(W, lang, instance_seed(seed, i))`; minted, easy, not composed (plan, CLI
 and manifest refuse the rest). An instance is `suite="chronogram"`, `params == {"year": Y}` and
 `words` = W (the field the length ladder added), `word_floor` unset; `floor_of` is W. Y is
@@ -1208,7 +1209,8 @@ composite constraint lines to `located`'s.
   with one another, not with a live located run. Ollama is replayed faithfully (its thinking
   never is, R58). An Anthropic first answer with no text goes back as an empty text block, which
   the API may refuse. That refusal is recorded as the instance's model error, not skipped: the
-  record then says what happened.
+  record then says what happened. (Superseded by R135: such an answer goes back as the turns
+  placeholder.)
 
 Fix round 2 (re-review of V5, 2026-10-03):
 - **R117, a replay needs the source's checker** (controller's ruling). `denckring_provenance`
@@ -1285,43 +1287,49 @@ the run loop to each, every earlier answer replayed exactly. Rulings:
   `TURNS_TEMPLATE_VERSION`, now "2") on both backends, so the conversation runs on (R120). The
   record keeps the real answer and lists such turns in `placeholder_turns`, omitted when none.
 
-**Built 2026-10-03 (V7: word positions).** `positions.py`, `data/positions.en.toml`.
-`--suite positions` (`Suite` gains `positions`): for each kind in `KINDS` (telestich, acrostic),
-`n` instances per target length in `LENGTHS` (40, 60), each `mint_positions(kind, W, lang,
-instance_seed(seed, i))`; minted, easy, not composed (plan, CLI and manifest refuse the rest).
-The installed checkers (0.3.1) take `unit="word"` and `target` as §6 reads them: a word is
-`LanguagePack.word_spans`' (a run of letters, an apostrophe between letters keeping it one word,
-anything else ending it), its first (acrostic) or last (telestich, `letter_index` −1) letter
-folded; too few or too many words fail (`missing_unit`, `extra_unit`), a wrong letter
-`wrong_letter`. An instance is `suite="positions"`, `params == {"target": ..., "unit": "word"}`
-(lower-case ASCII), `words` and `word_floor` unset. Eligible letters (`eligible_letters`) are
-those with at least `MIN_WORDS` = 9 lexicon words in the kind's position; the target is drawn
-per letter, uniformly from them, by `"{seed}:positions:{kind}:{lang}"`. The witness is one such
-word per letter, chosen by a generator keyed on the instance, checked by the checker at minting
-(`PositionsMismatch`, never a redraw; `NoPositionsDraw` if no letter is eligible, the CLI ending
-before any call). Template, one per kind, differing only in "first"/"last" and
-"begins"/"ends": "Write a text of exactly {words} words whose last letters, read in order,
-spell out the letters below, one {unit} per letter: ... A word is a run of letters: an
+**Built 2026-10-03 (V7: word positions).** `positions.py`, `data/positions.en.toml`. `--suite
+positions` (`Suite` gains `positions`): for each of `n` instance seeds in turn, each target length
+in `LENGTHS` (40, 60), each kind in `KINDS` (telestich, acrostic), so the two kinds of one seed and
+length are adjacent (R133), each `mint_positions(kind, W, lang, instance_seed(seed, i))`; minted,
+easy, not composed (plan, CLI and manifest refuse the rest). The installed checkers (0.3.1) take
+`unit="word"` and `target` as §6 reads them: a word is `LanguagePack.word_spans`' (a run of letters,
+an apostrophe between letters keeping it one word, anything else ending it), its first (acrostic) or
+last (telestich, `letter_index` −1) letter folded; too few or too many words fail (`missing_unit`,
+`extra_unit`), a wrong letter `wrong_letter`. An instance is `suite="positions"`, `params ==
+{"target": ..., "unit": "word"}` (lower-case ASCII), `words` and `word_floor` unset. A kind's
+eligible letters (`eligible_letters`) are those with at least `MIN_WORDS` = 9 lexicon words in its
+position; the target is drawn from the letters eligible for both kinds (`shared_letters`, R132),
+letter by letter, uniformly, by `"{seed}:positions:{lang}"`, a key with neither the kind nor the
+length, so one seed gives both kinds the same target. The witness is one word per letter with that
+letter in the kind's position, chosen by a generator keyed on the instance and kind, checked by the
+checker at minting (`PositionsMismatch`, never a redraw; `NoPositionsDraw` if no letter is eligible
+for both kinds, the CLI ending before any call). Template, one per kind, differing only in
+"first"/"last" and "begins"/"ends": "Write a text of exactly {words} words whose last letters, read
+in order, spell out the letters below, one {unit} per letter: ... A word is a run of letters: an
 apostrophe between letters keeps it one word ("don't"), and anything else ends it, so a hyphen
-splits a word in two ("well-known" is two words) and numerals are not words. Case and accents
-do not matter.\n\nLetters: {target}"; each claim is held to the checker by a test. `{words}`
-(the target's length) is a suite placeholder; omissions `[house]` and `[positions.<id>]` (none
-needed). `POSITIONS_TEMPLATE_VERSION` "1" is pinned to the template file, `positions.constants()`
-(the lexicon's SHA-256 included) and `show_spelled`, with `tests/data/positions-snapshot.json`
-(each kind and length, seeds 1 and 2). The manifest records `positions_template_version` and
-`positions_constants`; a result refuses a record of a kind, target length or unit the constants
-do not list, or with a length verdict. Aggregates: pass@1's Wilson interval and `positions`:
-`by_kind`, `by_target_length`, `by_kind_and_length` (each a `Breakdown` with its Wilson
-interval), `paired_gap` and `paired_gap_by_length`. `witness_fake` passes everything;
-`misplaced_fake` swaps each witness's first word for one with another eligible letter in the
-kind's position, so every answer fails with one `wrong_letter` and its words.
+splits a word in two ("well-known" is two words) and numerals are not words. Letters joined to
+digits or split by a period count on their own ("3rd" is the word "rd", "U.S." is two words), so
+write numbers as words and avoid abbreviations. Case and accents do not matter.\n\nLetters:
+{target}"; each claim is held to the checker by a test. `{words}` (the target's length) is a suite
+placeholder; omissions `[house]` and `[positions.<id>]` (none needed). `POSITIONS_TEMPLATE_VERSION`
+"2" (R132; "1" drew per kind) is pinned to the template file, `positions.constants()` (the lexicon's
+SHA-256 and the shared letter set included) and `show_spelled`, with
+`tests/data/positions-snapshot.json` (each kind and length, seeds 1 and 2; its history keeps version
+"1"). The manifest records `positions_template_version` and `positions_constants`; a result refuses
+a record of a kind, target length or unit the constants do not list, or with a length verdict.
+Aggregates: pass@1's Wilson interval and `positions`: `by_kind`, `by_target_length`,
+`by_kind_and_length` (each a `Breakdown` with its Wilson interval), `paired_gap` and
+`paired_gap_by_length` (each with McNemar's exact p, `PairedGap.mcnemar_p`). `witness_fake` passes
+everything; `misplaced_fake` swaps each witness's first word for one with another eligible letter in
+the kind's position, so every answer fails with one `wrong_letter` and its words.
 `taxonomy.positions_rules` scans both rows in their own right (all three rules were mapped).
 Rulings:
-- **R126, superseded by R132.** Each kind drew from its own letters, as §6 then said. At denckring-en-data 0.3.1 that is
-  19 word-final letters (no b, i, j, q, u, v, z) against 24 word-initial (no x, z). So the i-th
-  telestich and acrostic share an instance seed but not a target: the paired gap compares the
-  kinds over the same seeds and lengths, not the same letters. Drawing both from the 18 letters
-  eligible for both would isolate the position; that changes §6's rule and is not taken.
+- **R126, superseded by R132.** Each kind drew from its own letters, as §6 then said. At
+  denckring-en-data 0.3.1 that is 19 word-final letters (no b, i, j, q, u, v, z) against 24
+  word-initial (no x, z). So the i-th telestich and acrostic share an instance seed but not a
+  target: the paired gap compares the kinds over the same seeds and lengths, not the same letters.
+  Drawing both from the 18 letters eligible for both would isolate the position; that changes §6's
+  rule and is not taken.
 - **R127, the target is shown letter by letter.** `{target}` renders space-separated
   (`templates.show_spelled`) as the task's last line, "Letters: a c p ...": a 40-letter run of
   random letters would first test reading the string, the same burden for both kinds. The
@@ -1334,15 +1342,62 @@ Rulings:
   the target the prompt already shows, `found` the answer's letter, the offset where; a missing
   or extra word says the count is off. Nothing is given away.
 - **R130, the paired gap.** A pair is the acrostic and the telestich of one instance seed and
-  target length, both scored at round 0 (a `limit` or an unscored answer leaves it out). The gap
-  is acrostic minus telestich, of pass@1 and of mean score, so it is positive when the
-  word-final letter is the harder one; with the discordant counts (only the acrostic passed,
-  only the telestich), McNemar's. No interval on the gap yet; each kind's pass@1 has its Wilson
-  interval.
+  target length, both scored at round 0 (an unscored answer leaves it out; since R133 a `limit`
+  keeps every pair whole). The gap is acrostic minus telestich, of pass@1 and of mean score, so
+  it is positive when the word-final letter is the harder one; with the discordant counts (only
+  the acrostic passed, only the telestich) and McNemar's exact two-sided p on them
+  (`stats.mcnemar_exact_p`; 1 with no discordant pair, amended by fix round 1). No interval on
+  the gap yet; each kind's pass@1 has its Wilson interval.
 - **R131, no floor and no window.** The checker counts the words, so neither `words` nor
   `word_floor` is set, no answer gets a length verdict, the manifest's `word_floor` is `None`,
   the record's shape is `shaped` (both rows' in `levels.toml`) and its level proof `None`; the
   witness is the existence proof (`by_proof`: `constructed`).
+
+Fix round 1 (review of V7, 2026-10-03):
+- **R132, one target from the shared letters** (controller's ruling; supersedes R126 and amends
+  §6). Both kinds draw from `shared_letters`, the letters eligible for both (18 at
+  denckring-en-data 0.3.1, `acdefghklmnoprstwy`: R126's 19 word-final letters less x, which
+  begins too few words), by `positions_key(seed, lang)` = `"{seed}:positions:{lang}"`,
+  a key without the kind. So the i-th telestich and acrostic at one length spell the same target,
+  and the paired gap compares the position alone, as §6 says the gap is for, not a mix of
+  letters. The constants record the draw rule and the letter set. `POSITIONS_TEMPLATE_VERSION`
+  "2"; the snapshot history is appended. The template also says letters joined to digits or
+  split by a period count on their own, so numbers go in words and abbreviations are avoided
+  (each claim held to the checker). The gap gains McNemar's exact p (R130).
+- **R133, the plan is seed-major and a limit counts pairs** (controller's ruling). The plan is
+  each seed, then each length, then each kind, so the telestich and acrostic of one seed and
+  length are adjacent and a `limit` keeps them together (a kind-major plan cut by a limit left
+  no pair at all). `--limit` must be even; an odd one is refused before anything runs (`run` and
+  the CLI), as R124 refuses one for turns. Snapshots are unaffected: they mint each kind and
+  length directly.
+
+Final review fix round (review of V1–V7, 2026-10-03):
+- **R134, paired rungs are seed-major too** (controller's ruling; amends the V2 and V3 plans).
+  The length ladder's rungs (R95) and the chronogram's (R101) are paired as positions' kinds
+  are, but their plans were rung-major, so `--n 10 --limit 20` ran only the 75- and 150-word
+  rungs and fitted λ and W50 on short answers alone. Both plans are now each seed, then each
+  rung, and `--limit` must be a multiple of the rungs per seed (4 on the length ladder, 2 for
+  chronograms), refused otherwise before anything runs. The size ladder's plan stays rung-major
+  (its sizes are not one task at several lengths, and its plan order is D10's), and no snapshot
+  moves: each mints its rungs directly. The rule lives once, in `limits` (`group_size`,
+  `check_limit`): `run` and the CLI refuse a limit that splits a group, the manifest refuses
+  such a `limit`, and a result refuses records that split one (each seed's pair or rungs all
+  there or none), so a hand-merged or older result cannot silently drop a pair from
+  `paired_gap` or a rung from λ. A replay of a length or chronogram result written rung-major
+  is refused (its records are not in plan order).
+- **R135, a replayed Anthropic answer with no text goes back as the placeholder** (amends
+  R116's caveat). An Anthropic first answer that is empty or a refusal is replayed as
+  `prompts.TURN_PLACEHOLDER` (R125), so its format repair is a request the Messages API takes,
+  where an empty text block drew a 400 and became the instance's model error. The record keeps
+  the saved completion. Ollama's replay stays faithful, as its live repair chain is, which sends
+  an empty answer back as it came. The placeholder text is pinned with `TURNS_TEMPLATE_VERSION`; a
+  replayed run's manifest marks the replay (`first_answers_from`), not the placeholder.
+
+The same round shares three helpers without changing behaviour (`_wilson` in `LengthRung`,
+`letters.forbidden_hits` in `_forbidden_hits`, `taxonomy.suite_rules` for the six suite rule
+scans), and makes the summaries alike: the checker-against-length line prints wherever a floor
+or window is graded (chronogram, the length ladder and turns too), a vigilance letter row
+prints its letter metrics' intervals, and McNemar's p prints to 3 significant figures.
 
 ## Risks, stated rather than discovered later
 

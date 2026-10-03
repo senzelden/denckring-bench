@@ -32,11 +32,19 @@ uv run denckring-bench run --fake --seed 1 --level hard      # offline, witness 
 uv run denckring-bench run --fake --seed 1 --compose 2       # offline, two constraints at once
 uv run denckring-bench run --fake --seed 1 --suite transforms # offline, rewrite a source text
 uv run denckring-bench run --fake --seed 1 --suite lipograms  # offline, avoid 1 to 4 letters
+uv run denckring-bench run --fake --seed 1 --suite lipograms --ladder length # 75-600 words
+uv run denckring-bench run --fake --seed 1 --suite chronogram # offline, numerals total a year
+uv run denckring-bench run --fake --seed 1 --suite vigilance  # offline, the letter rows at length
+uv run denckring-bench run --fake --seed 1 --suite turns      # offline, a letter more per turn
+uv run denckring-bench run --fake --seed 1 --suite positions  # offline, word telestich vs acrostic
+uv run denckring-bench run --fake --seed 1 --suite lipograms --repair-rounds 1 --feedback count \
+    --first-answers runs/earlier.json                        # repairs only, on saved answers
 uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
                                                              # local: a model Ollama serves
 ```
 
-A live run calls the Anthropic API once per instance (`ANTHROPIC_API_KEY`, via direnv), streaming
+A live run calls the Anthropic API once per instance, once per turn in a turns conversation
+(`ANTHROPIC_API_KEY`, via direnv), streaming
 each request so any `--max-tokens` works. An API or connection error is recorded against its
 instance; any other exception ends the run and keeps the journal. If
 `denckring` is installed from a checkout rather than PyPI, it also needs
@@ -90,3 +98,54 @@ its own headline (the summary adds pass@1 by set size and the mean forbidden let
 answer), never mixed into the constraints pass rate. It is easy only and combines with `--n` and
 `--repair-rounds`, not with `--level`, `--compose` or `--fixture-params`. Template:
 `src/denckring_bench/data/lipograms.en.toml`.
+
+The vigilance suites below (spec D11) are each their own headline, minted and easy only; they
+refuse `--level`, `--compose` and `--fixture-params`. Every letter-avoidance suite's summary
+adds pass@1's Wilson interval, forbidden letters per 100 words and the avoidance ratio against
+generic English letter frequencies (`src/denckring_bench/data/letter_frequencies.toml`), each
+with its interval.
+
+`--suite lipograms --ladder length` (the default ladder is `size`, the suite above) asks for the
+same two-letter set per seed at 75, 150, 300 and 600 words, each within a window of W to ⌈1.1·W⌉
+words; an answer above the window fails as `above_word_ceiling`. The summary adds each rung and
+the fitted slip rate per word with W50, the length at which pass@1 would be one half. `--n`
+counts seeds; each seed is asked at every rung. Template:
+`src/denckring_bench/data/lipograms-length.en.toml`.
+
+`--suite chronogram`: at least 100 or 150 words whose Roman-numeral letters (i, v, x, l, c, d,
+m, added, never subtracted) total a year drawn from 1000 to 3000, the same year at both
+lengths. The summary adds the totals' distance from the year. Template:
+`src/denckring_bench/data/chronograms.en.toml`.
+
+`--suite vigilance`: the pool's whole-alphabet letter rows (`univocalic`, `bivocalic`,
+`letter_bank`, `prisoners_constraint`, `tautogram` at 150 words; `serial_lipogram` without a
+floor), with their constraints prompts; `--n` instances per row, the summary per row.
+
+`--suite turns`: one story over 4 turns of 80 to 100 words, each turn forbidding one more
+letter without restating the earlier ones, then a single-turn control with the final set at
+320 to 352 words. A conversation is 4 calls. The summary adds conversation pass@1, each turn's,
+the retention of the letters a turn no longer states, and the control's. No repair: it refuses
+`--repair-rounds`, `--feedback` and `--first-answers`. Template:
+`src/denckring_bench/data/turns.en.toml`.
+
+`--suite positions`: a text of exactly 40 or 60 words whose words' last letters (telestich) or
+first letters (acrostic) spell a drawn target, the same target for both kinds at one seed. The
+summary adds each kind and length and the paired gap, acrostic minus telestich, with
+McNemar's exact p. Template: `src/denckring_bench/data/positions.en.toml`.
+
+`--limit N` keeps these suites' pairs whole, so N must be a multiple of one seed's group: 2 for
+turns (a conversation and its control), positions (both kinds) and chronogram (both lengths), 4
+for the length ladder (every rung). Any other N is refused before a call.
+
+`--feedback located|count|blind` (with `--repair-rounds`; default `located`, the feedback above)
+sets what a repair round tells: `count` gives the score and the number of violations per rule,
+no places or values; `blind` says only that the text fails the task. One run has one mode, and
+the summary's repair line names it. Every suite but turns takes it.
+
+`--first-answers PATH` (with `--repair-rounds`) replays a saved result's first answers as round 0
+instead of asking for them, grades them afresh and asks only for repairs, so feedback modes
+compare over the same answers. The saved run must match this one in model, backend, sampling,
+seed, `--n`, suite, ladder, every template version and the checker's provenance, and have a
+record for every planned instance; otherwise nothing is written. An Anthropic answer goes back
+as text, without its thinking, and one with no text as a fixed placeholder, so compare replayed
+runs with one another, not with a live run.
