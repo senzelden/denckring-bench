@@ -1003,6 +1003,54 @@ Fix round 1 (review of V2, 2026-10-03):
   to 3.689 / N: W50's point estimate and upper end stay unbounded, its lower end is
   ln 2 · N / 3.689. The summary labels the interval "95% interval", no longer "by answer".
 
+**Built 2026-10-03 (V3: chronograms at length).** `chronograms.py`, `data/chronograms.en.toml`.
+`--suite chronogram` (`Suite` gains `chronogram`): `n` instances per rung, `RUNGS` = 100, 150,
+each `mint_chronogram(W, lang, instance_seed(seed, i))`; minted, easy, not composed (plan, CLI
+and manifest refuse the rest). An instance is `suite="chronogram"`, `params == {"year": Y}` and
+`words` = W (the field the length ladder added), `word_floor` unset; `floor_of` is W. Y is
+`randint(1000, 3000)` from `"{seed}:chronograms:{lang}"`, a key without W, so the i-th instance of
+both rungs asks for the same Y (paired, as R95). The witness: a min-count dynamic programme over
+the lexicon's valued words (`fewest_words`, words may repeat; ≤ 4 words for every Y in range), each
+step's value and word chosen by a generator keyed on the instance among those on a shortest sum,
+set at seeded places among the 645 numeral-free words (shuffled, cycled) to exactly W words;
+minting checks it with the checker and the floor (`ChronogramMismatch`, never a redraw). A test
+holds the bench's numeral values to the checker's total over the whole lexicon, and the DP to a
+breadth-first search. Template: "Write a passage of at least {words} words whose Roman-numeral
+letters add up to exactly {year}. Count every i as 1, v as 5, x as 10, l as 50, c as 100, d as
+500 and m as 1000, in any case or accented form, wherever it falls in a word, and add them all:
+never subtract, so "iv" counts 6. Digits count toward neither the total nor the words."
+`{words}` is the suite's placeholder (`SUITE_PLACEHOLDERS`); its omissions are `[house]` and
+`[chronogram.<id>]` (none needed). `CHRONOGRAM_TEMPLATE_VERSION` "1" is pinned to the template
+and `chronograms.constants()` (the lexicon's SHA-256 included), with
+`tests/data/chronogram-snapshot.json` (each rung, seeds 1 and 2: instance, prompt, the witness's
+valued words and its hash). The manifest records `chronogram_template_version` and
+`chronogram_constants` (chronogram runs only; `word_floor` `None`, a floor per rung); a result
+refuses a record off the constants' rungs or a length verdict off its floor or with a ceiling.
+Aggregates: pass@1's Wilson interval (`pass_at_1_low`/`_high`, now the lipogram and chronogram
+suites') and `chronogram`: `by_words` (each rung's `Breakdown`, Wilson interval and distance),
+`distance` and `exact_total_rate` (the checker's verdict, floor ignored). `witness_fake` passes
+everything; `overshoot_fake` prefixes an "i", failing every answer by +1 with the floor met.
+`taxonomy.chronogram_rules` scans the row in its own right (`wrong_total`, `letter_inventory`).
+Rulings:
+- **R100, no ceiling.** D11 asks for "at least W"; a longer answer only adds numeral letters to
+  avoid, so it gains nothing, and the floor alone stops the short exact answer ("mmxxvi").
+- **R101, a Y without a witness is redrawn.** `reachable(Y, W)`: some sum of fewer than W valued
+  words is Y (one word of the floor is left for filler). An unreachable Y is redrawn from the same
+  generator, `NoChronogramDraw` after `MAX_ATTEMPTS` = 100 (the CLI ends before any call, nothing
+  written). With 343 one-valued words every Y in range is reachable, so the rule is a guard.
+- **R102, the prompt states what the checker counts.** The checker (0.3.1) sums the seven letters
+  additively over `letter_spans` with `fold_diacritics` on by default: case and accents are folded
+  (an accented or capital numeral counts), digits are no letters. The template states each value,
+  the folding, the additive reading with an example ("iv" counts 6; a test holds it no passing
+  answer) and that digits count toward neither total nor words; tests hold each claim to the
+  checker. The levels floor line's "(numerals do not count)" is not reused: beside Roman numerals
+  it would read as the opposite rule.
+- **R103, repair is the constraints feedback.** Its `expected` and `found` are Y and the answer's
+  total: the distance, not an answer.
+- **R104, distance.** The checker's `total` metric minus Y over every round-0 scored answer
+  (passes at 0), signed (above Y positive) and absolute, median and mean, overall and per rung; a
+  `total` that is no whole number is refused.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
