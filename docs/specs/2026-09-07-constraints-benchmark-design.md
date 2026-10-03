@@ -1138,8 +1138,9 @@ Fix round 1 (review of V4, 2026-10-03):
 FeedbackMode`), threaded through `run`, `run_task` and `_chain` to every suite's renderer
 (`render_feedback`, `render_transform_feedback`, `render_composite_feedback`, each with a `mode`
 argument defaulting to `located`). `located` is D5's feedback, unchanged in every suite. `count`
-keeps the suite's lead and score lines and gives one line per rule, "- rule R: N violations", in
-order of first appearance, capped at 20 as `located` is. `blind` is one line, "A checker found
+keeps the suite's lead and score lines and gives one line per rule, "- rule R: N violations", a
+missed window's rule first, the checker's sorted (so the order says nothing of where a rule
+fired), capped at 20 as `located` is. `blind` is one line, "A checker found
 that your text does not meet the task. Find what is wrong and revise it.", then the fence
 instruction. Format messages (R41) are the same in every mode. The manifest records
 `feedback_mode` and `feedback_mode_template_version`, both omitted for `located`, and refuses a
@@ -1167,14 +1168,40 @@ Rulings:
   same reports shows them, so the check can fail.
 - **R114, one mode per run.** `repair_at_k` is the run's mode's: the manifest names it
   (`Manifest.feedback`, `located` when absent), and the CLI's repair line starts
-  `feedback=<mode>`. That line now names `located` too; it is console text, not JSON. Modes are
-  compared across runs at one seed. Their round-0 prompts are identical, but on an unseeded
-  backend their round-0 answers are not: research #4's probe (one revision turn on the same
-  failed answers) is not this, and needs those answers replayed.
+  `feedback=<mode>` for `count` and `blind` (a located run prints as before). Modes are compared
+  across runs at one seed. Their round-0 prompts are identical, but on an unseeded backend their
+  round-0 answers are not, so research #4's probe (one revision turn on the same failed
+  answers) needs those answers replayed: R116.
 - **R115, what `count` counts.** A missed floor or ceiling is its bench rule counted once
-  (`below_word_floor`, `above_word_ceiling`), and the word count is not shown (it reaches the
-  model only through the score). A transform counts every violation per rule, placed or not:
-  R73's offsets go.
+  (`below_word_floor`, `above_word_ceiling`), and no line shows the word count. The score still
+  implies it: on a failure of length alone the score is words/floor (or ceiling/words), so the
+  model can work out how many words it wrote. That is accepted, since the floor is in the
+  prompt and "the score" is what D11 gives. A transform counts every violation per rule, placed
+  or not: R73's offsets go.
+
+Fix round 1 (review of V5, 2026-10-03): `located` text is pinned per shape (floor, ceiling,
+composite, transform) against its own versions, and a test holds `count`'s lead, score and
+composite constraint lines to `located`'s.
+- **R116, first-answer replay** (controller's ruling). `--first-answers PATH` (`run(...,
+  first_answers=)`) takes a saved result's first answers as round 0. Each source record's
+  `Completion` is copied unchanged (its tokens and latency are the source's; no call is made),
+  extracted and graded afresh, and continued as a turn its backend can take
+  (`models.replay_turn`). Only repairs are asked for, in the new run's mode, so modes compared
+  over one source share `repair_at_k[0]` exactly. Before any call (and before the journal), the
+  source must fit. Its manifest must equal the new run's in everything except
+  `run.REPLAY_MAY_DIFFER`: the repair settings, `limit`, time, environment, provenance,
+  `taxonomy_version` and `letter_frequencies_version`. So the model, backend, sampling, seed,
+  n, suite, ladder, level, compose, word source and every template version must match. Its
+  records must cover the plan in order, each with this run's instance and prompt. Otherwise
+  `FirstAnswersMismatch` (CLI: exit 2, nothing written). A failed first call stays that error,
+  unrepaired. The manifest records `first_answers_from` (source model id, `started_at`, SHA-256
+  of its records as canonical JSON, and `thinking: "dropped"` on Anthropic). It is omitted when
+  unset and needs repair rounds. **Anthropic caveat:** a record keeps the answer's text, not its
+  content blocks, so a replayed Anthropic answer goes back as one text block, its thinking and
+  signatures dropped. That conversation differs from a live R32 chain, so compare replayed modes
+  with one another, not with a live located run. Ollama is replayed faithfully (its thinking
+  never is, R58). An empty first answer would go back as an empty text block, which the API may
+  refuse; that is recorded as the instance's model error.
 
 ## Risks, stated rather than discovered later
 
