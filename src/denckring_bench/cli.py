@@ -388,6 +388,12 @@ def run_command(
     if turned and checked_level != "easy":
         # Spec D11 §5: not levelled; its lengths are its windows.
         raise typer.BadParameter("the turns suite is easy only", param_hint="--level")
+    if turned and limit is not None and limit % 2:
+        # Ruling R124: each conversation runs beside its control, so a limit counts pairs.
+        raise typer.BadParameter(
+            "with --suite turns, an even number: whole conversation-control pairs",
+            param_hint="--limit",
+        )
     if turned and repair_rounds:
         # Ruling R119: repair feedback would restate the letters the suite withholds.
         raise typer.BadParameter("the turns suite has no repair", param_hint="--repair-rounds")

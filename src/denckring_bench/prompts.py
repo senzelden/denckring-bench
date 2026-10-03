@@ -149,7 +149,22 @@ VIGILANCE_TEMPLATE_VERSION: str = "2"
 #: Bump whenever the turns template file (`data/turns.<lang>.toml`), the letters' rendering, the
 #: turns wrapper or the drawing constants (`turns.constants`) change (spec D11 §5); a turns run's
 #: manifest records it. A test pins it to them.
-TURNS_TEMPLATE_VERSION: str = "1"
+#: "2": a refused or empty turn goes back as `TURN_PLACEHOLDER` (ruling R125).
+TURNS_TEMPLATE_VERSION: str = "2"
+
+#: What a conversation sends back in place of a turn's answer that was a refusal or had no
+#: text (spec D11 §5, ruling R125), so the next turn's request is well formed and the
+#: conversation continues (R120). Versioned by `TURNS_TEMPLATE_VERSION`.
+TURN_PLACEHOLDER: dict[Lang, str] = {"en": "(No text.)"}
+
+
+def turn_placeholder(lang: Lang) -> str:
+    """`TURN_PLACEHOLDER` in `lang`."""
+    text = TURN_PLACEHOLDER.get(lang)
+    if text is None:
+        raise ValueError(f"no turn placeholder for language {lang!r}")
+    return text
+
 
 #: At most this many violations are listed in one feedback message; the rest are counted.
 MAX_FEEDBACK_VIOLATIONS: int = 20

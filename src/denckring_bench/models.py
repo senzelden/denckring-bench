@@ -552,6 +552,18 @@ def replay_turn(backend: Backend, prompt: str, completion: Completion) -> Turn:
     return Turn(prompt, completion)
 
 
+def placeholder_turn(backend: Backend, turn: Turn, text: str) -> Turn:
+    """`turn` with its answer sent back as `text` alone (spec D11 §5, ruling R125): for an
+    answer that was a refusal or had no text, which the next request cannot carry as it came
+    (the Messages API refuses an empty assistant turn, and its refusal guidance says not to
+    replay a refused one). The recorded completion is kept; only what is replayed changes."""
+    if backend.name == "anthropic":
+        return Turn(turn.prompt, turn.completion, replay=[TextBlock(type="text", text=text)])
+    if backend.name == "ollama":
+        return Turn(turn.prompt, turn.completion, replay=_OllamaReplay(text))
+    return Turn(turn.prompt, turn.completion)
+
+
 class FakeModel:
     """Deterministic offline model for tests. A mapping miss raises KeyError.
 

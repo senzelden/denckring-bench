@@ -18,7 +18,7 @@ from denckring_bench.models import (
     SamplingParams,
     Turn,
 )
-from denckring_bench.prompts import render_prompt
+from denckring_bench.prompts import TURN_PLACEHOLDER, render_prompt
 from denckring_bench.run import plan_instances, run
 from denckring_bench.turns import turn_instance, turns_rows
 from denckring_bench.turns import witness as turns_witness
@@ -276,6 +276,56 @@ def test_a_turns_conversation_carries_its_four_turn_history() -> None:
     assert sent[4] == [{"role": "user", "content": prompts[4]}]
     assert result.aggregates.turns is not None
     assert result.aggregates.turns.conversations.pass_at_1 == 1.0
+
+
+class _Strict(_Sequence):
+    """`_Sequence`, refusing as the Messages API does a request with an empty assistant turn."""
+
+    def stream(self, **kwargs: Any) -> _Stream:
+        for message in kwargs["messages"]:
+            content = message["content"]
+            if message["role"] == "assistant" and not any(
+                getattr(block, "type", None) == "text" and block.text for block in content
+            ):
+                raise anthropic.BadRequestError(
+                    "messages: assistant content must be non-empty",
+                    response=httpx.Response(400, request=httpx.Request("POST", "http://x")),
+                    body=None,
+                )
+        return super().stream(**kwargs)
+
+
+@pytest.mark.parametrize("refused", [True, False], ids=["refusal", "empty"])
+def test_a_refused_or_empty_turn_goes_back_as_the_placeholder(refused: bool) -> None:
+    """Ruling R125: a mid-conversation answer with no text (a refusal, or an empty answer) is
+    sent back as the fixed placeholder, so the next turn is a well-formed request and the
+    conversation runs on (R120); the record keeps the real answer and marks the turn."""
+    rows = turns_rows("en")[0]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="turns")
+    conversation, control = plan
+    tasks = [*(turn_instance(conversation, t) for t in range(1, 5)), control]
+    responses = [_message([_text(f"```\n{turns_witness(task)}\n```")]) for task in tasks]
+    responses[1] = (
+        _message([], stop_reason="refusal") if refused else _message([_thinking("", "s")])
+    )
+    messages = _Strict(responses)
+    stub = type("Stub", (), {"messages": messages})()
+    model = AnthropicModel(client=cast(anthropic.Anthropic, stub))
+    result = run(rows, model, SamplingParams(), lang="en", seed=1, n=1, origin="minted",
+                 limit=None, excluded=[], suite="turns")  # fmt: skip
+    sent = [call["messages"] for call in messages.calls]
+    assert [len(m) for m in sent] == [1, 3, 5, 7, 1]
+    (placeholder,) = sent[2][3]["content"]
+    assert (placeholder.type, placeholder.text) == ("text", TURN_PLACEHOLDER["en"])
+    assert sent[3][3]["content"] == sent[2][3]["content"]
+    assert sent[2][1]["content"] is responses[0].content
+    talk = result.records[0]
+    assert talk.placeholder_turns == [2]
+    assert talk.later_turns is not None and len(talk.later_turns) == 3
+    second = talk.later_turns[0]
+    assert second.completion is not None and second.completion.text == ""
+    assert second.completion.stop_reason == ("refusal" if refused else "end_turn")
+    assert "placeholder_turns" not in result.records[1].model_dump(mode="json")
 
 
 def test_a_conversation_is_append_only() -> None:

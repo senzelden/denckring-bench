@@ -89,6 +89,7 @@ from denckring_bench.manifest import (
     Manifest,
     RepairAttempt,
     RunResult,
+    _answers,
     ceiling_of,
     floor_of,
     passed,
@@ -103,6 +104,7 @@ from denckring_bench.models import (
     ModelCallError,
     SamplingParams,
     Turn,
+    placeholder_turn,
     replay_turn,
 )
 from denckring_bench.prompts import (
@@ -125,6 +127,7 @@ from denckring_bench.prompts import (
     render_format_feedback,
     render_prompt,
     render_transform_feedback,
+    turn_placeholder,
 )
 from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.templates import Ladder, Suite
@@ -549,9 +552,15 @@ def run_conversation(
     assert conversation.turns is not None  # a conversation's
     history: list[Turn] = []
     answers: list[tuple[str, Attempt]] = []
+    placeholders: list[int] = []
     for number in range(1, conversation.turns + 1):
         task = turn_instance(conversation, number)
         prompt = render_prompt(task)
+        if history and _needs_placeholder(history[-1]):
+            # Ruling R125: a refused or empty answer goes back as a fixed text.
+            placeholders.append(number - 1)
+            text = turn_placeholder(conversation.lang)
+            history[-1] = placeholder_turn(model.backend, history[-1], text)
         attempt = _attempt(task, model, history, prompt, params)
         answers.append((prompt, attempt))
         turn = attempt[0]
@@ -583,7 +592,15 @@ def run_conversation(
         row_shape="open",
         level_proof=None,
         later_turns=later,
+        placeholder_turns=placeholders or None,
     )
+
+
+def _needs_placeholder(turn: Turn) -> bool:
+    """An answer the next request cannot send back as it came (ruling R125): a refusal, or one
+    with no text."""
+    completion = turn.completion
+    return completion.stop_reason == "refusal" or not completion.text.strip()
 
 
 def _shape_and_proof(instance: Instance) -> tuple[Shape | None, Proof | None]:
@@ -722,6 +739,9 @@ def run(
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
+    if suite == "turns" and limit is not None and limit % 2:
+        # Ruling R124: a conversation is compared with its control, so a limit counts pairs.
+        raise ValueError(f"a turns limit is whole conversation-control pairs, even, not {limit}")
     if repair_rounds < 0:
         raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
     if feedback not in FEEDBACK_MODES:
@@ -874,7 +894,7 @@ def run(
                 sink.write(record.model_dump_json() + "\n")
                 sink.flush()
     return RunResult(
-        manifest=manifest(run_provenance(records) or fallback_provenance),
+        manifest=manifest(run_provenance(_answers(records)) or fallback_provenance),
         aggregates=Aggregates.from_records(records, repair_rounds=repair_rounds),
         excluded=excluded,
         records=records,

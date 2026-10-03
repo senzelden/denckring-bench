@@ -286,6 +286,10 @@ class InstanceRecord(BaseModel):
     #: call, the turns after it never asked. `None`, and omitted from the JSON, for every other
     #: record.
     later_turns: list[ConversationTurn] | None = None
+    #: The turns of a conversation (numbered from 1) whose answer was a refusal or had no text,
+    #: and so went back to the model as `prompts.TURN_PLACEHOLDER` before the next turn (ruling
+    #: R125); `None`, and omitted from the JSON, when none was.
+    placeholder_turns: list[int] | None = None
 
     @model_validator(mode="after")
     def _turns_fit_the_instance(self) -> "InstanceRecord":
@@ -303,6 +307,14 @@ class InstanceRecord(BaseModel):
                     f"a conversation asks its {self.instance.turns} turns and ends early only "
                     "at a failed call"
                 )
+        if self.placeholder_turns is not None:
+            asked = 1 + len(self.later_turns or [])
+            if (
+                not conversation
+                or not self.placeholder_turns
+                or not all(1 <= t < asked for t in self.placeholder_turns)
+            ):
+                raise ValueError("placeholder turns are earlier turns of a conversation")
         return self
 
     @model_validator(mode="after")
@@ -321,7 +333,7 @@ class InstanceRecord(BaseModel):
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), ("component_reports", "later_turns"))
+        return _omit_none(handler(self), ("component_reports", "later_turns", "placeholder_turns"))
 
     @property
     def reports(self) -> list[Report] | None:
@@ -1095,7 +1107,7 @@ class TurnsAggregates(BaseModel):
     earlier_letters: LetterAvoidance | None
     newest_letter: LetterAvoidance | None
     #: The single-turn controls (the whole set at the conversation's length); `None` when the
-    #: run has none (a `limit` that stops before the first).
+    #: run has none (a run's `limit` counts whole pairs, ruling R124, so only an empty one).
     control: TurnBreakdown | None
 
     @classmethod
@@ -1611,11 +1623,10 @@ class RunResult(BaseModel):
                 continue
             control = is_control(instance)
             window = control_window if control else turn_window
-            if not (control or is_conversation(instance)) or (
-                not control and instance.turns != found.get("turns")
-            ):
-                raise ValueError(f"{_name(instance)}: neither a control nor a conversation of "
-                                 f"{found.get('turns')} turns")  # fmt: skip
+            stray = not (control or is_conversation(instance))
+            if stray or (not control and instance.turns != found.get("turns")):
+                kind = f"a conversation of {found.get('turns')} turns"
+                raise ValueError(f"{_name(instance)}: neither a control nor {kind}")
             if instance.words != window[0]:
                 raise ValueError(f"{_name(instance)}: a floor of {instance.words}, not {window[0]}")
             verdicts = [record.length, *(t.length for t in record.later_turns or [])]

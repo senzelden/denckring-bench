@@ -14,8 +14,11 @@ from typing import Any
 import pytest
 import versioned_snapshot
 from denckring import check
+from pydantic import ValidationError
 from typer.testing import CliRunner
 
+from denckring_bench import manifest as manifest_module
+from denckring_bench import run as run_module
 from denckring_bench import turns as turns_module
 from denckring_bench.cli import app
 from denckring_bench.fakes import (
@@ -45,7 +48,7 @@ from denckring_bench.models import (
     SamplingParams,
     Turn,
 )
-from denckring_bench.prompts import TURNS_TEMPLATE_VERSION, render_prompt
+from denckring_bench.prompts import TURN_PLACEHOLDER, TURNS_TEMPLATE_VERSION, render_prompt
 from denckring_bench.run import instance_seed, plan_instances, run, run_task
 from denckring_bench.taxonomy import failure_class, mapped_rules, turns_rules
 from denckring_bench.templates import show_letters, turns_template_path
@@ -257,23 +260,24 @@ def test_a_conversation_renders_turn_by_turn() -> None:
 
 def _turns_digest() -> str:
     path = turns_template_path("en")
-    pinned = json.dumps(constants(), sort_keys=True)
+    pinned = json.dumps([constants(), TURN_PLACEHOLDER], sort_keys=True)
     return hashlib.sha256(path.read_bytes() + b"\0" + pinned.encode()).hexdigest()
 
 
 def test_turns_text_and_draws_are_pinned_to_their_version() -> None:
-    """The version covers the template file, the drawing constants and the letters' rendering;
-    the draw and witness code are covered by the snapshot below."""
+    """The version covers the template file, the drawing constants, the placeholder a refused
+    or empty turn goes back as (ruling R125) and the letters' rendering; the draw and witness
+    code are covered by the snapshot below."""
     assert (
         TURNS_TEMPLATE_VERSION,
         show_letters("r"),
         show_letters("ab"),
         _turns_digest(),
     ) == (
-        "1",
+        "2",
         'the letter "r"',
         'any of the letters "a", "b"',
-        "85412bfea02ca2e5bffd4aed9085cac960f84e385437149b05da5b8d9107a7f0",
+        "fddfbdf86e6c31aead6c8f92a2d8f2bbc3d60f4296aa5b47e3d35b7948e2936b",
     ), "turns text or draws changed: bump TURNS_TEMPLATE_VERSION and update this pin"
 
 
@@ -599,12 +603,50 @@ def test_the_turns_suite_has_no_repair(tmp_path: Path) -> None:
 
 
 def test_a_limit_keeps_whole_conversations() -> None:
-    result = _run(turn_witness_fake, n=2, limit=1)
-    (record,) = result.records
-    assert isinstance(record.instance, Instance) and is_conversation(record.instance)
+    """Ruling R124: a limit counts whole pairs, so every conversation kept has its control."""
+    result = _run(turn_witness_fake, n=3, limit=4)
+    kinds: dict[int, list[str]] = {}
+    for record in result.records:
+        assert isinstance(record.instance, Instance)
+        kind = "control" if is_control(record.instance) else "conversation"
+        kinds.setdefault(record.instance.seed or 0, []).append(kind)
+    assert len(kinds) == 2
+    assert all(sorted(k) == ["control", "conversation"] for k in kinds.values())
     agg = result.aggregates
-    assert agg.turns is not None and agg.turns.control is None
-    assert agg.turns.conversations.pass_at_1 == 1.0
+    assert agg.turns is not None and agg.turns.control is not None
+    assert agg.turns.control.instances == 2
+
+
+@pytest.mark.parametrize("limit", [1, 3])
+def test_an_odd_limit_is_refused(limit: int) -> None:
+    """Ruling R124: an odd limit would cut a conversation from its control."""
+    with pytest.raises(ValueError, match="pairs"):
+        _run(turn_witness_fake, n=2, limit=limit)
+
+
+def test_the_run_provenance_reads_every_turn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every turn's answer, not only the first, carries model provenance (review M2)."""
+    seen: list[int] = []
+    original = manifest_module.run_provenance
+
+    def spy(records: Sequence[Any]) -> Any:
+        seen.append(len(records))
+        return original(records)
+
+    monkeypatch.setattr(run_module, "run_provenance", spy)
+    _run(turn_witness_fake)
+    assert seen == [TURNS + 1]
+
+
+def test_only_an_earlier_turn_of_a_conversation_takes_the_placeholder() -> None:
+    """Ruling R125's mark names turns that a later turn followed, of a conversation only."""
+    talk, control = _run(turn_witness_fake).records
+    for record, turns in ((talk, [4]), (talk, [0]), (talk, []), (control, [1])):
+        data = record.model_dump(mode="json") | {"placeholder_turns": turns}
+        with pytest.raises(ValidationError, match="placeholder"):
+            InstanceRecord.model_validate(data)
+    data = talk.model_dump(mode="json") | {"placeholder_turns": [1, 3]}
+    assert InstanceRecord.model_validate(data).placeholder_turns == [1, 3]
 
 
 def test_the_answers_are_the_turns_and_controls() -> None:
@@ -818,6 +860,16 @@ def test_turns_with_compose_fixtures_a_level_a_ladder_or_repair_is_a_usage_error
     args = ["run", "--fake", "--seed", "1", "--suite", "turns", *extra, "--out", str(out)]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2 and hint in result.output and not out.exists()
+
+
+def test_an_odd_turns_limit_is_a_usage_error(tmp_path: Path) -> None:
+    """Ruling R124 at the CLI: a limit counts whole conversation-control pairs."""
+    out = tmp_path / "result.json"
+    args = ["run", "--fake", "--seed", "1", "--suite", "turns", "--n", "2", "--limit", "3"]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 2 and "--limit" in result.output and not out.exists()
+    result = CliRunner().invoke(app, [*args[:-1], "4", "--out", str(out)])
+    assert result.exit_code == 0, result.output
 
 
 def test_a_failed_draw_at_plan_time_is_a_clean_error(

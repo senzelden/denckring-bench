@@ -25,7 +25,7 @@ from denckring_bench.models import (
     SamplingParams,
     Turn,
 )
-from denckring_bench.prompts import render_prompt
+from denckring_bench.prompts import TURN_PLACEHOLDER, render_prompt
 from denckring_bench.run import CALL_SEED_RULE, call_seed, plan_instances, run
 from denckring_bench.turns import turn_instance, turns_rows
 from denckring_bench.turns import witness as turns_witness
@@ -330,6 +330,28 @@ def test_a_turns_conversation_carries_its_four_turn_history() -> None:
     assert {body["options"]["seed"] for body in server.chats} == {conversation.seed}
     assert result.aggregates.turns is not None
     assert result.aggregates.turns.conversations.pass_at_1 == 1.0
+
+
+def test_an_empty_turn_goes_back_as_the_placeholder() -> None:
+    """Ruling R125: an empty answer mid-conversation is sent back as the fixed placeholder and
+    the conversation runs on; the record keeps the empty answer and marks the turn."""
+    rows = turns_rows("en")[0]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="turns")
+    conversation, control = plan
+    tasks = [*(turn_instance(conversation, t) for t in range(1, 5)), control]
+    answers = [f"```\n{turns_witness(task)}\n```" for task in tasks]
+    answers[0] = "  "
+    server = Server([_chat(answer) for answer in answers])
+    result = run(rows, _model(server), PARAMS, lang="en", seed=1, n=1, origin="minted",
+                 limit=None, excluded=[], suite="turns")  # fmt: skip
+    sent = [body["messages"] for body in server.chats]
+    assert [len(m) for m in sent] == [1, 3, 5, 7, 1]
+    placeholder = {"role": "assistant", "content": TURN_PLACEHOLDER["en"]}
+    assert sent[1][1] == placeholder and sent[3][1] == placeholder
+    assert sent[3][3] == {"role": "assistant", "content": answers[1]}
+    talk = result.records[0]
+    assert talk.placeholder_turns == [1]
+    assert talk.completion is not None and talk.completion.text == "  "
 
 
 def test_a_turn_from_another_model_cannot_be_replayed() -> None:

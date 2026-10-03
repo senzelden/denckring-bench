@@ -1,11 +1,12 @@
 {
- "turns_template_version": "1",
+ "turns_template_version": "2",
  "history": {
-  "turns_template_version=1": "b2867a2e4eb13ff3f997926041451e7f19a178977a0d4c2561cfd0b065621f98"
+  "turns_template_version=1": "b2867a2e4eb13ff3f997926041451e7f19a178977a0d4c2561cfd0b065621f98",
+  "turns_template_version=2": "9a5c43fb43ce0669596087a325262eddd3e88e616df3e001af940506d9800101"
  },
  "content": {
   "text": {
-   "templates_and_constants": "85412bfea02ca2e5bffd4aed9085cac960f84e385437149b05da5b8d9107a7f0"
+   "templates_and_constants": "fddfbdf86e6c31aead6c8f92a2d8f2bbc3d60f4296aa5b47e3d35b7948e2936b"
   },
   "entries": [
    {
