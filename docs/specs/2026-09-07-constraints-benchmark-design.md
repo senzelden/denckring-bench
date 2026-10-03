@@ -1276,6 +1276,13 @@ the run loop to each, every earlier answer replayed exactly. Rulings:
   400 words, so it asks no more length than the conversation. The continuation says "also"
   (the earlier letters still hold, unnamed) and "write only the new part", since each turn is
   graded on its own text.
+- **R124, a turns limit counts pairs.** `--limit` keeps whole conversation-control pairs, so it
+  must be even; an odd one is refused before anything runs (`run` and the CLI).
+- **R125, a refused or empty turn.** A mid-conversation answer that is a refusal or has no text
+  cannot go back as it came (the Messages API rejects an empty assistant turn). It is replayed as
+  the fixed text `(No text.)` (`prompts.TURN_PLACEHOLDER`, versioned by
+  `TURNS_TEMPLATE_VERSION`, now "2") on both backends, so the conversation runs on (R120). The
+  record keeps the real answer and lists such turns in `placeholder_turns`, omitted when none.
 
 ## Risks, stated rather than discovered later
 
