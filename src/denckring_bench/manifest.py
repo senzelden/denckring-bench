@@ -42,9 +42,10 @@ are the single-row ones over them, plus `by_row`. Its manifest records `suite` a
 
 **Lipograms** (spec D10, `lipograms`). A lipogram run is its own suite too: its records are
 lipogram instances only, graded by the checker and the suite's floor (`floor_of`: the instance
-carries none, ruling R78), and its aggregates are the single-row ones plus `by_size` and
-`mean_forbidden_hits`. Its manifest records `suite`, `lipogram_template_version` and
-`lipogram_constants`; every other run omits them, and those aggregates, from the JSON.
+carries none, ruling R78), and its aggregates are the single-row ones plus `by_size`,
+`mean_forbidden_hits` and `letter_avoidance` (spec D11's shared metrics, `letters`). Its
+manifest records `suite`, `lipogram_template_version`, `lipogram_constants` and
+`letter_frequencies_version`; every other run omits them, and those aggregates, from the JSON.
 
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
@@ -68,6 +69,7 @@ from pydantic import (
 
 from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
+from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof, Shape
 from denckring_bench.lipograms import FORBIDDEN_LETTER, LIPOGRAM_WORDS
 from denckring_bench.mint import Instance
@@ -305,6 +307,10 @@ class Manifest(BaseModel):
     #: `lipograms.drawing_constants()` as the run drew with them (sizes, letters, floors, the
     #: lexicon's SHA-256); with `suite="lipograms"` only.
     lipogram_constants: dict[str, Any] | None = None
+    #: `letters.letter_frequencies_version()`, the hash of the table the run's avoidance ratio
+    #: was computed with (spec D11); with `suite="lipograms"` only, and `None` for lipogram
+    #: results written before it existed.
+    letter_frequencies_version: str | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -322,6 +328,8 @@ class Manifest(BaseModel):
             raise ValueError(
                 "suite lipograms, lipogram_template_version and lipogram_constants go together"
             )
+        if self.letter_frequencies_version is not None and self.suite != "lipograms":
+            raise ValueError("letter_frequencies_version goes with suite lipograms only")
         if self.suite is not None and self.compose is not None:
             raise ValueError(f"{self.suite} are not composed (spec D9, D10)")
         if self.suite == "lipograms" and self.level != "easy":
@@ -341,6 +349,7 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "transform_template_version",
     "lipogram_template_version",
     "lipogram_constants",
+    "letter_frequencies_version",
 )
 
 
@@ -552,12 +561,23 @@ class Aggregates(BaseModel):
     #: answers the bench failed (a floor-only failure counts as 0 hits); `None`, and omitted
     #: from the JSON, in another suite or with no such answer.
     mean_forbidden_hits: float | None = None
+    #: A lipogram run's shared letter metrics (spec D11): hits per 100 words over every scored
+    #: answer, with a Poisson interval, and the avoidance ratio; `None`, and omitted from the
+    #: JSON, in another suite (and in lipogram results written before it existed).
+    letter_avoidance: LetterAvoidance | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
         return _omit_none(
             handler(self),
-            ("composite", "by_row", "pass_at_1_fenced", "by_size", "mean_forbidden_hits"),
+            (
+                "composite",
+                "by_row",
+                "pass_at_1_fenced",
+                "by_size",
+                "mean_forbidden_hits",
+                "letter_avoidance",
+            ),
         )
 
     @model_validator(mode="before")
@@ -643,6 +663,7 @@ class Aggregates(BaseModel):
             pass_at_1_fenced=Breakdown.from_records(fenced).pass_at_1 if transforms else None,
             by_size=_group(lipograms, _size) if lipograms else None,
             mean_forbidden_hits=_rate(sum(hits), len(hits)),
+            letter_avoidance=_letter_avoidance(lipograms) if lipograms else None,
         )
 
 
@@ -654,6 +675,18 @@ def _failed(record: InstanceRecord) -> bool:
 def _forbidden_hits(record: InstanceRecord) -> int:
     """The `forbidden_letter` violations in a record's round-0 reports."""
     return sum(v.rule == FORBIDDEN_LETTER for r in record.reports or [] for v in r.violations)
+
+
+def _letter_avoidance(records: list[InstanceRecord]) -> LetterAvoidance:
+    """The shared letter metrics over the round-0 scored answers among lipogram `records`."""
+    answers: list[tuple[Report, str, int]] = []
+    for record in records:
+        if record.report is None:
+            continue
+        assert isinstance(record.instance, Instance)  # a lipogram is a single row
+        assert record.length is not None  # a scored lipogram answer has a length verdict
+        answers.append((record.report, record.instance.params["forbidden"], record.length.words))
+    return LetterAvoidance.from_answers(answers)
 
 
 def _size(record: InstanceRecord) -> str:

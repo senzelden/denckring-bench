@@ -47,6 +47,7 @@ from denckring_bench.composition import (
     mint_composite,
 )
 from denckring_bench.extract import Extraction, extract
+from denckring_bench.letters import letter_frequencies_version
 from denckring_bench.levels import (
     WORD_FLOORS,
     LengthVerdict,
@@ -557,6 +558,7 @@ def run(
             transform_template_version=TRANSFORM_TEMPLATE_VERSION if transforms else None,
             lipogram_template_version=LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
             lipogram_constants=drawing_constants() if lipograms else None,
+            letter_frequencies_version=letter_frequencies_version() if lipograms else None,
         )
 
     records: list[InstanceRecord] = []

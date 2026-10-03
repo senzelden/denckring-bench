@@ -313,7 +313,11 @@ its records, graded by the checker and the suite's floor, plus `by_size` (instan
 score@1 and strict per rung, keyed by the number of letters forbidden) and `mean_forbidden_hits`,
 the mean count of `forbidden_letter` violations over the round-0 scored answers the bench failed
 (a floor-only failure counts 0; the key is omitted when no answer failed). Both are omitted from
-every other suite's JSON.
+every other suite's JSON. **Amended 2026-10-03 (D11, V1):** beside them goes `letter_avoidance`,
+D11's shared metrics over every round-0 scored answer: `hits_per_100_words` with its exact 95%
+Poisson interval (`_low`, `_high`), `avoidance_ratio`, and the sums they divide (`answers`,
+`words`, `hits`, `expected_hits`); omitted from every other suite's JSON, and absent from lipogram
+results written before it (not recomputed on load).
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
@@ -780,7 +784,7 @@ the floor, pass the checker and the floor at minting. A mismatch is an error, ne
 
 **Aggregates.** The single-row ones over the suite's records, plus `by_size` (pass@1 and
 score@1 per rung) and the mean count of forbidden letters per failed answer, the probe's most
-telling number. Repair feedback is the constraints suite's: a stray letter's `expected` and
+telling number (since 2026-10-03 beside D11's hits per 100 words and avoidance ratio). Repair feedback is the constraints suite's: a stray letter's `expected` and
 `found` give no answer away.
 
 **Built 2026-10-02 (L1: minting, template, proof).** `lipograms.py`, `data/lipograms.en.toml`.
@@ -892,6 +896,25 @@ with an append-only history, as D9 and D10. Defaults (`--suite constraints`, `--
 
 **Not built:** lipograms crossed with frames (D8 measured no compounding) and positive letter
 constraints (saturated or memorised; research round 2).
+
+**Built 2026-10-03 (V1: public imports, the shared metric).** `letters.py`,
+`data/letter_frequencies.toml`. For the lipogram suite: `Aggregates.letter_avoidance` (D5's
+amendment), the manifest's `letter_frequencies_version` (the table's hash; lipogram runs only,
+`None` for those written before it) and a summary line (hits per 100 words, interval, hits in
+words, avoidance ratio). The headline's Wilson interval is not built yet. Rulings:
+- **R84, the tier rule stays on `meta.requires`.** `describe(pid).reading.determinacy` is public,
+  but it reads `chimera`, `homosyntaxism` and `verbless_prose` (part-of-speech, tier A) as
+  `heuristic`, so it is no tier rule. `Lang`, `Meta`, `get` and `all_procedures` now come from
+  `denckring` itself, and a test holds every other submodule import to CLAUDE.md's list.
+- **R85, the table is Lewand (2000)**, the three-decimal percentages as cited (Cryptological
+  Mathematics, MAA, p. 36), divided by 100 and not renormalised (they sum to 0.99999). Over the
+  committed runs it gives Sonnet 0.977, gemma4 0.739, sauerkraut 0.034 and apertus −0.033; the
+  research report's 0.978 and −0.032 came from a table rounded to one decimal.
+- **R86, what is counted.** Hits are the checker's `forbidden_letter` violations; an answer's
+  letters are the checker's own `letters` metric (its folding: an accent one letter, `ß` two),
+  held to the checker by a test; its words are the length verdict's. Every sum runs over all
+  round-0 scored answers before dividing, passes included, so a long answer weighs more. The
+  interval is Garwood's exact one on the hit count, scaled by 100 / words.
 
 ## Risks, stated rather than discovered later
 
