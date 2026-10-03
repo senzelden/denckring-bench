@@ -11,10 +11,8 @@ import re
 from typing import Any
 
 import pytest
-from denckring import check
+from denckring import Lang, all_procedures, check
 from denckring.core.errors import InvalidParams, UnknownProcedure
-from denckring.core.protocol import Lang
-from denckring.core.registry import all_procedures
 from denckring.core.text import _CLAUSE_BREAK
 from denckring.eval.harness import golden_cases
 from pydantic import BaseModel

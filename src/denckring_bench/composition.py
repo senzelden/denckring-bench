@@ -32,9 +32,7 @@ from itertools import combinations, cycle, islice
 from pathlib import Path
 from typing import Literal
 
-from denckring import check
-from denckring.core.protocol import Lang
-from denckring.core.registry import get
+from denckring import Lang, check, get
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.levels import LEVELS, Level, count_words

@@ -45,8 +45,7 @@ import math
 from collections import Counter
 from collections.abc import Sequence
 
-from denckring import Report, Violation
-from denckring.core.protocol import Lang
+from denckring import Lang, Report, Violation
 
 from denckring_bench.composition import Composite
 from denckring_bench.extract import ExtractionStatus

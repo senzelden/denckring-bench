@@ -55,8 +55,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
-from denckring.core.protocol import Lang
-from denckring.core.registry import get
+from denckring import Lang, get
 from pydantic import BaseModel, ConfigDict
 
 from denckring_bench.levels import BELOW_WORD_FLOOR

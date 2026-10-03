@@ -5,9 +5,8 @@ import random
 from typing import Any
 
 import pytest
-from denckring import check
+from denckring import check, get
 from denckring.core.errors import InvalidParams
-from denckring.core.registry import get
 
 from denckring_bench import levels as levels_module
 from denckring_bench import mint as mint_module

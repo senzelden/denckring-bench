@@ -40,8 +40,7 @@ from importlib.resources.abc import Traversable
 from string import Formatter
 from typing import Any, Literal, NamedTuple, get_args
 
-from denckring.core.protocol import Lang
-from denckring.core.registry import get
+from denckring import Lang, get
 
 #: The benchmark's suites (spec D9, D10): constrained writing, rewriting a given source text, and
 #: lipograms over a drawn set of letters.

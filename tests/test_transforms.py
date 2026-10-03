@@ -11,8 +11,7 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import Report, check
-from denckring.core.registry import get
+from denckring import Report, check, get
 from denckring.lang import get_pack
 from test_templates import template_examples
 from typer.testing import CliRunner

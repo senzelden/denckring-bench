@@ -25,8 +25,7 @@ from functools import cache
 from itertools import cycle, islice
 from typing import Any
 
-from denckring.core.protocol import Lang
-from denckring.core.registry import get
+from denckring import Lang, get
 from denckring.lang import get_pack
 
 from denckring_bench.mint import Instance, lexicon

@@ -38,13 +38,14 @@ dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py
 
 ## Upstream internals in use
 
-Beyond `denckring.__all__`, the bench imports `denckring.core.protocol` (`Lang`, `Meta`),
-`denckring.core.registry` (`get`, `all_procedures`), `denckring.core.errors` (`InvalidParams`,
-`MissingCapability`, `UnknownLanguage`, `UnknownProcedure`), `denckring.eval.harness`
-(`golden_cases`, `unmet_requirements`, `GoldenCase`), `denckring.lang` (`get_pack`) and, in tests
-only, `denckring.core.text` (`_CLAUSE_BREAK`, so the clause guard follows the checker's real
-marks). None of these is a published API, so re-check every one of them against each upstream
-release before bumping the pin (`grep -rn "from denckring\." src tests`). A new release may also
+The bench imports `Lang`, `Meta`, `get` and `all_procedures` from `denckring` itself (in
+`denckring.__all__` since 0.3.1) and `get_pack` from `denckring.lang` (in its `__all__`). Beyond
+those it imports `denckring.core.errors` (`InvalidParams`, `MissingCapability`,
+`UnknownLanguage`, `UnknownProcedure`), `denckring.eval.harness` (`golden_cases`,
+`unmet_requirements`, `GoldenCase`) and, in tests only, `denckring.core.text` (`_CLAUSE_BREAK`,
+so the clause guard follows the checker's real marks). None of these three is a published API, so
+re-check every one of them against each upstream release before bumping the pin
+(`grep -rn "from denckring\." src tests`). A new release may also
 change a checker the templates were written for: rerun the gate, which runs the template guards.
 
 The bench also relies on behaviour no API promises: `Procedure.params_model()` field defaults,

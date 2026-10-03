@@ -36,8 +36,7 @@ from pathlib import Path
 from typing import Any, Literal, overload
 
 import anthropic
-from denckring import Report, check
-from denckring.core.protocol import Lang
+from denckring import Lang, Report, check
 
 from denckring_bench import __version__
 from denckring_bench.composition import (

@@ -35,9 +35,8 @@ from importlib.metadata import version
 from itertools import combinations
 from typing import Any, Literal
 
+from denckring import Lang, get
 from denckring.core.errors import MissingCapability
-from denckring.core.protocol import Lang
-from denckring.core.registry import get
 from denckring.lang import get_pack
 from pydantic import (
     BaseModel,

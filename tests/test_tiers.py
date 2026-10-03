@@ -1,8 +1,7 @@
 """Tier and pool rules, asserted through upstream's own APIs rather than our helpers."""
 
 import pytest
-from denckring.core.protocol import Lang, Meta
-from denckring.core.registry import all_procedures, get
+from denckring import Lang, Meta, all_procedures, get
 from denckring.eval.harness import golden_cases, unmet_requirements
 from denckring.lang import get_pack
 

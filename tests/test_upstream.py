@@ -1,10 +1,12 @@
 """Recording an unreleased upstream install (ruling R26), offline: faked distribution metadata."""
 
+import ast
 import json
 import subprocess
 from pathlib import Path
 from typing import Any
 
+import denckring
 import pytest
 
 from denckring_bench import upstream as upstream_module
@@ -109,3 +111,36 @@ def test_the_default_root_is_this_checkout() -> None:
         assert source is not None and source.git_head == head.strip()
     else:
         assert bench_source() is None
+
+
+#: The `denckring` submodules the bench may import from: `denckring.lang` (its `get_pack` is in
+#: its `__all__`) and the internals CLAUDE.md lists under "Upstream internals in use".
+SUBMODULES = frozenset(
+    {"denckring.lang", "denckring.core.errors", "denckring.eval.harness", "denckring.core.text"}
+)
+
+
+def _denckring_imports() -> list[tuple[str, str, str]]:
+    """Every `from denckring.<sub> import name` in src and tests: (file, module, name)."""
+    root = Path(__file__).resolve().parents[1]
+    paths = sorted([*root.joinpath("src").rglob("*.py"), *root.joinpath("tests").rglob("*.py")])
+    found: list[tuple[str, str, str]] = []
+    for path in paths:
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                names = [a.name for a in node.names if a.name.startswith("denckring.")]
+                found += [(path.name, name, "*") for name in names]
+            elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("denckring."):
+                found += [(path.name, node.module or "", a.name) for a in node.names]
+    return found
+
+
+def test_public_names_come_from_the_top_level() -> None:
+    """A name `denckring` exports is imported from `denckring` (public since 0.3.1), never from
+    the submodule that defines it, and every other submodule import is one CLAUDE.md lists."""
+    imports = _denckring_imports()
+    assert imports, "the scan found no submodule import at all"
+    public = [i for i in imports if i[2] in denckring.__all__]
+    assert not public, f"import these from denckring: {public}"
+    unlisted = [i for i in imports if i[1] not in SUBMODULES]
+    assert not unlisted, f"submodule imports CLAUDE.md does not list: {unlisted}"

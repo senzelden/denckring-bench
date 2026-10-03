@@ -13,9 +13,8 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import check
+from denckring import all_procedures, check
 from denckring.core.errors import InvalidParams
-from denckring.core.registry import all_procedures
 from typer.testing import CliRunner
 
 import denckring_bench.cli as cli_module

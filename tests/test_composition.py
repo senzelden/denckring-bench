@@ -8,8 +8,7 @@ from collections.abc import Sequence
 from functools import cache
 
 import pytest
-from denckring import check
-from denckring.core.registry import get
+from denckring import check, get
 
 from denckring_bench import composition as composition_module
 from denckring_bench.composition import (

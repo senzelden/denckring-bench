@@ -28,9 +28,7 @@ import random
 from itertools import cycle, islice
 from typing import Any
 
-from denckring import check
-from denckring.core.protocol import Lang
-from denckring.core.registry import get
+from denckring import Lang, check, get
 from denckring.lang import get_pack
 
 from denckring_bench.levels import count_words

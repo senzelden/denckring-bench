@@ -2,8 +2,7 @@
 
 from typing import Literal
 
-from denckring.core.protocol import Lang, Meta
-from denckring.core.registry import all_procedures
+from denckring import Lang, Meta, all_procedures
 from denckring.eval.harness import GoldenCase, golden_cases, unmet_requirements
 from denckring.lang import get_pack
 from pydantic import BaseModel, ConfigDict

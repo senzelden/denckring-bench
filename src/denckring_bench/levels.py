@@ -32,7 +32,7 @@ import tomllib
 from functools import cache
 from typing import Literal, get_args
 
-from denckring.core.protocol import Lang
+from denckring import Lang
 from denckring.lang import get_pack
 from pydantic import BaseModel, ConfigDict, model_validator
 

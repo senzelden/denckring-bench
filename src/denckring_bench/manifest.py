@@ -56,8 +56,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from denckring import Report
-from denckring.core.protocol import Lang
+from denckring import Lang, Report
 from pydantic import (
     BaseModel,
     ConfigDict,

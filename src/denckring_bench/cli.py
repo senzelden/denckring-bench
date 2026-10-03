@@ -7,8 +7,8 @@ from typing import Annotated, cast, get_args
 
 import denckring
 import typer
+from denckring import Lang
 from denckring.core.errors import UnknownLanguage
-from denckring.core.protocol import Lang
 from denckring.lang import get_pack
 
 from denckring_bench import __version__
