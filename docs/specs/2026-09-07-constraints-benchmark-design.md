@@ -1000,8 +1000,9 @@ unmintable, the same 44 in the pool):
   which accepts any letter string). No call was refused. Tier B: 15 of 19 scored answers pass
   (0.79, the single-row rate); haiku, tanka and monosyllabic prose pass every time, and two
   limericks were unscored for ambiguous extraction. Of the four failures one is a real miss (a
-  limerick rhymed AAAAA), one is the grader's (CMUdict's first pronunciation counts "owl" as two
-  syllables, so a ten-syllable line fails as eleven), and two are strict but defensible
+  limerick rhymed AAAAA), one is the grader's ("awakes" is not in CMUdict and the spelling
+  heuristic estimates it at three syllables, so a ten-syllable line fails as eleven; corrected
+  2026-10-03, this first blamed "owl", which counts one), and two are strict but defensible
   ("someday" does not rhyme with "bay" on its stressed vowel; "gone"/"dawn" repeats a rhyme
   across quatrains under the cot–caught merger). So prosody adds grader noise and no headroom.
   Multi-letter lipograms pass 2 of 9: forbidden e+t 0 of 3, e+a+s 0 of 3, e+i+s+t 2 of 3, every
