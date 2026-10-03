@@ -1284,6 +1284,65 @@ the run loop to each, every earlier answer replayed exactly. Rulings:
   `TURNS_TEMPLATE_VERSION`, now "2") on both backends, so the conversation runs on (R120). The
   record keeps the real answer and lists such turns in `placeholder_turns`, omitted when none.
 
+**Built 2026-10-03 (V7: word positions).** `positions.py`, `data/positions.en.toml`.
+`--suite positions` (`Suite` gains `positions`): for each kind in `KINDS` (telestich, acrostic),
+`n` instances per target length in `LENGTHS` (40, 60), each `mint_positions(kind, W, lang,
+instance_seed(seed, i))`; minted, easy, not composed (plan, CLI and manifest refuse the rest).
+The installed checkers (0.3.1) take `unit="word"` and `target` as §6 reads them: a word is
+`LanguagePack.word_spans`' (a run of letters, an apostrophe between letters keeping it one word,
+anything else ending it), its first (acrostic) or last (telestich, `letter_index` −1) letter
+folded; too few or too many words fail (`missing_unit`, `extra_unit`), a wrong letter
+`wrong_letter`. An instance is `suite="positions"`, `params == {"target": ..., "unit": "word"}`
+(lower-case ASCII), `words` and `word_floor` unset. Eligible letters (`eligible_letters`) are
+those with at least `MIN_WORDS` = 9 lexicon words in the kind's position; the target is drawn
+per letter, uniformly from them, by `"{seed}:positions:{kind}:{lang}"`. The witness is one such
+word per letter, chosen by a generator keyed on the instance, checked by the checker at minting
+(`PositionsMismatch`, never a redraw; `NoPositionsDraw` if no letter is eligible, the CLI ending
+before any call). Template, one per kind, differing only in "first"/"last" and
+"begins"/"ends": "Write a text of exactly {words} words whose last letters, read in order,
+spell out the letters below, one {unit} per letter: ... A word is a run of letters: an
+apostrophe between letters keeps it one word ("don't"), and anything else ends it, so a hyphen
+splits a word in two ("well-known" is two words) and numerals are not words. Case and accents
+do not matter.\n\nLetters: {target}"; each claim is held to the checker by a test. `{words}`
+(the target's length) is a suite placeholder; omissions `[house]` and `[positions.<id>]` (none
+needed). `POSITIONS_TEMPLATE_VERSION` "1" is pinned to the template file, `positions.constants()`
+(the lexicon's SHA-256 included) and `show_spelled`, with `tests/data/positions-snapshot.json`
+(each kind and length, seeds 1 and 2). The manifest records `positions_template_version` and
+`positions_constants`; a result refuses a record of a kind, target length or unit the constants
+do not list, or with a length verdict. Aggregates: pass@1's Wilson interval and `positions`:
+`by_kind`, `by_target_length`, `by_kind_and_length` (each a `Breakdown` with its Wilson
+interval), `paired_gap` and `paired_gap_by_length`. `witness_fake` passes everything;
+`misplaced_fake` swaps each witness's first word for one with another eligible letter in the
+kind's position, so every answer fails with one `wrong_letter` and its words.
+`taxonomy.positions_rules` scans both rows in their own right (all three rules were mapped).
+Rulings:
+- **R126, each kind draws from its own letters,** as §6 says. At denckring-en-data 0.3.1 that is
+  19 word-final letters (no b, i, j, q, u, v, z) against 24 word-initial (no x, z). So the i-th
+  telestich and acrostic share an instance seed but not a target: the paired gap compares the
+  kinds over the same seeds and lengths, not the same letters. Drawing both from the 18 letters
+  eligible for both would isolate the position; that changes §6's rule and is not taken.
+- **R127, the target is shown letter by letter.** `{target}` renders space-separated
+  (`templates.show_spelled`) as the task's last line, "Letters: a c p ...": a 40-letter run of
+  random letters would first test reading the string, the same burden for both kinds. The
+  checker reads only a target's letters, so the shown string grades as the target (a test).
+- **R128, the rungs are paired.** The generator's key has no length: a 60-letter target is drawn
+  and the 40-letter rung takes its prefix, and the witness chooses its words in target order, so
+  the 40-letter witness is the 60-letter one's prefix (as R95).
+- **R129, repair as the other single-turn suites:** the constraints feedback, and `count` and
+  `blind` (V5's every-suite test covers the suite). A `wrong_letter`'s `expected` is a letter of
+  the target the prompt already shows, `found` the answer's letter, the offset where; a missing
+  or extra word says the count is off. Nothing is given away.
+- **R130, the paired gap.** A pair is the acrostic and the telestich of one instance seed and
+  target length, both scored at round 0 (a `limit` or an unscored answer leaves it out). The gap
+  is acrostic minus telestich, of pass@1 and of mean score, so it is positive when the
+  word-final letter is the harder one; with the discordant counts (only the acrostic passed,
+  only the telestich), McNemar's. No interval on the gap yet; each kind's pass@1 has its Wilson
+  interval.
+- **R131, no floor and no window.** The checker counts the words, so neither `words` nor
+  `word_floor` is set, no answer gets a length verdict, the manifest's `word_floor` is `None`,
+  the record's shape is `shaped` (both rows' in `levels.toml`) and its level proof `None`; the
+  witness is the existence proof (`by_proof`: `constructed`).
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
