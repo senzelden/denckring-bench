@@ -423,10 +423,18 @@ def _attempt(
 
 def _replayed(task: Task, model: Model, prompt: str, source: InstanceRecord) -> Attempt:
     """A saved first answer as this run's round 0 (ruling R116): no call; its completion as the
-    source recorded it, extracted and graded afresh, as a turn `model`'s backend can continue."""
+    source recorded it, extracted and graded afresh, as a turn `model`'s backend can continue.
+
+    On Anthropic, where a replayed answer is its text alone, one with no text (or a refusal)
+    goes back as `prompts.TURN_PLACEHOLDER`, as a turns conversation sends it (ruling R125), so
+    its format repair is a request the Messages API takes (ruling R135). The record keeps the
+    saved completion; Ollama's replay stays faithful, as its live chain is."""
     if source.completion is None:
         return None, source.error, None, None, None
-    return _graded_attempt(task, replay_turn(model.backend, prompt, source.completion), None)
+    turn = replay_turn(model.backend, prompt, source.completion)
+    if model.backend.name == "anthropic" and _needs_placeholder(turn):
+        turn = placeholder_turn(model.backend, turn, turn_placeholder(task.lang))
+    return _graded_attempt(task, turn, None)
 
 
 def _graded_attempt(task: Task, turn: Turn | None, error: str | None) -> Attempt:

@@ -1,6 +1,7 @@
 import gzip
 import json
 from collections.abc import Callable, Iterator
+from pathlib import Path
 from typing import Any, cast
 
 import anthropic
@@ -8,6 +9,10 @@ import httpx2 as httpx
 import pytest
 from anthropic.types import Message
 
+from denckring_bench.lipograms import lipogram_rows
+from denckring_bench.lipograms import witness as lipogram_witness
+from denckring_bench.manifest import RunResult
+from denckring_bench.mint import Instance
 from denckring_bench.models import (
     MAX_RETRIES,
     AnthropicModel,
@@ -594,3 +599,35 @@ def test_a_seed_never_reaches_the_anthropic_request() -> None:
     model.converse((), "p", params=SamplingParams(), seed=7)
     assert all("seed" not in call and "metadata" not in call for call in messages.calls)
     assert model.backend.name == "anthropic" and not model.backend.seeded
+
+
+def test_a_replayed_answer_with_no_text_goes_back_as_the_placeholder(tmp_path: Path) -> None:
+    """Ruling R135: replaying (R116) an Anthropic first answer with no text sends it back as the
+    turns placeholder (R125), so its format repair is a request the Messages API takes; the
+    stub refuses an empty assistant turn with a 400 as the API does."""
+    rows = lipogram_rows("en")[0]
+    (task,) = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="lipograms")[:1]
+    assert isinstance(task, Instance)
+    settings: dict[str, Any] = dict(
+        lang="en", seed=1, n=1, origin="minted", limit=1, excluded=[], suite="lipograms"
+    )
+    source, _ = _conversing([_message([_thinking("", "s")])])
+    saved = run(rows, source, SamplingParams(), **settings)
+    path = tmp_path / "source.json"
+    saved.write(path)
+    assert saved.records[0].completion is not None and saved.records[0].completion.text == ""
+    repaired = _message([_text(f"```\n{lipogram_witness(task)}\n```")])
+    messages = _Strict([repaired])
+    stub = type("Stub", (), {"messages": messages})()
+    model = AnthropicModel(client=cast(anthropic.Anthropic, stub))
+    result = run(rows, model, SamplingParams(), **settings, repair_rounds=1,
+                 first_answers=RunResult.load(path))  # fmt: skip
+    (sent,) = [call["messages"] for call in messages.calls]
+    assert [m["role"] for m in sent] == ["user", "assistant", "user"]
+    (placeholder,) = sent[1]["content"]
+    assert (placeholder.type, placeholder.text) == ("text", TURN_PLACEHOLDER["en"])
+    record = result.records[0]
+    assert record.completion == saved.records[0].completion  # the record keeps the real answer
+    (repair,) = record.repairs
+    assert repair.error is None and repair.reports is not None
+    assert result.aggregates.repair_at_k_strict == [0.0, 1.0]
