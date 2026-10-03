@@ -570,7 +570,13 @@ def test_a_lipogram_run_records_its_suite_version_and_constants(tmp_path: Path) 
 
 
 _LIPOGRAM_MANIFEST = ("lipogram_template_version", "lipogram_constants")
-_LIPOGRAM_AGGREGATES = ("by_size", "mean_forbidden_hits", "letter_avoidance")
+_LIPOGRAM_AGGREGATES = (
+    "by_size",
+    "mean_forbidden_hits",
+    "letter_avoidance",
+    "pass_at_1_low",
+    "pass_at_1_high",
+)
 #: Lipogram-only, but optional: lipogram results written before it existed lack it (spec D11).
 _LETTER_MANIFEST = "letter_frequencies_version"
 

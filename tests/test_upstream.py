@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -113,34 +114,50 @@ def test_the_default_root_is_this_checkout() -> None:
         assert bench_source() is None
 
 
-#: The `denckring` submodules the bench may import from: `denckring.lang` (its `get_pack` is in
-#: its `__all__`) and the internals CLAUDE.md lists under "Upstream internals in use".
-SUBMODULES = frozenset(
-    {"denckring.lang", "denckring.core.errors", "denckring.eval.harness", "denckring.core.text"}
-)
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _listed_submodules() -> tuple[frozenset[str], frozenset[str]]:
+    """The `denckring` submodules CLAUDE.md's "Upstream internals in use" names (every
+    backticked `denckring.<sub>` in its first paragraph), and those it names "in tests only"."""
+    text = ROOT.joinpath("CLAUDE.md").read_text(encoding="utf-8")
+    section = text.split("## Upstream internals in use", 1)[1].split("\n\n", 2)[1]
+    named = set(re.findall(r"`(denckring(?:\.[a-z]\w*)+)`", section))
+    tests_only = set(re.findall(r"in tests\s+only,\s+`(denckring(?:\.[a-z]\w*)+)`", section))
+    return frozenset(named), frozenset(tests_only)
 
 
 def _denckring_imports() -> list[tuple[str, str, str]]:
-    """Every `from denckring.<sub> import name` in src and tests: (file, module, name)."""
-    root = Path(__file__).resolve().parents[1]
-    paths = sorted([*root.joinpath("src").rglob("*.py"), *root.joinpath("tests").rglob("*.py")])
+    """Every `from denckring.<sub> import name` in src and tests: (path, module, name)."""
+    paths = sorted([*ROOT.joinpath("src").rglob("*.py"), *ROOT.joinpath("tests").rglob("*.py")])
     found: list[tuple[str, str, str]] = []
     for path in paths:
+        where = str(path.relative_to(ROOT))
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
                 names = [a.name for a in node.names if a.name.startswith("denckring.")]
-                found += [(path.name, name, "*") for name in names]
+                found += [(where, name, "*") for name in names]
             elif isinstance(node, ast.ImportFrom) and (node.module or "").startswith("denckring."):
-                found += [(path.name, node.module or "", a.name) for a in node.names]
+                found += [(where, node.module or "", a.name) for a in node.names]
     return found
+
+
+def test_claude_md_names_the_submodules() -> None:
+    named, tests_only = _listed_submodules()
+    assert {"denckring.lang", "denckring.core.errors"} <= named, named
+    assert tests_only and tests_only <= named, tests_only
 
 
 def test_public_names_come_from_the_top_level() -> None:
     """A name `denckring` exports is imported from `denckring` (public since 0.3.1), never from
-    the submodule that defines it, and every other submodule import is one CLAUDE.md lists."""
+    the submodule that defines it; every other submodule import is one CLAUDE.md's "Upstream
+    internals in use" names, and one it names "in tests only" appears in tests alone."""
     imports = _denckring_imports()
     assert imports, "the scan found no submodule import at all"
     public = [i for i in imports if i[2] in denckring.__all__]
     assert not public, f"import these from denckring: {public}"
-    unlisted = [i for i in imports if i[1] not in SUBMODULES]
+    named, tests_only = _listed_submodules()
+    unlisted = [i for i in imports if i[1] not in named]
     assert not unlisted, f"submodule imports CLAUDE.md does not list: {unlisted}"
+    in_src = [i for i in imports if i[1] in tests_only and i[0].startswith("src")]
+    assert not in_src, f"CLAUDE.md says these are for tests only: {in_src}"

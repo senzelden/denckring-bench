@@ -1,10 +1,12 @@
 """The shared letter metrics (spec D11): the frequency table, the Poisson interval, hits per 100
 words and the avoidance ratio, and where a lipogram run reports them."""
 
+import json
 import math
 import tomllib
 from pathlib import Path
 from string import ascii_lowercase
+from typing import Any
 
 import pytest
 from denckring import Report, Violation, check
@@ -22,11 +24,12 @@ from denckring_bench.letters import (
     letter_frequencies,
     letter_frequencies_version,
     letters_read,
-    poisson_interval,
+    table_version,
 )
 from denckring_bench.lipograms import FORBIDDEN_LETTER, LETTERS, PROCEDURE_ID
-from denckring_bench.manifest import Aggregates
+from denckring_bench.manifest import Aggregates, RunResult
 from denckring_bench.mint import Instance
+from denckring_bench.stats import poisson_interval, ratio_interval, wilson_interval
 from denckring_bench.templates import data_dir
 
 # --- the table ---------------------------------------------------------------------------------
@@ -49,6 +52,19 @@ def test_the_frequencies_cover_a_to_z_and_sum_to_about_one() -> None:
     assert sorted(frequencies) == list(ascii_lowercase)
     assert math.fsum(frequencies.values()) == pytest.approx(1, abs=1e-3)
     assert set(LETTERS) <= set(frequencies), "every letter a lipogram can forbid has a frequency"
+
+
+def test_the_version_is_the_tables_content_not_its_comments() -> None:
+    """Ruling R90: a comment, blank line or reordering leaves the version; a value moves it."""
+    text = data_dir().joinpath("letter_frequencies.toml").read_text(encoding="utf-8")
+    assert letter_frequencies_version() == table_version(text)
+    commented = "# a new comment\n\n" + text.replace("year = 2000", "year = 2000  # note")
+    assert table_version(commented) == table_version(text)
+    lines = text.splitlines()
+    first, second = lines.index("a = 0.08167"), lines.index("b = 0.01492")
+    lines[first], lines[second] = lines[second], lines[first]
+    assert table_version("\n".join(lines)) == table_version(text)
+    assert table_version(text.replace("a = 0.08167", "a = 0.08168")) != table_version(text)
 
 
 def test_expected_hits_are_letters_times_the_summed_frequency() -> None:
@@ -75,27 +91,15 @@ def test_a_report_without_the_letters_metric_is_an_error() -> None:
         letters_read(bare)
 
 
-# --- the Poisson interval ------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("count", "low", "high"),
-    # Garwood's exact 95% limits, as tabulated (e.g. Ulm 1990, Am. J. Epidemiol. 131(2)).
-    [(0, 0.0, 3.689), (1, 0.0253, 5.572), (10, 4.795, 18.390), (100, 81.36, 121.63)],
-)
-def test_the_interval_is_garwoods(count: int, low: float, high: float) -> None:
-    found = poisson_interval(count)
-    assert found == pytest.approx((low, high), abs=2e-3, rel=1e-4)
-
-
-def test_the_interval_holds_the_count_and_widens_with_confidence() -> None:
-    for count in (1, 7, 119, 4000):
-        low, high = poisson_interval(count)
-        assert low < count < high
-        wider = poisson_interval(count, confidence=0.99)
-        assert wider[0] < low and wider[1] > high
-    with pytest.raises(ValueError):
-        poisson_interval(-1)
+@pytest.mark.parametrize("value", [10.5, 0.25, -1.0])
+def test_a_letters_metric_that_is_no_count_is_refused_not_rounded(value: float) -> None:
+    """Ruling R91."""
+    odd = Report(
+        procedure=PROCEDURE_ID, satisfied=True, score=1.0, violations=[],
+        metrics={LETTERS_METRIC: value},
+    )  # fmt: skip
+    with pytest.raises(ValueError, match="no count"):
+        letters_read(odd)
 
 
 # --- the metrics --------------------------------------------------------------------------------
@@ -131,14 +135,34 @@ def test_the_metrics_pool_every_answer_passed_or_failed() -> None:
     assert metrics.expected_hits == pytest.approx(expected)
     assert metrics.avoidance_ratio == pytest.approx(1 - 6 / expected)
     low, high = poisson_interval(6)
-    assert metrics.hits_per_100_words_low == pytest.approx(100 * low / 300)
-    assert metrics.hits_per_100_words_high == pytest.approx(100 * high / 300)
+    assert metrics.hits_per_100_words_poisson_low == pytest.approx(100 * low / 300)
+    assert metrics.hits_per_100_words_poisson_high == pytest.approx(100 * high / 300)
+    by_answer = ratio_interval([0, 6], [200, 100])
+    assert by_answer is not None
+    assert metrics.hits_per_100_words_low == pytest.approx(max(0, 100 * by_answer[0]))
+    assert metrics.hits_per_100_words_high == pytest.approx(100 * by_answer[1])
+    share = ratio_interval([0, 6], [expected_hits(900, "e"), expected_hits(300, "t")])
+    assert share is not None
+    assert metrics.avoidance_ratio_low == pytest.approx(1 - share[1])
+    assert metrics.avoidance_ratio_high == pytest.approx(min(1, 1 - share[0]))
+
+
+def test_the_intervals_are_clipped_to_their_range() -> None:
+    """A rate never below 0, a ratio never above 1, even when the delta method crosses them."""
+    answers = [(_answer(5, 900), "e", 200)] + [(_answer(0, 900), "e", 200)] * 3
+    metrics = LetterAvoidance.from_answers(answers)
+    assert metrics.hits_per_100_words_low == 0
+    assert metrics.avoidance_ratio_high == 1
 
 
 def test_no_answers_give_no_rates() -> None:
     metrics = LetterAvoidance.from_answers([])
     assert metrics.hits_per_100_words is None and metrics.avoidance_ratio is None
     assert metrics.hits_per_100_words_low is None and metrics.hits_per_100_words_high is None
+    assert metrics.hits_per_100_words_poisson_low is None
+    one = LetterAvoidance.from_answers([(_answer(1, 900), "e", 200)])
+    assert one.hits_per_100_words_low is None and one.avoidance_ratio_low is None, "one unit"
+    assert one.hits_per_100_words_poisson_low is not None
 
 
 # --- the run ------------------------------------------------------------------------------------
@@ -166,6 +190,38 @@ def test_a_passing_run_has_ratio_one() -> None:
     assert metrics is not None and metrics.hits == 0 and metrics.avoidance_ratio == 1
 
 
+def test_a_lipogram_run_carries_the_wilson_interval_on_pass_at_1() -> None:
+    """Ruling R92: over the scored instances `pass_at_1` is over."""
+    for fake in (stray_letter_fake, witness_fake):
+        result = _run(fake, n=2)
+        agg = result.aggregates
+        passes = round((agg.pass_at_1 or 0) * agg.scored)
+        assert (agg.pass_at_1_low, agg.pass_at_1_high) == wilson_interval(passes, agg.scored)
+
+
+def _without(data: dict[str, Any], keys: tuple[str, ...]) -> dict[str, Any]:
+    return {k: v for k, v in data.items() if k not in keys}
+
+
+_NEW_AGGREGATES = ("letter_avoidance", "pass_at_1_low", "pass_at_1_high")
+
+
+def test_old_lipogram_aggregates_load_without_the_new_keys() -> None:
+    """Results written before spec D11 lack them: they load as `None`, are not recomputed, and
+    stay absent when written again."""
+    result = _run(stray_letter_fake)
+    data = json.loads(result.model_dump_json())
+    old = {**data, "aggregates": _without(data["aggregates"], _NEW_AGGREGATES)}
+    old["manifest"] = _without(data["manifest"], ("letter_frequencies_version",))
+    loaded = RunResult.model_validate(old)
+    assert loaded.aggregates.letter_avoidance is None and loaded.aggregates.pass_at_1_low is None
+    assert loaded.manifest.letter_frequencies_version is None
+    again = json.loads(loaded.model_dump_json())
+    assert not set(_NEW_AGGREGATES) & set(again["aggregates"])
+    bare = Aggregates.model_validate(old["aggregates"])
+    assert bare.letter_avoidance is None and bare.pass_at_1_high is None
+
+
 def test_the_aggregate_round_trips() -> None:
     aggregates = _run(stray_letter_fake).aggregates
     loaded = Aggregates.model_validate_json(aggregates.model_dump_json())
@@ -183,6 +239,9 @@ def test_the_summary_prints_hits_per_100_words_and_the_ratio(
     assert f"forbidden letters per 100 words={metrics.hits_per_100_words:.3f}" in out
     assert f"avoidance ratio={metrics.avoidance_ratio:.3f}" in out
     assert f"{metrics.hits} in {metrics.words} words" in out
+    low, high = result.aggregates.pass_at_1_low, result.aggregates.pass_at_1_high
+    assert low is not None and high is not None
+    assert f"pass@1 95% Wilson interval={low:.3f}-{high:.3f}" in out
 
 
 def test_a_constraints_summary_prints_no_letter_line(tmp_path: Path) -> None:
@@ -190,3 +249,4 @@ def test_a_constraints_summary_prints_no_letter_line(tmp_path: Path) -> None:
     result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert "per 100 words" not in result.output and "avoidance ratio" not in result.output
+    assert "Wilson" not in result.output

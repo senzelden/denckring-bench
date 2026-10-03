@@ -314,10 +314,12 @@ score@1 and strict per rung, keyed by the number of letters forbidden) and `mean
 the mean count of `forbidden_letter` violations over the round-0 scored answers the bench failed
 (a floor-only failure counts 0; the key is omitted when no answer failed). Both are omitted from
 every other suite's JSON. **Amended 2026-10-03 (D11, V1):** beside them goes `letter_avoidance`,
-D11's shared metrics over every round-0 scored answer: `hits_per_100_words` with its exact 95%
-Poisson interval (`_low`, `_high`), `avoidance_ratio`, and the sums they divide (`answers`,
-`words`, `hits`, `expected_hits`); omitted from every other suite's JSON, and absent from lipogram
-results written before it (not recomputed on load).
+D11's shared metrics over every round-0 scored answer: `hits_per_100_words` with its answer-level
+95% interval (`_low`, `_high`, R87) and Garwood's independence-assuming one (`_poisson_low`,
+`_poisson_high`), `avoidance_ratio` with its answer-level interval (R88), and the sums they divide
+(`answers`, `words`, `hits`, `expected_hits`); and `pass_at_1_low`, `pass_at_1_high`, pass@1's
+Wilson interval (R92). All are omitted from every other suite's JSON, and absent from lipogram
+results written before them (not recomputed on load).
 
 `repair@k` is built as a conversation (`--repair-rounds K`, default 0: single-turn). A scored
 answer the bench failed is repaired with feedback rendered from its `Report` and length verdict
@@ -852,6 +854,9 @@ all scored answers (with a Poisson interval) and the **avoidance ratio**, 1 − 
 where expected hits are the answer's letter count times the summed English frequency of the
 forbidden letters (a published letter-frequency table, cited in `data/letter_frequencies.toml`).
 The ratio is comparable across sets and has a meaningful zero (a model ignoring the constraint).
+The baseline is generic English by intent, not the model's own unconstrained prose: one fixed
+scale for every model and set, so the zero means the same for all; it is a comparable scale, not
+a calibrated probability (R88).
 D10's `mean_forbidden_hits` stays for comparison with earlier runs.
 
 **1. The length ladder (lipogram suite).** `--ladder size` (the default: D10, byte-identical) or
@@ -900,8 +905,8 @@ constraints (saturated or memorised; research round 2).
 **Built 2026-10-03 (V1: public imports, the shared metric).** `letters.py`,
 `data/letter_frequencies.toml`. For the lipogram suite: `Aggregates.letter_avoidance` (D5's
 amendment), the manifest's `letter_frequencies_version` (the table's hash; lipogram runs only,
-`None` for those written before it) and a summary line (hits per 100 words, interval, hits in
-words, avoidance ratio). The headline's Wilson interval is not built yet. Rulings:
+`None` for those written before it) and two summary lines (pass@1's Wilson interval; hits per
+100 words and the avoidance ratio with their answer-level intervals, hits in words). Rulings:
 - **R84, the tier rule stays on `meta.requires`.** `describe(pid).reading.determinacy` is public,
   but it reads `chimera`, `homosyntaxism` and `verbless_prose` (part-of-speech, tier A) as
   `heuristic`, so it is no tier rule. `Lang`, `Meta`, `get` and `all_procedures` now come from
@@ -914,7 +919,30 @@ words, avoidance ratio). The headline's Wilson interval is not built yet. Ruling
   letters are the checker's own `letters` metric (its folding: an accent one letter, `ß` two),
   held to the checker by a test; its words are the length verdict's. Every sum runs over all
   round-0 scored answers before dividing, passes included, so a long answer weighs more. The
-  interval is Garwood's exact one on the hit count, scaled by 100 / words.
+  interval is Garwood's exact one on the hit count, scaled by 100 / words (R87 adds the
+  answer-level one and keeps this as the independence-assuming bound).
+
+Fix round 1 (review of V1, 2026-10-03); intervals are in `stats.py`:
+- **R87, hits per 100 words get an answer-level interval.** Hits are overdispersed (variance 7.7
+  against a mean of 3.0 per answer, research round 2), so Garwood's interval, which takes every hit
+  as independent, is too narrow. `hits_per_100_words_low`/`_high` are now the ratio estimator's
+  delta-method interval with the answers as units, `n/(n-1) * sum((h_i - R w_i)^2) / W^2`
+  (deterministic; chosen over a seeded bootstrap), low end clipped at 0, `None` under two answers.
+  Garwood's stays as `_poisson_low`/`_high`, named the independence-assuming bound; the summary
+  prints the answer-level one. On the committed runs it is 1.5 to 7 times wider (Sonnet
+  1.08–1.94 against 1.25–1.81).
+- **R88, the generic-English baseline is the definition,** for the meaningful zero across models
+  (above). The ratio gets the same answer-level interval (`avoidance_ratio_low`/`_high`, high end
+  clipped at 1).
+- **R89, the import guard reads CLAUDE.md.** The allowed `denckring` submodules are the backticked
+  `denckring.<sub>` names in the first paragraph of "Upstream internals in use", and one named "in
+  tests only" may not appear in `src`.
+- **R90, the table's version is its content:** the parsed TOML as canonical JSON (sorted keys),
+  hashed, so a comment or reordering does not move it; a value or the citation does.
+- **R91, a `letters` metric that is no whole, non-negative number is refused** with an error, not
+  rounded.
+- **R92, pass@1's Wilson interval** (`stats.wilson_interval`, 95%, over the scored instances
+  `pass_at_1` is over) is built for the lipogram suite; later suites reuse it.
 
 ## Risks, stated rather than discovered later
 

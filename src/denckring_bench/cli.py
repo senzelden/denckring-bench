@@ -447,18 +447,20 @@ def _transform_summary(agg: Aggregates) -> None:
 
 
 def _lipogram_summary(agg: Aggregates) -> None:
-    """A lipogram run's breakdowns (spec D10): pass@1 by rung, the mean forbidden letters per
-    failed answer, hits per 100 words and the avoidance ratio (D11); its failure classes stay,
-    its shape (always `open`) does not."""
+    """A lipogram run's breakdowns (spec D10): pass@1 by rung and its Wilson interval, the mean
+    forbidden letters per failed answer, hits per 100 words and the avoidance ratio with their
+    answer-level intervals (D11); its failure classes stay, its shape (always `open`) does not."""
     sizes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in (agg.by_size or {}).items())
     typer.echo(f"pass@1 by size (scored/pass@1): {sizes or 'n/a'}")
+    typer.echo(f"pass@1 95% Wilson interval={_pct(agg.pass_at_1_low)}-{_pct(agg.pass_at_1_high)}")
     typer.echo(f"mean forbidden letters per failed answer={_pct(agg.mean_forbidden_hits)}")
     if (letters := agg.letter_avoidance) is not None:
         typer.echo(
             f"forbidden letters per 100 words={_pct(letters.hits_per_100_words)} "
-            f"(95% interval {_pct(letters.hits_per_100_words_low)}"
+            f"(95% interval by answer {_pct(letters.hits_per_100_words_low)}"
             f"-{_pct(letters.hits_per_100_words_high)}; {letters.hits} in {letters.words} words) "
-            f"avoidance ratio={_pct(letters.avoidance_ratio)}"
+            f"avoidance ratio={_pct(letters.avoidance_ratio)} "
+            f"({_pct(letters.avoidance_ratio_low)}-{_pct(letters.avoidance_ratio_high)})"
         )
     classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
     typer.echo(f"failure classes: {classes or 'none'}")

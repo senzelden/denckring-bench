@@ -1,0 +1,104 @@
+"""Intervals the suites' headline rates carry (spec D11, shared metric).
+
+- `wilson_interval`: a pass rate's (ruling R92).
+- `ratio_interval`: a ratio of sums over answers, `sum(x) / sum(d)`, with the answers as the
+  units (a cluster-robust delta-method interval, ruling R87): hits per word and the avoidance
+  ratio, whose hits cluster within answers.
+- `poisson_interval`: Garwood's exact interval on a count, which assumes every hit independent;
+  kept beside the cluster-robust one as the independence-assuming bound.
+"""
+
+import math
+from collections.abc import Callable, Sequence
+from statistics import NormalDist
+
+#: The confidence of every interval the bench reports.
+CONFIDENCE = 0.95
+
+
+def _z(confidence: float) -> float:
+    if not 0 < confidence < 1:
+        raise ValueError(f"a confidence is in (0, 1), not {confidence}")
+    return NormalDist().inv_cdf(1 - (1 - confidence) / 2)
+
+
+def wilson_interval(
+    successes: int, trials: int, confidence: float = CONFIDENCE
+) -> tuple[float, float] | None:
+    """Wilson's score interval on a binomial proportion; `None` with no trials."""
+    if not 0 <= successes <= trials:
+        raise ValueError(f"successes must be in 0..{trials}, not {successes}")
+    if trials == 0:
+        return None
+    z = _z(confidence)
+    p = successes / trials
+    scale = 1 + z * z / trials
+    centre = (p + z * z / (2 * trials)) / scale
+    half = z * math.sqrt(p * (1 - p) / trials + z * z / (4 * trials * trials)) / scale
+    # At 0 or n successes a bound is exactly 0 or 1; float rounding would leave it a hair off.
+    low = 0.0 if successes == 0 else max(0.0, centre - half)
+    high = 1.0 if successes == trials else min(1.0, centre + half)
+    return low, high
+
+
+def ratio_interval(
+    numerators: Sequence[float], denominators: Sequence[float], confidence: float = CONFIDENCE
+) -> tuple[float, float] | None:
+    """A delta-method interval on `sum(numerators) / sum(denominators)`, each pair one unit.
+
+    The variance is the ratio estimator's, `n / (n - 1) * sum((x_i - R d_i)^2) / D^2`, so it
+    counts how much the units differ rather than assuming every count inside one independent.
+    `None` with fewer than two units or a zero denominator. Unclipped: callers clip to their
+    range.
+    """
+    if len(numerators) != len(denominators):
+        raise ValueError("one numerator per denominator")
+    n = len(numerators)
+    total = math.fsum(denominators)
+    if n < 2 or total == 0:
+        return None
+    ratio = math.fsum(numerators) / total
+    spread = math.fsum((x - ratio * d) ** 2 for x, d in zip(numerators, denominators, strict=True))
+    error = math.sqrt(n / (n - 1) * spread) / total
+    z = _z(confidence)
+    return ratio - z * error, ratio + z * error
+
+
+def _poisson_cdf(k: int, mean: float) -> float:
+    """P(X <= k) for X ~ Poisson(mean)."""
+    if mean == 0:
+        return 1.0
+    log_mean = math.log(mean)
+    return math.fsum(math.exp(i * log_mean - mean - math.lgamma(i + 1)) for i in range(k + 1))
+
+
+def _solve(target: Callable[[float], float], low: float, high: float) -> float:
+    """The root of a decreasing `target` on [low, high], by bisection."""
+    for _ in range(200):
+        mid = (low + high) / 2
+        if target(mid) > 0:
+            low = mid
+        else:
+            high = mid
+        if high - low <= 1e-9 * max(1.0, high):
+            break
+    return (low + high) / 2
+
+
+def poisson_interval(count: int, confidence: float = CONFIDENCE) -> tuple[float, float]:
+    """The exact (Garwood) two-sided interval on a Poisson mean, given one observed `count`.
+
+    It assumes the events independent: for hits that cluster within answers it is too narrow.
+    """
+    if count < 0:
+        raise ValueError(f"a count is at least 0, not {count}")
+    _z(confidence)
+    tail = (1 - confidence) / 2
+    high_bound = count + 20 * math.sqrt(count + 1) + 20
+    # The upper limit: the mean at which P(X <= count) falls to the tail.
+    upper = _solve(lambda m: _poisson_cdf(count, m) - tail, 0.0, high_bound)
+    if count == 0:
+        return 0.0, upper
+    # The lower limit: the mean at which P(X >= count) rises to the tail.
+    lower = _solve(lambda m: tail - (1 - _poisson_cdf(count - 1, m)), 0.0, high_bound)
+    return lower, upper

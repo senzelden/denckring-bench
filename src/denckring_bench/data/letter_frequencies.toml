@@ -8,7 +8,8 @@
 # article (Lewand's percentages divided by 100). They sum to 0.99999, the source's rounding, and
 # are not renormalised.
 #
-# A run records this file's hash as `letter_frequencies_version`; avoidance ratios compare only
+# A run records the hash of this file's parsed content (comments aside) as
+# `letter_frequencies_version`; avoidance ratios compare only
 # across runs of one version.
 
 lang = "en"

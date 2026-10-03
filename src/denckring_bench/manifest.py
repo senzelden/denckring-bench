@@ -74,6 +74,7 @@ from denckring_bench.levels import BELOW_WORD_FLOOR, LengthVerdict, Level, Proof
 from denckring_bench.lipograms import FORBIDDEN_LETTER, LIPOGRAM_WORDS
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams
+from denckring_bench.stats import wilson_interval
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
 from denckring_bench.tiers import Exclusion
 from denckring_bench.upstream import BenchSource, UpstreamSource
@@ -565,6 +566,11 @@ class Aggregates(BaseModel):
     #: answer, with a Poisson interval, and the avoidance ratio; `None`, and omitted from the
     #: JSON, in another suite (and in lipogram results written before it existed).
     letter_avoidance: LetterAvoidance | None = None
+    #: The Wilson interval on `pass_at_1` at `stats.CONFIDENCE` (spec D11, ruling R92), over the
+    #: same scored instances; a lipogram run's only for now, `None` and omitted from the JSON in
+    #: every other suite and with nothing scored.
+    pass_at_1_low: float | None = None
+    pass_at_1_high: float | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
@@ -577,6 +583,8 @@ class Aggregates(BaseModel):
                 "by_size",
                 "mean_forbidden_hits",
                 "letter_avoidance",
+                "pass_at_1_low",
+                "pass_at_1_high",
             ),
         )
 
@@ -619,6 +627,12 @@ class Aggregates(BaseModel):
         transforms = any(_suite(r.instance) == "transforms" for r in records)
         lipograms = [r for r in records if _suite(r.instance) == "lipograms"]
         hits = [_forbidden_hits(r) for r in lipograms if _failed(r)]
+        scored = [r for r in lipograms if r.reports is not None]
+        wilson = (
+            wilson_interval(len(scored) - sum(_failed(r) for r in scored), len(scored))
+            if lipograms
+            else None
+        )
         fenced = [
             r for r in records if r.extraction is not None and r.extraction.status == "fenced"
         ]
@@ -664,6 +678,8 @@ class Aggregates(BaseModel):
             by_size=_group(lipograms, _size) if lipograms else None,
             mean_forbidden_hits=_rate(sum(hits), len(hits)),
             letter_avoidance=_letter_avoidance(lipograms) if lipograms else None,
+            pass_at_1_low=wilson[0] if wilson else None,
+            pass_at_1_high=wilson[1] if wilson else None,
         )
 
 
