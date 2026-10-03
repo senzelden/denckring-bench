@@ -36,6 +36,7 @@ from denckring_bench.prompts import (
     FEEDBACK_MODE_TEMPLATE_VERSION,
     FEEDBACK_MODES,
     FEEDBACK_TEMPLATE_VERSION,
+    LIPOGRAM_LENGTH_TEMPLATE_VERSION,
     MAX_FEEDBACK_VIOLATIONS,
     TRANSFORM_TEMPLATE_VERSION,
     FeedbackMode,
@@ -69,18 +70,78 @@ SHORT = LengthVerdict(words=75, floor=300, met=False)
 
 # --- the text, pinned to its version (D6-style guard) ----------------------------------------
 
+REPORT = _report([LETTER, LETTER, COUNT], score=0.5)
+SATISFIED = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
+ABOVE = LengthVerdict(words=99, floor=50, ceiling=55, met=False)
+#: A transform report: one violation placed, two of one rule unplaced (ruling R73).
+TRANSFORM = REPORT.model_copy(update={"violations": [LETTER, COUNT, COUNT]})
+
+
+def _shapes(mode: FeedbackMode) -> dict[str, str]:
+    """Every feedback shape in `mode`, the fence instruction left off: a single row with a
+    missed floor, one above its ceiling (the length ladder), a composite, a transform."""
+    texts = {
+        "floor": render_feedback(REPORT, "en", SHORT, mode),
+        "ceiling": render_feedback(SATISFIED, "en", ABOVE, mode),
+        "composite": render_composite_feedback([SATISFIED, REPORT], "en", SHORT, mode),
+        "transform": render_transform_feedback(TRANSFORM, "en", mode),
+    }
+    for text in texts.values():
+        assert text.endswith("\n\n" + FENCE)
+    return {shape: text.removesuffix("\n\n" + FENCE) for shape, text in texts.items()}
+
+
+def test_located_text_is_pinned_to_its_versions_for_every_shape() -> None:
+    """Ruling R113: `located` is every suite's feedback as it was, under its own versions; a
+    change to its text fails here, so it cannot move silently with the modes."""
+    assert (
+        FEEDBACK_TEMPLATE_VERSION,
+        LIPOGRAM_LENGTH_TEMPLATE_VERSION,
+        COMPOSITE_TEMPLATE_VERSION,
+        TRANSFORM_TEMPLATE_VERSION,
+        _shapes("located"),
+    ) == (
+        "5",
+        "1",
+        "1",
+        "4",
+        {
+            "floor": "A checker found that your text does not meet the constraint. Revise it.\n"
+            "Score: 0.125 (1.000 means the constraint is met).\n"
+            '- rule below_word_floor, found "75 words", expected "at least 300 words"\n'
+            '- rule letter, found "e", expected "no \'e\'", at character 3 of your text, '
+            "counting from 0\n"
+            '- rule letter, found "e", expected "no \'e\'", at character 3 of your text, '
+            "counting from 0\n"
+            '- rule count, expected "14 lines"',
+            "ceiling": "Your text meets the constraint but is too long. Revise it.\n"
+            "Score: 0.556 (1.000 means the constraint is met).\n"
+            '- rule above_word_ceiling, found "99 words", expected "at most 55 words"',
+            "composite": "A checker found that your text does not meet every constraint. "
+            "Revise it.\n"
+            "Score: 0.125 (1.000 means every constraint is met).\n"
+            '- rule below_word_floor, found "75 words", expected "at least 300 words"\n'
+            "Constraint 1: met.\n"
+            "Constraint 2: not met, score 0.500.\n"
+            '- rule letter, found "e", expected "no \'e\'", at character 3 of your text, '
+            "counting from 0\n"
+            '- rule letter, found "e", expected "no \'e\'", at character 3 of your text, '
+            "counting from 0\n"
+            '- rule count, expected "14 lines"',
+            "transform": "A checker found that your text does not follow the rule. Revise it.\n"
+            "Score: 0.500 (1.000 means the rule is followed exactly).\n"
+            "- rule letter, at character 3 of your text, counting from 0\n"
+            "- rule count (2 times, no position given)",
+        },
+    ), (
+        "located feedback changed: bump its version (FEEDBACK, LIPOGRAM_LENGTH, COMPOSITE or "
+        "TRANSFORM_TEMPLATE_VERSION) and update this pin"
+    )
+    assert FEEDBACK_MODES[0] == "located"
+
 
 def test_count_and_blind_text_is_pinned_to_its_version() -> None:
-    report = _report([LETTER, LETTER, COUNT], score=0.5)
-    met = Report(procedure="tautogram", satisfied=True, score=1.0, violations=[])
-    assert (
-        FEEDBACK_MODE_TEMPLATE_VERSION,
-        _FEEDBACK_MODES,
-        render_feedback(report, "en", SHORT, "count"),
-        render_transform_feedback(report, "en", "count"),
-        render_composite_feedback([met, report], "en", SHORT, "count"),
-        render_feedback(report, "en", SHORT, "blind"),
-    ) == (
+    assert (FEEDBACK_MODE_TEMPLATE_VERSION, _FEEDBACK_MODES, _shapes("count")) == (
         "1",
         {
             "en": {
@@ -92,77 +153,83 @@ def test_count_and_blind_text_is_pinned_to_its_version() -> None:
                 "count_many": "- rule {rule}: {count} violations",
             }
         },
-        "A checker found that your text does not meet the constraint. Revise it.\n"
-        "Score: 0.125 (1.000 means the constraint is met).\n"
-        "- rule below_word_floor: 1 violation\n"
-        "- rule letter: 2 violations\n"
-        "- rule count: 1 violation\n"
-        "\n" + FENCE,
-        "A checker found that your text does not follow the rule. Revise it.\n"
-        "Score: 0.500 (1.000 means the rule is followed exactly).\n"
-        "- rule letter: 2 violations\n"
-        "- rule count: 1 violation\n"
-        "\n" + FENCE,
-        "A checker found that your text does not meet every constraint. Revise it.\n"
-        "Score: 0.125 (1.000 means every constraint is met).\n"
-        "- rule below_word_floor: 1 violation\n"
-        "Constraint 1: met.\n"
-        "Constraint 2: not met, score 0.500.\n"
-        "- rule letter: 2 violations\n"
-        "- rule count: 1 violation\n"
-        "\n" + FENCE,
-        BLIND + "\n\n" + FENCE,
+        {
+            "floor": "A checker found that your text does not meet the constraint. Revise it.\n"
+            "Score: 0.125 (1.000 means the constraint is met).\n"
+            "- rule below_word_floor: 1 violation\n"
+            "- rule count: 1 violation\n"
+            "- rule letter: 2 violations",
+            "ceiling": "Your text meets the constraint but is too long. Revise it.\n"
+            "Score: 0.556 (1.000 means the constraint is met).\n"
+            "- rule above_word_ceiling: 1 violation",
+            "composite": "A checker found that your text does not meet every constraint. "
+            "Revise it.\n"
+            "Score: 0.125 (1.000 means every constraint is met).\n"
+            "- rule below_word_floor: 1 violation\n"
+            "Constraint 1: met.\n"
+            "Constraint 2: not met, score 0.500.\n"
+            "- rule count: 1 violation\n"
+            "- rule letter: 2 violations",
+            "transform": "A checker found that your text does not follow the rule. Revise it.\n"
+            "Score: 0.500 (1.000 means the rule is followed exactly).\n"
+            "- rule count: 2 violations\n"
+            "- rule letter: 1 violation",
+        },
     ), "count or blind feedback changed: bump FEEDBACK_MODE_TEMPLATE_VERSION and update this pin"
+    assert set(_shapes("blind").values()) == {BLIND}
 
 
-def test_located_is_the_default_and_its_versions_do_not_move() -> None:
-    """Ruling R113: the modes are versioned apart, so located text and its versions stay."""
-    assert (FEEDBACK_TEMPLATE_VERSION, TRANSFORM_TEMPLATE_VERSION, COMPOSITE_TEMPLATE_VERSION) == (
-        "5",
-        "4",
-        "1",
-    )
-    report = _report([LETTER, COUNT])
-    met = Report(procedure="tautogram", satisfied=True, score=1.0, violations=[])
-    for length in (None, SHORT):
-        assert render_feedback(report, "en", length) == render_feedback(
-            report, "en", length, "located"
-        )
-        assert render_composite_feedback([report, met], "en", length) == (
-            render_composite_feedback([report, met], "en", length, "located")
-        )
-    assert render_transform_feedback(report, "en") == render_transform_feedback(
-        report, "en", "located"
-    )
-    assert FEEDBACK_MODES[0] == "located"
+def test_count_reuses_the_located_lead_score_and_constraint_lines() -> None:
+    """Spec D11 §4: `count` differs from `located` only in its violation lines. Its lead, score
+    and a composite's constraint lines are located's, under located's versions (ruling R113)."""
+    located, count = _shapes("located"), _shapes("count")
+
+    def kept(text: str) -> list[str]:
+        lines = text.split("\n")
+        return lines[:2] + [line for line in lines[2:] if line.startswith("Constraint ")]
+
+    for shape in located:
+        assert kept(count[shape]) == kept(located[shape]), shape
+        assert len(kept(count[shape])) >= 2
+    assert [line for line in kept(count["composite"]) if line.startswith("Constraint")] == [
+        "Constraint 1: met.",
+        "Constraint 2: not met, score 0.500.",
+    ]
 
 
 def test_blind_is_one_text_for_every_suite_and_failure() -> None:
     report = _report([LETTER])
-    satisfied = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
-    above = LengthVerdict(words=99, floor=50, ceiling=55, met=False)
     texts = {
         render_feedback(report, "en", None, "blind"),
-        render_feedback(satisfied, "en", SHORT, "blind"),
-        render_feedback(satisfied, "en", above, "blind"),
+        render_feedback(SATISFIED, "en", SHORT, "blind"),
+        render_feedback(SATISFIED, "en", ABOVE, "blind"),
         render_transform_feedback(report, "en", "blind"),
-        render_composite_feedback([report, satisfied], "en", SHORT, "blind"),
+        render_composite_feedback([report, SATISFIED], "en", SHORT, "blind"),
     }
     assert texts == {BLIND + "\n\n" + FENCE}
     assert is_feedback(BLIND + "\n\n" + FENCE)
 
 
 def test_count_states_a_missed_window_as_its_rule_and_names_the_words_never() -> None:
-    satisfied = Report(procedure="lipogram", satisfied=True, score=1.0, violations=[])
-    short = render_feedback(satisfied, "en", SHORT, "count").splitlines()
+    short = render_feedback(SATISFIED, "en", SHORT, "count").splitlines()
     assert short[0] == "Your text meets the constraint but is too short. Revise it."
     assert short[2] == "- rule below_word_floor: 1 violation"
-    above = LengthVerdict(words=99, floor=50, ceiling=55, met=False)
-    long = render_feedback(satisfied, "en", above, "count").splitlines()
+    long = render_feedback(SATISFIED, "en", ABOVE, "count").splitlines()
     assert long[0] == "Your text meets the constraint but is too long. Revise it."
     assert long[2] == "- rule above_word_ceiling: 1 violation"
     assert not any("99" in line or "75" in line for line in short[2:] + long[2:])
     assert is_feedback("\n".join(short)) and is_feedback("\n".join(long))
+
+
+def test_count_lists_rules_sorted_whatever_order_they_fired_in() -> None:
+    """Review M5: the order says nothing of where in the text a rule fired."""
+    rules = ["zeta", "alpha", "mu", "alpha"]
+    violations = [Violation(rule=r, found="", expected="") for r in rules]
+    forward = render_feedback(_report(violations), "en", SHORT, "count")
+    backward = render_feedback(_report(violations[::-1]), "en", SHORT, "count")
+    assert forward == backward
+    listed = [line.split(":")[0] for line in forward.splitlines() if line.startswith("- ")]
+    assert listed == ["- rule below_word_floor", "- rule alpha", "- rule mu", "- rule zeta"]
 
 
 @pytest.mark.parametrize("rules", [1, MAX_FEEDBACK_VIOLATIONS, MAX_FEEDBACK_VIOLATIONS + 5])
@@ -173,9 +240,8 @@ def test_count_lines_are_capped_and_the_rest_counted(rules: int) -> None:
         render_transform_feedback(report, "en", "count"),
     ):
         listed = [line for line in text.splitlines() if line.startswith("- ")]
-        assert listed == [
-            f"- rule r{i}: 2 violations" for i in range(min(rules, MAX_FEEDBACK_VIOLATIONS))
-        ]
+        names = sorted(f"r{i}" for i in range(rules))[:MAX_FEEDBACK_VIOLATIONS]
+        assert listed == [f"- rule {name}: 2 violations" for name in names]
         hidden = rules - len(listed)
         assert (f"... and {hidden} more" in text.splitlines()) == (hidden > 0)
 
@@ -343,17 +409,34 @@ def test_a_model_that_needs_locations_repairs_only_under_located_feedback(
 # --- format repairs, the manifest, the run and the CLI ---------------------------------------
 
 
-@pytest.mark.parametrize("mode", FEEDBACK_MODES)
-def test_format_repairs_are_the_same_in_every_mode(mode: FeedbackMode) -> None:
+FORMAT_FAULTS = {"ambiguous": "```\nnever closed", "empty": "```\n\n```"}
+
+
+def _format_chain(mode: FeedbackMode, status: str) -> list[str]:
+    """The repair prompts of a two-round chain in `mode`: a first answer the checker fails, then
+    answers with the format fault `status`, so the second round is a format repair."""
     rows = lipogram_rows("en")[0]
-    model = FakeModel(lambda p: "```\nnever closed")
+    fault = FORMAT_FAULTS[status]
+    model = FakeModel(lambda p: fault if is_feedback(p) else "```\nA plain little text.\n```")
     result = run(
         rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=1, excluded=[],
-        clock=lambda: CLOCK, repair_rounds=1, suite="lipograms", feedback=mode,
+        clock=lambda: CLOCK, repair_rounds=2, suite="lipograms", feedback=mode,
     )  # fmt: skip
     (record,) = result.records
-    assert [a.prompt for a in record.repairs] == [render_format_feedback("ambiguous", "en")]
-    assert record.repairs[0].prompt.startswith(_FORMAT_FEEDBACK["en"]["ambiguous"])
+    assert record.repairs[1].extraction is not None
+    assert record.repairs[1].extraction.status == status
+    return [a.prompt for a in record.repairs]
+
+
+@pytest.mark.parametrize("status", sorted(FORMAT_FAULTS))
+def test_format_repairs_are_the_same_in_every_mode(status: str) -> None:
+    """Review M3: a format repair after a score repair is the format message in every mode;
+    only the score repair before it differs."""
+    chains = {mode: _format_chain(mode, status) for mode in FEEDBACK_MODES}
+    message = render_format_feedback("ambiguous" if status == "ambiguous" else "empty", "en")
+    assert {chain[1] for chain in chains.values()} == {message}
+    assert message.startswith(_FORMAT_FEEDBACK["en"][status])
+    assert len({chain[0] for chain in chains.values()}) == len(FEEDBACK_MODES)
 
 
 def test_a_located_run_records_no_mode_and_its_json_gains_no_key() -> None:
@@ -427,7 +510,7 @@ def test_cli_runs_a_mode_and_names_it_in_the_summary(tmp_path: Path) -> None:
     assert RunResult.load(out).manifest.feedback_mode == "blind"
     located = CliRunner().invoke(app, [*args, "--out", str(tmp_path / "located.json")])
     assert located.exit_code == 0, located.output
-    assert "feedback=located repair@0=" in located.output
+    assert "repair@0=" in located.output and "feedback=" not in located.output
 
 
 @pytest.mark.parametrize(

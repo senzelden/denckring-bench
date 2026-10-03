@@ -32,7 +32,7 @@ from denckring_bench.models import (
     SamplingParams,
 )
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
-from denckring_bench.run import Origin, plan_instances, run
+from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
 from denckring_bench.upstream import upstream_source
@@ -237,6 +237,14 @@ def run_command(
             "number of violations per rule; blind: only that the text fails the task."
         ),
     ] = "located",
+    first_answers: Annotated[
+        Path | None,
+        typer.Option(
+            help="With --repair-rounds: a saved result of the same model and settings whose "
+            "first answers are replayed (no round-0 calls) and re-graded; only repairs are "
+            "asked for. Anthropic replays them as text, without their thinking."
+        ),
+    ] = None,
     compose: Annotated[
         int,
         typer.Option(
@@ -288,6 +296,17 @@ def run_command(
     if checked_feedback != "located" and not repair_rounds:
         # Spec D11 §4: a single-turn run sends no feedback, so the mode would do nothing.
         raise typer.BadParameter("needs --repair-rounds", param_hint="--feedback")
+    saved: RunResult | None = None
+    if first_answers is not None:
+        if not repair_rounds:
+            # Ruling R116: replayed first answers ask for nothing but repairs.
+            raise typer.BadParameter("needs --repair-rounds", param_hint="--first-answers")
+        try:
+            saved = RunResult.load(first_answers)
+        except (OSError, ValueError) as error:
+            raise typer.BadParameter(
+                f"cannot load: {error}", param_hint="--first-answers"
+            ) from error
     transforms = checked_suite == "transforms"
     lipograms = checked_suite == "lipograms"
     chronogram = checked_suite == "chronogram"
@@ -470,24 +489,30 @@ def run_command(
             err=True,
         )
         raise typer.Exit(2)
-    result = run(
-        rows,
-        client,
-        params,
-        lang=checked_lang,
-        seed=seed,
-        n=n,
-        origin=origin,
-        limit=limit,
-        excluded=excluded,
-        journal=journal,
-        repair_rounds=repair_rounds,
-        level=checked_level,
-        compose=compose,
-        suite=checked_suite,
-        ladder=checked_ladder,
-        feedback=checked_feedback,
-    )
+    try:
+        result = run(
+            rows,
+            client,
+            params,
+            lang=checked_lang,
+            seed=seed,
+            n=n,
+            origin=origin,
+            limit=limit,
+            excluded=excluded,
+            journal=journal,
+            repair_rounds=repair_rounds,
+            level=checked_level,
+            compose=compose,
+            suite=checked_suite,
+            ladder=checked_ladder,
+            feedback=checked_feedback,
+            first_answers=saved,
+        )
+    except FirstAnswersMismatch as error:
+        # Raised before any model call and before the journal is opened: nothing written.
+        typer.echo(f"error: --first-answers {first_answers}: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
     result.write(path)
     journal.unlink()
     _summary(result, path)
@@ -719,9 +744,11 @@ def _summary(result: RunResult, path: Path) -> None:
     if result.manifest.repair_rounds:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
         strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))
+        # Spec D11 §4: a count or blind run names its mode; a located run prints as before.
+        mode = result.manifest.feedback_mode
         typer.echo(
-            f"feedback={result.manifest.feedback} "
-            f"{rates or 'repair@k=n/a'} {strict} repairs={agg.repairs} "
+            ("" if mode is None else f"feedback={mode} ")
+            + f"{rates or 'repair@k=n/a'} {strict} repairs={agg.repairs} "
             f"repair unscored={agg.repair_unscored} repair truncated={agg.repair_truncated}"
         )
     typer.echo(f"wrote {path}")

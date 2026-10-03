@@ -401,7 +401,7 @@ def render_feedback(
     lead = text["lead"] if not report.satisfied else ceiling.get("ceiling_lead", text["floor_lead"])
     lines = [lead, text["score"].format(score=_score(report, length))]
     if mode == "count":
-        lines += _count_lines(lang, [*_length_rules(length), *_rules(report)])
+        lines += _count_lines(lang, _rules(report), first=_length_rules(length))
         return "\n".join(lines) + f"\n\n{instruction}"
     if length is not None and above:
         lines.append(_ceiling_violation_line(length, text, ceiling))
@@ -433,16 +433,19 @@ def _length_rules(length: LengthVerdict | None) -> list[str]:
     return [] if rule is None else [rule]
 
 
-def _count_lines(lang: Lang, rules: Iterable[str]) -> list[str]:
-    """One line per rule with its number of violations, in order of first appearance, at most
-    `MAX_FEEDBACK_VIOLATIONS` lines, then the rest counted (spec D11 §4)."""
+def _count_lines(lang: Lang, rules: Iterable[str], first: Sequence[str] = ()) -> list[str]:
+    """One line per rule with its number of violations: the bench's window rule `first` (so the
+    cap never hides it), then the checker's rules sorted, so the order says nothing of where in
+    the text a rule fired (spec D11 §4). At most `MAX_FEEDBACK_VIOLATIONS` lines, then the rest
+    counted."""
     text = _mode_text(lang)
     counts = Counter(rules)
+    ordered = [(rule, 1) for rule in first] + sorted(counts.items())
     lines = [
         text["count_one"].format(rule=rule)
         if count == 1
         else text["count_many"].format(rule=rule, count=count)
-        for rule, count in counts.items()
+        for rule, count in ordered
     ]
     shown = lines[:MAX_FEEDBACK_VIOLATIONS]
     if hidden := len(lines) - len(shown):
@@ -509,7 +512,7 @@ def render_composite_feedback(
     lead = composite["floor_lead"] if satisfied else composite["lead"]
     lines = [lead, composite["score"].format(score=_score(reports, length))]
     if mode == "count":
-        lines += _count_lines(lang, _length_rules(length))
+        lines += _count_lines(lang, (), first=_length_rules(length))
     elif length is not None and not length.met:
         lines.append(_floor_violation_line(length, text))
     for number, report in enumerate(reports, start=1):

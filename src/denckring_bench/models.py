@@ -24,7 +24,7 @@ from typing import Any, Literal, Protocol, TypeVar, cast
 import anthropic
 import httpx2
 from anthropic.lib.streaming import MessageStreamManager
-from anthropic.types import ContentBlock, Message, MessageParam
+from anthropic.types import ContentBlock, Message, MessageParam, TextBlock
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
@@ -535,6 +535,21 @@ def _ollama_replay(turn: Turn) -> _OllamaReplay:
             "a conversation must be continued by the model that produced it"
         )
     return turn.replay
+
+
+def replay_turn(backend: Backend, prompt: str, completion: Completion) -> Turn:
+    """A saved first answer as a turn its backend can continue (spec D11 §4, ruling R116).
+
+    An Ollama answer is replayed faithfully: its `content`, which is its text, thinking never
+    being replayed there (R58). An Anthropic answer is replayed as one text block: the saved
+    record keeps no content blocks, so the first answer's thinking is dropped and the
+    conversation differs from a live chain (R32). A fake needs nothing.
+    """
+    if backend.name == "anthropic":
+        return Turn(prompt, completion, replay=[TextBlock(type="text", text=completion.text)])
+    if backend.name == "ollama":
+        return Turn(prompt, completion, replay=_OllamaReplay(completion.text))
+    return Turn(prompt, completion)
 
 
 class FakeModel:

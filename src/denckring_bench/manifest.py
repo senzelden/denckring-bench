@@ -72,12 +72,15 @@ run omits the first three, and that aggregate, from the JSON.
 **Feedback modes** (spec D11 §4). A run's repair rounds give `located` feedback (D5's) unless
 its manifest records `feedback_mode` `count` or `blind`, with `feedback_mode_template_version`;
 a located run omits both from the JSON. One run has one mode, so its `repair_at_k` is that
-mode's (`Manifest.feedback`); the modes compare across runs.
+mode's (`Manifest.feedback`); the modes compare across runs, exactly over one set of first
+answers when each replays them from a saved run (`first_answers_from`, ruling R116).
 
 `InstanceRecord` lives here rather than in `run.py` so the data layer does not import the loop;
 `run.py` re-exports it.
 """
 
+import hashlib
+import json
 import math
 import statistics
 from collections import Counter
@@ -271,6 +274,32 @@ class InstanceRecord(BaseModel):
         return _graded(self.report, self.component_reports)
 
 
+class FirstAnswers(BaseModel):
+    """Where a replayed run's first answers came from (spec D11 §4, ruling R116)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The source run's `model_id` and `started_at`.
+    model_id: str
+    started_at: str
+    #: SHA-256 of the source's records as canonical JSON (`records_digest`).
+    records_sha256: str
+    #: `dropped` when the backend's replay leaves out the first answer's thinking (Anthropic);
+    #: `None`, and omitted from the JSON, when nothing is dropped (Ollama never replays
+    #: thinking, R58; a fake has none).
+    thinking: Literal["dropped"] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _omit_none(handler(self), ("thinking",))
+
+
+def records_digest(records: Sequence["InstanceRecord"]) -> str:
+    """SHA-256 of `records` as canonical JSON (sorted keys), the source a replay names."""
+    data = [record.model_dump(mode="json") for record in records]
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
 class Manifest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -321,6 +350,10 @@ class Manifest(BaseModel):
     #: `prompts.FEEDBACK_MODE_TEMPLATE_VERSION`, the `count` and `blind` text; with
     #: `feedback_mode` only.
     feedback_mode_template_version: str | None = None
+    #: The saved run whose first answers this run's round 0 copies and re-grades instead of
+    #: calling the model (spec D11 §4, ruling R116); `None`, and omitted from the JSON, for a run
+    #: that asked for its own. Needs `repair_rounds`.
+    first_answers_from: FirstAnswers | None = None
     #: `mint.word_source(lang, level)`; `None` for a fixture run, which draws no words.
     word_source: str | None
     limit: int | None
@@ -410,6 +443,8 @@ class Manifest(BaseModel):
             raise ValueError("feedback_mode and feedback_mode_template_version go together")
         if self.feedback_mode is not None and not self.repair_rounds:
             raise ValueError(f"feedback {self.feedback_mode} needs repair rounds")
+        if self.first_answers_from is not None and not self.repair_rounds:
+            raise ValueError("replayed first answers need repair rounds")
         if self.suite is not None and self.compose is not None:
             raise ValueError(f"{self.suite} are not composed (spec D9, D10)")
         if self.suite == "lipograms" and self.level != "easy":
@@ -473,6 +508,7 @@ class Manifest(BaseModel):
 _OPTIONAL_MANIFEST_FIELDS = (
     "feedback_mode",
     "feedback_mode_template_version",
+    "first_answers_from",
     "compose",
     "composition_version",
     "composite_template_version",

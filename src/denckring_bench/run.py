@@ -77,6 +77,7 @@ from denckring_bench.lipograms import PROCEDURE_ID as LIPOGRAM_ID
 from denckring_bench.lipograms import word_source as lipogram_word_source
 from denckring_bench.manifest import (
     Aggregates,
+    FirstAnswers,
     InstanceRecord,
     Manifest,
     RepairAttempt,
@@ -85,10 +86,18 @@ from denckring_bench.manifest import (
     floor_of,
     passed,
     provenance_of,
+    records_digest,
     run_provenance,
 )
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
-from denckring_bench.models import Completion, Model, ModelCallError, SamplingParams, Turn
+from denckring_bench.models import (
+    Completion,
+    Model,
+    ModelCallError,
+    SamplingParams,
+    Turn,
+    replay_turn,
+)
 from denckring_bench.prompts import (
     CHRONOGRAM_TEMPLATE_VERSION,
     COMPOSITE_TEMPLATE_VERSION,
@@ -343,6 +352,19 @@ def _attempt(
         turn = model.converse(tuple(history), prompt, params=params, seed=call_seed(task))
     except (anthropic.APIError, ModelCallError) as exc:  # rulings R22, R54: this instance's
         error = f"{type(exc).__name__}: {exc}"
+    return _graded_attempt(task, turn, error)
+
+
+def _replayed(task: Task, model: Model, prompt: str, source: InstanceRecord) -> Attempt:
+    """A saved first answer as this run's round 0 (ruling R116): no call; its completion as the
+    source recorded it, extracted and graded afresh, as a turn `model`'s backend can continue."""
+    if source.completion is None:
+        return None, source.error, None, None, None
+    return _graded_attempt(task, replay_turn(model.backend, prompt, source.completion), None)
+
+
+def _graded_attempt(task: Task, turn: Turn | None, error: str | None) -> Attempt:
+    """An answer (or a failed call) extracted, checked and measured against any floor."""
     extraction = None
     reports = None
     length = None
@@ -403,11 +425,16 @@ def _chain(
     params: SamplingParams,
     repair_rounds: int,
     feedback_mode: FeedbackMode = "located",
+    source: InstanceRecord | None = None,
 ) -> Chain:
     """The first prompt, its attempt, and the repair rounds that followed (spec D5), their
-    score feedback in `feedback_mode` (spec D11 §4)."""
+    score feedback in `feedback_mode` (spec D11 §4). With `source`, the first attempt is its
+    saved answer, replayed (ruling R116)."""
     prompt = render_prompt(task)
-    first = _attempt(task, model, [], prompt, params)
+    if source is None:
+        first = _attempt(task, model, [], prompt, params)
+    else:
+        first = _replayed(task, model, prompt, source)
     turn, _, extraction, reports, length = first
     history = [] if turn is None else [turn]
     repairs: list[RepairAttempt] = []
@@ -456,9 +483,10 @@ def run_instance(
     *,
     repair_rounds: int = 0,
     feedback: FeedbackMode = "located",
+    source: InstanceRecord | None = None,
 ) -> InstanceRecord:
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
-        instance, model, params, repair_rounds, feedback
+        instance, model, params, repair_rounds, feedback, source
     )
     shape, proof = _shape_and_proof(instance)
     return InstanceRecord(
@@ -501,11 +529,12 @@ def run_composite(
     *,
     repair_rounds: int = 0,
     feedback: FeedbackMode = "located",
+    source: InstanceRecord | None = None,
 ) -> InstanceRecord:
     """A composite's chain and record (spec D8): graded by every component's checker and the
     composite floor; its row fields describe the composite (`InstanceRecord`)."""
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
-        composite, model, params, repair_rounds, feedback
+        composite, model, params, repair_rounds, feedback, source
     )
     shapes = [recorded_shape(pid) for pid in composite.procedure_ids]
     return InstanceRecord(
@@ -533,14 +562,18 @@ def run_task(
     *,
     repair_rounds: int = 0,
     feedback: FeedbackMode = "located",
+    source: InstanceRecord | None = None,
 ) -> InstanceRecord:
-    """`run_instance` or `run_composite`, by the task's kind."""
+    """`run_instance` or `run_composite`, by the task's kind; with `source`, its first answer
+    replayed (ruling R116)."""
+    options: dict[str, Any] = {
+        "repair_rounds": repair_rounds,
+        "feedback": feedback,
+        "source": source,
+    }
     if isinstance(task, Composite):
-        return run_composite(
-            task, rows, model, params, repair_rounds=repair_rounds, feedback=feedback
-        )
-    row = rows[task.procedure_id]
-    return run_instance(task, row, model, params, repair_rounds=repair_rounds, feedback=feedback)
+        return run_composite(task, rows, model, params, **options)
+    return run_instance(task, rows[task.procedure_id], model, params, **options)
 
 
 def _utc_now() -> datetime:
@@ -579,6 +612,7 @@ def run(
     suite: Suite = "constraints",
     ladder: Ladder = "size",
     feedback: FeedbackMode = "located",
+    first_answers: RunResult | None = None,
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -593,6 +627,11 @@ def run(
     `"chronogram"` the chronogram suite over its one row (D11 §2), `"vigilance"` the vigilance
     suite over its rows (D11 §3). `feedback` is the score feedback's mode (D11 §4); a mode
     other than `located` needs repair rounds, since a single-turn run sends no feedback.
+
+    With `first_answers`, a saved run of the same model, settings and plan, round 0 makes no
+    call: each instance's first answer is the source record's, replayed and graded afresh, and
+    only repairs are asked for (ruling R116). Every precondition is checked before any call
+    (`FirstAnswersMismatch`). It needs repair rounds.
     """
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
@@ -602,6 +641,8 @@ def run(
         raise ValueError(f"feedback must be one of {FEEDBACK_MODES}, not {feedback!r}")
     if feedback != "located" and not repair_rounds:
         raise ValueError(f"feedback {feedback} needs repair rounds: no feedback is sent without")
+    if first_answers is not None and not repair_rounds:
+        raise ValueError("replayed first answers need repair rounds: nothing else is asked")
     if repair_rounds and lang not in FEEDBACK_LANGS:
         # Before any model call: failing at the first repair would waste the answers paid for.
         raise ValueError(f"no feedback template for language {lang!r}")
@@ -701,7 +742,20 @@ def run(
             chronogram_constants=chronogram_constants() if chronogram else None,
             vigilance_template_version=VIGILANCE_TEMPLATE_VERSION if vigilance else None,
             vigilance_constants=vigilance_constants() if vigilance else None,
+            first_answers_from=replay,
         )
+
+    replay = None
+    sources: list[InstanceRecord | None] = [None] * len(plan)
+    if first_answers is not None:
+        replay = FirstAnswers(
+            model_id=first_answers.manifest.model_id,
+            started_at=first_answers.manifest.started_at,
+            records_sha256=records_digest(first_answers.records),
+            thinking="dropped" if model.backend.name == "anthropic" else None,
+        )
+        # Before the first model call (and before the journal): a mismatch costs nothing.
+        sources = list(_first_answers(first_answers, manifest(fallback_provenance), plan))
 
     records: list[InstanceRecord] = []
     with ExitStack() as stack:
@@ -710,9 +764,15 @@ def run(
             sink = stack.enter_context(journal.open("x", encoding="utf-8"))
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
-        for instance in plan:
+        for instance, source in zip(plan, sources, strict=True):
             record = run_task(
-                instance, by_id, model, params, repair_rounds=repair_rounds, feedback=feedback
+                instance,
+                by_id,
+                model,
+                params,
+                repair_rounds=repair_rounds,
+                feedback=feedback,
+                source=source,
             )
             records.append(record)
             if sink is not None:
@@ -724,3 +784,56 @@ def run(
         excluded=excluded,
         records=records,
     )
+
+
+class FirstAnswersMismatch(ValueError):
+    """A saved run cannot give this run its first answers (ruling R116)."""
+
+
+#: Manifest fields a replayed run may differ from its source in (ruling R116): the repair
+#: settings, the run's own time and environment, the provenance its re-grading records, and
+#: tables that change aggregates but not an answer. Every other field must be equal.
+REPLAY_MAY_DIFFER = frozenset(
+    {
+        "repair_rounds",
+        "feedback_template_version",
+        "feedback_mode",
+        "feedback_mode_template_version",
+        "first_answers_from",
+        "limit",
+        "started_at",
+        "python_version",
+        "upstream_source",
+        "bench_source",
+        "denckring_provenance",
+        "taxonomy_version",
+        "letter_frequencies_version",
+    }
+)
+
+
+def _first_answers(
+    source: RunResult, manifest: Manifest, plan: Sequence[Task]
+) -> list[InstanceRecord]:
+    """The source record of each planned instance, after checking the source fits this run:
+    the same model, settings and versions (`REPLAY_MAY_DIFFER` aside), a record for every
+    planned instance, in plan order, with this run's instance and prompt."""
+    ours = manifest.model_dump(mode="json")
+    theirs = source.manifest.model_dump(mode="json")
+    if differ := sorted(
+        key
+        for key in ours.keys() | theirs.keys()
+        if key not in REPLAY_MAY_DIFFER and ours.get(key) != theirs.get(key)
+    ):
+        raise FirstAnswersMismatch(f"the saved run differs from this one in {', '.join(differ)}")
+    if len(source.records) < len(plan):
+        raise FirstAnswersMismatch(
+            f"the saved run has {len(source.records)} records, this run plans {len(plan)}"
+        )
+    records = source.records[: len(plan)]
+    for index, (task, record) in enumerate(zip(plan, records, strict=True)):
+        if record.instance != task or record.prompt != render_prompt(task):
+            raise FirstAnswersMismatch(
+                f"the saved run's record {index} is not this run's instance {index} or its prompt"
+            )
+    return records

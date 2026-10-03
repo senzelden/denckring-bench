@@ -1,0 +1,325 @@
+"""Replayed first answers (spec D11 §4, ruling R116): repairs in any feedback mode over the same
+saved round 0. FakeModel only, no network."""
+
+import json
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from anthropic.types import TextBlock
+from typer.testing import CliRunner
+
+from denckring_bench.cli import app
+from denckring_bench.composition import Task
+from denckring_bench.fakes import LocatingFake, locating_fake, stray_letter
+from denckring_bench.lipograms import lipogram_rows
+from denckring_bench.lipograms import witness as lipogram_witness
+from denckring_bench.manifest import Manifest, RunResult, records_digest
+from denckring_bench.mint import Instance
+from denckring_bench.models import (
+    ANTHROPIC_BACKEND,
+    FAKE_BACKEND,
+    Backend,
+    Completion,
+    FakeModel,
+    ModelCallError,
+    OllamaInfo,
+    SamplingParams,
+    Turn,
+    replay_turn,
+)
+from denckring_bench.prompts import FEEDBACK_MODES, is_feedback, render_prompt
+from denckring_bench.run import FirstAnswersMismatch, plan_instances, run
+from denckring_bench.tiers import Row
+
+PARAMS = SamplingParams(max_tokens=64)
+CLOCK = datetime(2026, 10, 3, tzinfo=UTC)
+N = 2
+
+
+def _rows() -> list[Row]:
+    return lipogram_rows("en")[0]
+
+
+def _plan() -> list[Instance]:
+    plan = plan_instances(_rows(), lang="en", seed=1, n=N, origin="minted", suite="lipograms")
+    assert all(isinstance(i, Instance) for i in plan)
+    return list(plan)
+
+
+def _mixed_first(plan: Sequence[Task]) -> FakeModel:
+    """Every other instance answered with its witness (passes), the rest with a stray letter."""
+    answers = {}
+    for index, task in enumerate(plan):
+        assert isinstance(task, Instance)
+        text = lipogram_witness(task) if index % 2 else stray_letter(task)
+        answers[render_prompt(task)] = f"```\n{text}\n```"
+    return FakeModel(answers.__getitem__, id="locating-fake")
+
+
+def _never(prompt: str) -> str:
+    raise AssertionError(f"a replayed round 0 called the model: {prompt[:40]!r}")
+
+
+def _run(model: Any, **options: Any) -> RunResult:
+    settings: dict[str, Any] = dict(
+        lang="en", seed=1, n=N, origin="minted", limit=None, excluded=[], clock=lambda: CLOCK,
+        suite="lipograms",
+    )  # fmt: skip
+    return run(_rows(), model, PARAMS, **{**settings, **options})
+
+
+def _saved(result: RunResult, tmp_path: Path, name: str = "source.json") -> RunResult:
+    path = tmp_path / name
+    result.write(path)
+    return RunResult.load(path)
+
+
+@pytest.fixture
+def source(tmp_path: Path) -> RunResult:
+    """A single-turn run whose answers half pass, saved and loaded back."""
+    return _saved(_run(LocatingFake(_mixed_first(_plan()))), tmp_path)
+
+
+def test_three_modes_over_the_same_first_answers_share_round_0_and_differ_after(
+    source: RunResult,
+) -> None:
+    curves = {}
+    for mode in FEEDBACK_MODES:
+        result = _run(
+            LocatingFake(FakeModel(_never)), repair_rounds=2, feedback=mode, first_answers=source
+        )
+        curves[mode] = result.aggregates.repair_at_k
+        for ours, theirs in zip(result.records, source.records, strict=True):
+            assert (ours.instance, ours.prompt, ours.completion, ours.extraction) == (
+                theirs.instance,
+                theirs.prompt,
+                theirs.completion,
+                theirs.extraction,
+            )
+            assert (ours.report, ours.length) == (theirs.report, theirs.length)  # re-graded
+        replay = result.manifest.first_answers_from
+        assert replay is not None
+        assert (replay.model_id, replay.started_at, replay.records_sha256, replay.thinking) == (
+            source.manifest.model_id,
+            source.manifest.started_at,
+            records_digest(source.records),
+            None,
+        )
+    first = source.aggregates.pass_at_1
+    assert first == 0.5
+    assert {curve[0] for curve in curves.values()} == {first}
+    assert curves == {"located": [0.5, 1.0, 1.0], "count": [0.5] * 3, "blind": [0.5] * 3}
+
+
+def test_a_located_replay_of_a_located_run_reproduces_its_repairs(tmp_path: Path) -> None:
+    """Fidelity: replaying a repair run's own first answers in its own mode gives the same
+    chains, prompts and answers, and the same aggregates."""
+    live = _saved(_run(locating_fake(_plan()), repair_rounds=2), tmp_path)
+    replayed = _run(LocatingFake(FakeModel(_never)), repair_rounds=2, first_answers=live)
+    assert replayed.records == live.records
+    assert replayed.aggregates == live.aggregates
+
+
+def test_a_failed_first_call_is_replayed_as_the_same_error(tmp_path: Path) -> None:
+    plan = _plan()
+    first = render_prompt(plan[0])
+    answers = _mixed_first(plan)
+
+    def respond(prompt: str) -> str:
+        if prompt == first:
+            raise ModelCallError("down")
+        return answers.complete(prompt, params=PARAMS).text
+
+    saved = _saved(_run(LocatingFake(FakeModel(respond, id="locating-fake"))), tmp_path)
+    assert saved.records[0].error == "ModelCallError: down"
+    replayed = _run(LocatingFake(FakeModel(_never)), repair_rounds=1, first_answers=saved)
+    record = replayed.records[0]
+    assert (record.completion, record.error, record.repairs) == (None, "ModelCallError: down", [])
+
+
+# --- preconditions, all checked before any call ------------------------------------------------
+
+
+def _manifest_change(source: RunResult, **change: Any) -> RunResult:
+    return source.model_copy(update={"manifest": source.manifest.model_copy(update=change)})
+
+
+@pytest.mark.parametrize(
+    ("change", "field"),
+    [
+        ({"model_id": "another-model"}, "model_id"),
+        ({"seed": 2}, "seed"),
+        ({"sampling": SamplingParams(max_tokens=65)}, "sampling"),
+        ({"lipogram_template_version": "0"}, "lipogram_template_version"),
+        ({"backend": Backend(name="anthropic")}, "backend"),
+    ],
+)
+def test_a_saved_run_with_other_settings_is_refused_before_any_call(
+    source: RunResult, tmp_path: Path, change: dict[str, Any], field: str
+) -> None:
+    journal = tmp_path / "run.jsonl"
+    with pytest.raises(FirstAnswersMismatch, match=field):
+        _run(
+            LocatingFake(FakeModel(_never)),
+            repair_rounds=1,
+            first_answers=_manifest_change(source, **change),
+            journal=journal,
+        )
+    assert not journal.exists()
+
+
+def test_a_saved_run_of_another_suite_is_refused(tmp_path: Path) -> None:
+    from denckring_bench.vigilance import vigilance_rows
+
+    rows = vigilance_rows("en")[0][:1]
+    vigilance = run(
+        rows, FakeModel(lambda p: "```\nx\n```", id="locating-fake"), PARAMS, lang="en", seed=1,
+        n=1, origin="minted", limit=None, excluded=[], suite="vigilance",
+    )  # fmt: skip
+    with pytest.raises(FirstAnswersMismatch, match="suite"):
+        _run(LocatingFake(FakeModel(_never)), repair_rounds=1, first_answers=vigilance)
+
+
+def test_a_saved_run_with_too_few_records_or_another_prompt_is_refused(
+    source: RunResult,
+) -> None:
+    short = _run(LocatingFake(_mixed_first(_plan())), limit=3)
+    with pytest.raises(FirstAnswersMismatch, match="has 3 records"):
+        _run(LocatingFake(FakeModel(_never)), repair_rounds=1, first_answers=short)
+    # A shorter replay of a longer source is fine: `limit` may differ.
+    limited = _run(LocatingFake(FakeModel(_never)), repair_rounds=1, first_answers=source, limit=2)
+    assert len(limited.records) == 2
+    records = list(source.records)
+    records[1] = records[1].model_copy(update={"prompt": records[1].prompt + " "})
+    edited = source.model_copy(update={"records": records})
+    with pytest.raises(FirstAnswersMismatch, match="record 1"):
+        _run(LocatingFake(FakeModel(_never)), repair_rounds=1, first_answers=edited)
+
+
+def test_a_replay_needs_repair_rounds(source: RunResult) -> None:
+    with pytest.raises(ValueError, match="need repair rounds"):
+        _run(LocatingFake(FakeModel(_never)), first_answers=source)
+
+
+def test_the_manifest_key_is_omitted_when_unset_and_needs_repair_rounds(
+    source: RunResult,
+) -> None:
+    assert "first_answers_from" not in json.loads(source.manifest.model_dump_json())
+    replayed = _run(LocatingFake(FakeModel(_never)), repair_rounds=1, first_answers=source)
+    data = json.loads(replayed.manifest.model_dump_json())
+    assert set(data["first_answers_from"]) == {"model_id", "started_at", "records_sha256"}
+    with pytest.raises(ValueError, match="need repair rounds"):
+        Manifest.model_validate({**data, "repair_rounds": 0, "feedback_template_version": None})
+
+
+# --- each backend's replay turn ----------------------------------------------------------------
+
+COMPLETION = Completion(
+    text="```\nsaved answer\n```", stop_reason="end_turn", refusal_category=None,
+    input_tokens=7, output_tokens=9, latency_s=1.5, model="m",
+)  # fmt: skip
+
+
+def test_each_backend_replays_a_saved_answer_its_own_way() -> None:
+    anthropic = replay_turn(ANTHROPIC_BACKEND, "p", COMPLETION)
+    assert anthropic.replay == [TextBlock(type="text", text=COMPLETION.text)]
+    info = OllamaInfo.model_construct(model="local")
+    ollama = replay_turn(Backend(name="ollama", seeded=True, ollama=info), "p", COMPLETION)
+    assert getattr(ollama.replay, "content", None) == COMPLETION.text
+    fake = replay_turn(FAKE_BACKEND, "p", COMPLETION)
+    assert fake.replay is None
+    for turn in (anthropic, ollama, fake):
+        assert (turn.prompt, turn.completion) == ("p", COMPLETION)
+
+
+class _AnthropicShaped:
+    """A fake on the Anthropic backend that records the history each repair call is sent."""
+
+    backend = ANTHROPIC_BACKEND
+
+    def __init__(self, first: FakeModel) -> None:
+        self.id = "anthropic-shaped"
+        self._first = first
+        self.histories: list[Sequence[Turn]] = []
+
+    def complete(
+        self, prompt: str, *, params: SamplingParams, seed: int | None = None
+    ) -> Completion:
+        return self._first.complete(prompt, params=params)
+
+    def converse(
+        self,
+        history: Sequence[Turn],
+        prompt: str,
+        *,
+        params: SamplingParams,
+        seed: int | None = None,
+    ) -> Turn:
+        self.histories.append(history)
+        if is_feedback(prompt):
+            return Turn(prompt, self._first.complete("```\nstill wrong\n```", params=params))
+        return Turn(prompt, self._first.complete(prompt, params=params), replay=["blocks"])
+
+
+def test_an_anthropic_replay_records_its_thinking_dropped_and_sends_text_only(
+    tmp_path: Path,
+) -> None:
+    def answers(prompt: str) -> str:
+        return prompt if prompt.startswith("```") else "```\nA plain little text.\n```"
+
+    saved = _saved(_run(_AnthropicShaped(FakeModel(answers))), tmp_path)
+    model = _AnthropicShaped(FakeModel(answers))
+    replayed = _run(model, repair_rounds=1, first_answers=saved, limit=2)
+    replay = replayed.manifest.first_answers_from
+    assert replay is not None and replay.thinking == "dropped"
+    assert "thinking" in json.loads(replayed.manifest.model_dump_json())["first_answers_from"]
+    assert len(model.histories) == 2  # repairs only: no round-0 call
+    for history in model.histories:
+        (first,) = history
+        assert first.replay == [TextBlock(type="text", text=first.completion.text)]
+
+
+# --- the CLI ---------------------------------------------------------------------------------
+
+
+def _cli(*args: str) -> Any:
+    return CliRunner().invoke(app, ["run", "--fake", "--suite", "lipograms", *args])
+
+
+def test_cli_replays_first_answers_in_another_mode(tmp_path: Path) -> None:
+    src = tmp_path / "source.json"
+    assert _cli("--seed", "1", "--out", str(src)).exit_code == 0
+    out = tmp_path / "replay.json"
+    result = _cli(
+        "--seed", "1", "--repair-rounds", "1", "--feedback", "count",
+        "--first-answers", str(src), "--out", str(out),
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    replayed = RunResult.load(out)
+    assert replayed.manifest.first_answers_from is not None
+    assert replayed.manifest.feedback_mode == "count"
+    assert [r.completion for r in replayed.records] == [
+        r.completion for r in RunResult.load(src).records
+    ]
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--seed", "2", "--repair-rounds", "1"], "differs from this one in seed"),
+        (["--seed", "1"], "needs --repair-rounds"),
+    ],
+)
+def test_cli_refuses_a_replay_that_does_not_fit(
+    tmp_path: Path, args: list[str], message: str
+) -> None:
+    src = tmp_path / "source.json"
+    assert _cli("--seed", "1", "--out", str(src)).exit_code == 0
+    out = tmp_path / "replay.json"
+    result = _cli(*args, "--first-answers", str(src), "--out", str(out))
+    assert result.exit_code == 2
+    assert message in result.output
+    assert not out.exists() and not out.with_name(out.name + ".jsonl").exists()
