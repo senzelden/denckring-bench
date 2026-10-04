@@ -71,7 +71,7 @@ from denckring_bench.levels import (
     levels_version,
     recorded_shape,
 )
-from denckring_bench.limits import check_limit
+from denckring_bench.limits import check_limit, check_plan
 from denckring_bench.lipograms import (
     LENGTHS,
     LIPOGRAM_WORDS,
@@ -780,7 +780,8 @@ def run(
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
     # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
-    check_limit(suite, ladder, limit)
+    kinds = len(rows) if suite == "positions" else None  # final re-review I3
+    check_limit(suite, ladder, limit, kinds)
     if repair_rounds < 0:
         raise ValueError(f"repair_rounds must be at least 0, got {repair_rounds}")
     if feedback not in FEEDBACK_MODES:
@@ -814,6 +815,8 @@ def run(
         plan = plan[:limit]
     if not plan:
         raise ValueError("the plan is empty: no instances to run")
+    # Before the first model call: a plan whose result would be refused is never paid for.
+    check_plan(plan, suite, ladder, kinds)
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
     upstream = upstream_source()

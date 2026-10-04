@@ -9,6 +9,8 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
+from denckring_bench import cli as cli_module
+from denckring_bench import run as run_module
 from denckring_bench.chronograms import RUNGS, chronogram_rows
 from denckring_bench.cli import app
 from denckring_bench.composition import Task
@@ -135,13 +137,71 @@ def test_cli_refuses_a_limit_that_splits_a_group(
 
 
 @pytest.mark.parametrize("name", sorted(PAIRED))
-def test_a_manifest_refuses_a_limit_that_splits_a_group(name: str) -> None:
+def test_a_saved_limit_that_splits_a_group_is_refused(name: str) -> None:
+    """The manifest refuses it; a positions group depends on the kinds planned, so there the
+    result, whose records show them, refuses it (final re-review I3)."""
     result = _run(name)
     size = PAIRED[name][4]
-    data = result.manifest.model_dump(mode="json")
-    Manifest.model_validate({**data, "limit": 2 * size})
+    data = result.model_dump(mode="json")
+    whole = {**data["manifest"], "limit": 2 * size}
+    split = {**data["manifest"], "limit": size + 1}
+    RunResult.model_validate({**data, "manifest": whole})
     with pytest.raises(ValidationError, match=f"multiple of {size}"):
-        Manifest.model_validate({**data, "limit": size + 1})
+        RunResult.model_validate({**data, "manifest": split})
+    if name != "positions":
+        with pytest.raises(ValidationError, match=f"multiple of {size}"):
+            Manifest.model_validate(split)
+
+
+@pytest.mark.parametrize("limit", [None, 1, 3])
+def test_a_positions_run_of_one_kind_returns_a_result(limit: int | None) -> None:
+    """Final re-review I3: a language may offer one kind only (`positions_rows` excludes the
+    other), so its group is one instance and any limit keeps it whole; the result loads."""
+    rows = positions_rows("en")[0][:1]
+    plan = plan_instances(rows, lang="en", seed=1, n=2, origin="minted", suite="positions")
+    result = run(
+        rows, witness_fake(plan), PARAMS, lang="en", seed=1, n=2, origin="minted", limit=limit,
+        excluded=[], suite="positions",
+    )  # fmt: skip
+    assert len(result.records) == (limit or len(plan))
+    kinds = {r.instance.procedure_id for r in result.records if isinstance(r.instance, Instance)}
+    assert kinds == {rows[0].procedure_id}
+    assert RunResult.model_validate(result.model_dump(mode="json")) == result
+    assert result.aggregates.positions is not None
+    assert result.aggregates.positions.paired_gap.pairs == 0
+
+
+def _raising(prompt: str) -> str:
+    raise AssertionError(f"a model call before the plan was checked: {prompt[:40]!r}")
+
+
+@pytest.mark.parametrize("name", sorted(PAIRED))
+def test_a_plan_that_splits_a_group_is_refused_before_any_call(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever the limit, a plan whose result would be refused is never paid for: `run` and
+    the CLI check the limited plan before the first model call and the journal."""
+    suite, ladder, rows, _, _ = PAIRED[name]
+    original = run_module.plan_instances
+
+    def dropping_one(*args: Any, **kwargs: Any) -> list[Task]:
+        return list(original(*args, **kwargs))[1:]
+
+    monkeypatch.setattr(run_module, "plan_instances", dropping_one)
+    monkeypatch.setattr(cli_module, "plan_instances", dropping_one)
+    journal = tmp_path / "run.jsonl"
+    with pytest.raises(ValueError, match="splits a group"):
+        run(
+            rows()[0], FakeModel(_raising), PARAMS, lang="en", seed=1, n=2, origin="minted",
+            limit=None, excluded=[], suite=suite, ladder=ladder, journal=journal,
+        )  # fmt: skip
+    assert not journal.exists()
+    out = tmp_path / "r.json"
+    flags = ["--suite", suite, *(["--ladder", ladder] if suite == "lipograms" else [])]
+    cli = ["run", "--fake", "--seed", "1", "--n", "2", *flags, "--out", str(out)]
+    result = CliRunner().invoke(app, cli)
+    assert result.exit_code == 2 and "splits a group" in result.output
+    assert not out.exists() and not out.with_name(out.name + ".jsonl").exists()
 
 
 @pytest.mark.parametrize("name", sorted(PAIRED))

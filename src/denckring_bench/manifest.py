@@ -582,8 +582,12 @@ class Manifest(BaseModel):
             raise ValueError("a vigilance run's constants list its rows, and its floor is theirs")
         self._check_turns()
         self._check_positions()
-        # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
-        if (why := limit_refusal(self.suite, self.lipogram_ladder, self.limit)) is not None:
+        # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole. A
+        # positions group depends on the kinds planned, which the records say
+        # (`RunResult._records_keep_whole_groups`; final re-review I3).
+        if self.suite != "positions" and (
+            why := limit_refusal(self.suite, self.lipogram_ladder, self.limit)
+        ):
             raise ValueError(why)
         return self
 
@@ -1862,10 +1866,18 @@ class RunResult(BaseModel):
     @model_validator(mode="after")
     def _records_keep_whole_groups(self) -> "RunResult":
         """In a paired plan (`limits`), the records are whole groups: each seed's pair, or its
-        every rung, all there or none (rulings R124, R133, R134), whatever the limit says."""
+        every rung, all there or none (rulings R124, R133, R134), whatever the limit says. A
+        positions group is one record per kind the run planned, the kinds its records show (a
+        language may exclude one; final re-review I3), and its limit a multiple of them."""
         suite, ladder = self.manifest.suite, self.manifest.lipogram_ladder
-        if split := split_groups([r.instance for r in self.records], suite, ladder):
-            size = group_size(suite, ladder)
+        tasks = [r.instance for r in self.records]
+        kinds = None
+        if suite == "positions":
+            kinds = len({_name(task) for task in tasks})
+            if why := limit_refusal(suite, ladder, self.manifest.limit, kinds):
+                raise ValueError(why)
+        if split := split_groups(tasks, suite, ladder, kinds):
+            size = group_size(suite, ladder, kinds)
             raise ValueError(
                 f"a {suite} run's records split a group of {size}: {split[:3]} "
                 "(a limit keeps every group whole)"

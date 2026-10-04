@@ -17,7 +17,7 @@ from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
 from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import LEVELS, Level
-from denckring_bench.limits import limit_refusal
+from denckring_bench.limits import check_plan, limit_refusal
 from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
 from denckring_bench.manifest import (
     Aggregates,
@@ -427,9 +427,6 @@ def run_command(
     if checked_ladder != "size" and not lipograms:
         # Spec D11 §1: the ladder is the lipogram suite's.
         raise typer.BadParameter("only with --suite lipograms", param_hint="--ladder")
-    if (why := limit_refusal(checked_suite, checked_ladder, limit)) is not None:
-        # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
-        raise typer.BadParameter(why, param_hint="--limit")
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
@@ -451,6 +448,11 @@ def run_command(
         rows, excluded = positions_rows(checked_lang)
     else:
         rows, excluded = mintable_pool(checked_lang)
+    # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole; a
+    # positions group is one instance per kind the language offers (final re-review I3).
+    kinds = len(rows) if positioned else None
+    if (why := limit_refusal(checked_suite, checked_ladder, limit, kinds)) is not None:
+        raise typer.BadParameter(why, param_hint="--limit")
     try:
         plan = plan_instances(
             rows,
@@ -491,6 +493,12 @@ def run_command(
     if not plan:
         typer.echo("error: the plan is empty (no instances to run); nothing written", err=True)
         raise typer.Exit(1)
+    try:
+        check_plan(plan, checked_suite, checked_ladder, kinds)
+    except ValueError as error:
+        # Before any model call: a result that splits a group would be refused once paid for.
+        typer.echo(f"error: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
     # Ruling R26: a paid number from unreleased upstream code needs a deliberate opt-in; the
     # manifest then records which code (`upstream_source`), fake, live or local. A local run
     # spends no money, so it needs no opt-in.

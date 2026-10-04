@@ -47,14 +47,16 @@ def _key(suite: str | None, ladder: Ladder | None) -> tuple[str, str | None]:
     return (suite or "constraints", ladder if suite == "lipograms" else None)
 
 
-def group_size(suite: str | None, ladder: Ladder | None = None) -> int:
+def group_size(suite: str | None, ladder: Ladder | None = None, kinds: int | None = None) -> int:
     """How many adjacent planned instances one group is in `suite` (on `ladder`, for the
-    lipogram suite): what a limit must be a multiple of; 1 for a plan with no pairing."""
+    lipogram suite): what a limit must be a multiple of; 1 for a plan with no pairing. A
+    positions group is one instance per kind planned: `kinds` of them (all of `KINDS` when not
+    given), since a language may exclude a kind (final re-review I3)."""
     match _key(suite, ladder):
         case ("turns", None):
             return 2
         case ("positions", None):
-            return len(POSITION_KINDS)
+            return max(1, len(POSITION_KINDS) if kinds is None else kinds)
         case ("lipograms", "length"):
             return len(LENGTHS)
         case ("chronogram", None):
@@ -63,9 +65,11 @@ def group_size(suite: str | None, ladder: Ladder | None = None) -> int:
             return 1
 
 
-def limit_refusal(suite: str | None, ladder: Ladder | None, limit: int | None) -> str | None:
+def limit_refusal(
+    suite: str | None, ladder: Ladder | None, limit: int | None, kinds: int | None = None
+) -> str | None:
     """Why `limit` cannot be this plan's, or `None` if it keeps every group whole."""
-    size = group_size(suite, ladder)
+    size = group_size(suite, ladder, kinds)
     if limit is None or limit % size == 0:
         return None
     key = _key(suite, ladder)
@@ -75,10 +79,25 @@ def limit_refusal(suite: str | None, ladder: Ladder | None, limit: int | None) -
     )
 
 
-def check_limit(suite: str | None, ladder: Ladder | None, limit: int | None) -> None:
+def check_limit(
+    suite: str | None, ladder: Ladder | None, limit: int | None, kinds: int | None = None
+) -> None:
     """`ValueError` if `limit` would split one of the plan's groups."""
-    if (why := limit_refusal(suite, ladder, limit)) is not None:
+    if (why := limit_refusal(suite, ladder, limit, kinds)) is not None:
         raise ValueError(why)
+
+
+def check_plan(
+    tasks: Sequence[Instance | Composite],
+    suite: str | None,
+    ladder: Ladder | None,
+    kinds: int | None = None,
+) -> None:
+    """`ValueError` if the (limited) plan `tasks` splits a group: run before any model call, so
+    a set the result would refuse is never paid for."""
+    if split := split_groups(tasks, suite, ladder, kinds):
+        size = group_size(suite, ladder, kinds)
+        raise ValueError(f"the {suite} plan splits a group of {size}: {split[:3]}")
 
 
 def group_of(task: Instance | Composite, suite: str | None) -> Hashable:
@@ -92,11 +111,14 @@ def group_of(task: Instance | Composite, suite: str | None) -> Hashable:
 
 
 def split_groups(
-    tasks: Sequence[Instance | Composite], suite: str | None, ladder: Ladder | None
+    tasks: Sequence[Instance | Composite],
+    suite: str | None,
+    ladder: Ladder | None,
+    kinds: int | None = None,
 ) -> list[Hashable]:
     """The groups of `tasks` that are not whole: those with fewer (or more) tasks than one
     group has, in first-seen order. Empty for a plan with no pairing."""
-    size = group_size(suite, ladder)
+    size = group_size(suite, ladder, kinds)
     if size == 1:
         return []
     counts = Counter(group_of(task, suite) for task in tasks)
