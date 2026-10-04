@@ -1394,7 +1394,7 @@ Final review fix round (review of V1–V7, 2026-10-03):
   replayed run's manifest marks the replay (`first_answers_from`), not the placeholder.
 
 The same round shares three helpers without changing behaviour (`_wilson` in `LengthRung`,
-`letters.forbidden_hits` in `_forbidden_hits`, `taxonomy.suite_rules` for the six suite rule
+`letters.forbidden_hits` in `_forbidden_hits`, `taxonomy.suite_rules` for the seven suite rule
 scans), and makes the summaries alike: the checker-against-length line prints wherever a floor
 or window is graded (chronogram, the length ladder and turns too), a vigilance letter row
 prints its letter metrics' intervals, and McNemar's p prints to 3 significant figures.

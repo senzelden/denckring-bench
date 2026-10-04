@@ -100,7 +100,8 @@ answer), never mixed into the constraints pass rate. It is easy only and combine
 `src/denckring_bench/data/lipograms.en.toml`.
 
 The vigilance suites below (spec D11) are each their own headline, minted and easy only; they
-refuse `--level`, `--compose` and `--fixture-params`. Every letter-avoidance suite's summary
+take no `--level` but `easy`, and refuse `--compose` and
+`--fixture-params`. Every letter-avoidance suite's summary
 adds pass@1's Wilson interval, forbidden letters per 100 words and the avoidance ratio against
 generic English letter frequencies (`src/denckring_bench/data/letter_frequencies.toml`), each
 with its interval.
