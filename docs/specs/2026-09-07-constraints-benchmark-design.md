@@ -1399,6 +1399,19 @@ scans), and makes the summaries alike: the checker-against-length line prints wh
 or window is graded (chronogram, the length ladder and turns too), a vigilance letter row
 prints its letter metrics' intervals, and McNemar's p prints to 3 significant figures.
 
+**Validation, local (2026-10-04).** gemma4 e4b (think, Ollama, seed 1), every suite free and
+unpaid; no paid probe yet. Length ladder (n=5): pass@1 0 on every rung, and forbidden letters
+per 100 words rise with length, 9.0, 15.0, 19.2, 30.9 from 75 to 600 words: no constant slip
+rate for this model (pooled λ 0.24 per word, W50 3 words), so §1's constant-λ fit is a summary,
+not a law. Chronogram (n=5): pass@1 0, totals tens of thousands above the year, 2 of 10 met the
+floor. Vigilance (n=3): pass@1 1 of 18, the bivocalic row's (1.8 hits per 100 words); letter
+bank worst (97 per 100). Turns (n=5): no conversation passed; hits per 100 words climb 3.3, 13.3,
+25.1, 36.7 by turn, and by turn 4 the earlier letters slip 31.0 per 100 against the newest
+letter's 5.7: the model forgets old constraints faster than it misses the new one; the
+single-turn control's 43.7 is worse still. Positions (n=5): acrostic 0.90 against telestich
+0.30, 6 discordant pairs all one way, McNemar p 0.031: the tokenisation gap §6 predicts, on a
+model that passes most acrostics. Which suites stay in the headline waits on the paid probes.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
