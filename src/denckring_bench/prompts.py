@@ -121,7 +121,8 @@ COMPOSITE_TEMPLATE_VERSION: str = "1"
 #: "3": feedback offsets point into the model's own text, not the stripped one (review M1).
 #: "4": the drawing constants cover the word data's content (lipogram final review M10).
 #: "5": N+7's template says a copy fails, and its instances carry no `ambiguous_nouns`, since
-#: denckring 0.4.0 reads a supplied dictionary strictly by default (ADR 0055).
+#: denckring 0.4.0 reads a supplied dictionary strictly by default (ADR 0055); transform answers
+#: are graded as extracted, no line stripped (R74 retired: denckring 0.3.2 strips turned lines).
 #: Bump whenever the transform wrapper (`_SOURCE_LABEL`), its feedback, the transform template file
 #: (`data/transforms.<lang>.toml`) or the transform drawing constants
 #: (`transforms.drawing_constants`) change; recorded in a transform run's manifest. A test pins

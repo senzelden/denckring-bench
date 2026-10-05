@@ -85,7 +85,7 @@ constraint_params = "a composite: each constraint's own parameters would need th
 
 [rows.n_plus_7]
 dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
-require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting"
+require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
 
 [rows.pangram]
 perfect = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
@@ -115,7 +115,7 @@ allow_identical = "a leniency: the hint asks for the strict form, which satisfie
 
 [rows.s_plus_7]
 dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
-require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting"
+require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
 
 [rows.sentence_length_constraint]
 tolerance = "a leniency: the hint asks for the strict form, which satisfies either setting"
@@ -135,7 +135,7 @@ end_at_target = "an opt-in switch, left off: the hint names no word to end on, s
 min_steps = "an opt-in minimum against a trivial pass (one word), left at its default: the hint states no length, so the checker holds the ladder to none"
 
 [transforms.n_plus_7]
-require_displacement = "a switch that tightens the task, left off; the template asks for every listed word to be replaced, which satisfies either setting"
+require_displacement = "a switch that tightens the task, left off; the template asks for every listed word to be replaced, which satisfies either setting wherever the source holds a word on the list"
 
 [chronogram.chronogram]
 min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the template's word floor, which the bench grades, already asks for more"
