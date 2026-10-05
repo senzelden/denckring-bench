@@ -30,8 +30,7 @@ import random
 from functools import cache
 from typing import Any
 
-from denckring import Lang, check, get
-from denckring.lang import get_pack
+from denckring import Lang, check, get, get_pack
 
 from denckring_bench.lipograms import word_source as lexicon_word_source
 from denckring_bench.mint import WORD_BAND, Instance, lexicon, placeholder_schemas

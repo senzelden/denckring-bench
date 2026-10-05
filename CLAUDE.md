@@ -61,15 +61,15 @@ lexicon's SHA-256, so new upstream word data fails its snapshot too.
 
 ## Upstream internals in use
 
-The bench imports `Lang`, `Meta`, `get` and `all_procedures` from `denckring` itself (in
-`denckring.__all__` since 0.3.1) and `get_pack` from `denckring.lang` (in its `__all__`). Beyond
-those it imports `denckring.core.errors` (`InvalidParams`, `MissingCapability`,
-`UnknownLanguage`, `UnknownProcedure`), `denckring.eval.harness` (`golden_cases`,
-`unmet_requirements`, `GoldenCase`) and, in tests only, `denckring.core.text` (`_CLAUSE_BREAK`,
-so the clause guard follows the checker's real marks). None of these three is a published API, so
-re-check every one of them against each upstream release before bumping the pin
-(`grep -rn "from denckring\." src tests`). A new release may also
-change a checker the templates were written for: rerun the gate, which runs the template guards.
+The bench imports `Lang`, `Meta`, `get`, `all_procedures`, `describe`, `get_pack`, `GoldenCase`,
+`golden_cases` and the error classes (`InvalidParams`, `MissingCapability`, `UnknownLanguage`,
+`UnknownProcedure`) from `denckring` itself (all in `denckring.__all__` as of 0.4.0). One import
+is still private: `unmet_requirements` from `denckring.eval.harness`. It is not a published API,
+so re-check it against each upstream release before bumping the pin
+(`grep -rn "from denckring\." src tests`). The clause guard in `tests/test_templates.py` reads
+the published `describe(...).reading.units`, no longer `denckring.core.text._CLAUSE_BREAK`. A new
+release may also change a checker the templates were written for: rerun the gate, which runs the
+template guards.
 
 The bench also relies on behaviour no API promises: `Procedure.params_model()` field defaults,
 where a default of `None` means the checker infers the parameter from the text

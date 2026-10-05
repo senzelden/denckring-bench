@@ -14,8 +14,7 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import all_procedures, check, get
-from denckring.lang import get_pack
+from denckring import all_procedures, check, get, get_pack
 from typer.testing import CliRunner
 
 import denckring_bench.cli as cli_module

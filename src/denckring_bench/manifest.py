@@ -101,6 +101,7 @@ answers when each replays them from a saved run (`first_answers_from`, ruling R1
 import hashlib
 import json
 import math
+import re
 import statistics
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
@@ -1697,6 +1698,22 @@ RECOMPUTED: frozenset[str] = frozenset(
 )
 
 
+#: `Report.estimated` is computed (denckring 0.3.2) and so is dumped for every report, but a
+#: report stamped `schema_version` "1.0" predates it: rewriting such a result must not put a
+#: field into the checker's old verdict that the checker never gave it.
+_HAS_PRE_ESTIMATED_REPORT = re.compile(r'"schema_version": "1\.0"')
+
+
+def _without_estimated(node: Any) -> Any:
+    """`node` (a dumped result) with `estimated` dropped from every schema-1.0 `Report`."""
+    if isinstance(node, list):
+        return [_without_estimated(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    old = (node.get("provenance") or {}).get("schema_version") == "1.0" and "procedure" in node
+    return {k: _without_estimated(v) for k, v in node.items() if not (old and k == "estimated")}
+
+
 class RunResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -1885,7 +1902,10 @@ class RunResult(BaseModel):
         return self
 
     def write(self, path: Path) -> None:
-        path.write_text(self.model_dump_json(indent=2) + "\n", encoding="utf-8")
+        text = self.model_dump_json(indent=2)
+        if _HAS_PRE_ESTIMATED_REPORT.search(text):
+            text = json.dumps(_without_estimated(json.loads(text)), indent=2, ensure_ascii=False)
+        path.write_text(text + "\n", encoding="utf-8")
 
     @classmethod
     def load(cls, path: Path) -> "RunResult":

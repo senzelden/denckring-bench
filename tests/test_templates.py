@@ -11,10 +11,15 @@ import re
 from typing import Any
 
 import pytest
-from denckring import Lang, all_procedures, check
-from denckring.core.errors import InvalidParams, UnknownProcedure
-from denckring.core.text import _CLAUSE_BREAK
-from denckring.eval.harness import golden_cases
+from denckring import (
+    InvalidParams,
+    Lang,
+    UnknownProcedure,
+    all_procedures,
+    check,
+    describe,
+    golden_cases,
+)
 from pydantic import BaseModel
 
 from denckring_bench import templates as templates_module
@@ -279,15 +284,23 @@ def test_there_is_a_clause_unit_row_to_guard() -> None:
     assert _clause_unit_rows(), "no template of a clause-unit row: is the unit schema still read?"
 
 
-def test_every_clause_break_mark_has_an_english_name() -> None:
-    assert set(_CLAUSE_BREAK) <= set(CLAUSE_MARK_NAMES), "name the new mark for the templates"
+def _clause_marks(pid: str) -> str:
+    """The punctuation that ends a clause: the published `reading.units` clause marks that are
+    not line breaks (every line break ends a clause too; the templates name it once, as "\\n")."""
+    units = describe(pid).reading.units
+    return "".join(mark for mark in units["clause"] if mark not in units["line"])
+
+
+@pytest.mark.parametrize("pid", _clause_unit_rows())
+def test_every_clause_break_mark_has_an_english_name(pid: str) -> None:
+    assert set(_clause_marks(pid)) <= set(CLAUSE_MARK_NAMES), "name the new mark for the templates"
 
 
 @pytest.mark.parametrize("pid", _clause_unit_rows())
 def test_a_clause_unit_template_names_every_mark_that_ends_a_clause(pid: str) -> None:
     """A clause is whatever `clause_spans` cuts at, not a grammatical clause, and the prompt
     is the only place a writer can learn where the cuts fall."""
-    marks = [*_CLAUSE_BREAK, "\n"]
+    marks = [*_clause_marks(pid), "\n"]
     unnamed = [mark for mark in marks if CLAUSE_MARK_NAMES[mark] not in TEMPLATES[pid]]
     assert not unnamed, f"{pid}: the template never says a clause ends at {unnamed}"
 

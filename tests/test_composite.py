@@ -35,6 +35,7 @@ from denckring_bench.manifest import (
     InstanceRecord,
     Manifest,
     RunResult,
+    _without_estimated,
     bench_score,
     passed,
 )
@@ -610,6 +611,19 @@ def test_an_old_result_reserialises_byte_for_byte_as_before_composites(tmp_path:
     assert out.read_bytes() == PRE_REPAIR_RESERIALISED.read_bytes()
     data = json.loads(out.read_text(encoding="utf-8"))
     assert all(set(r) <= SINGLE_ROW_RECORD_KEYS for r in data["records"])
+
+
+def test_estimated_is_dropped_from_old_reports_only(tmp_path: Path) -> None:
+    """A schema-1.0 report predates `Report.estimated`, so writing it back adds no field; a
+    report of a later schema keeps the computed field."""
+    old = RunResult.load(PRE_REPAIR)
+    out = tmp_path / "old.json"
+    old.write(out)
+    assert '"estimated"' not in out.read_text(encoding="utf-8")
+    report = check("lipogram", "plain words", lang="en", forbidden="e")
+    assert report.provenance is not None and report.provenance.schema_version != "1.0"
+    assert '"estimated"' in report.model_dump_json()
+    assert _without_estimated(report.model_dump(mode="json")) == report.model_dump(mode="json")
 
 
 # --- the floor and repairs, through the run (review I1, I2) --------------------------------

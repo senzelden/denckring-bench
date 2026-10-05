@@ -144,14 +144,15 @@ def _denckring_imports() -> list[tuple[str, str, str]]:
 
 def test_claude_md_names_the_submodules() -> None:
     named, tests_only = _listed_submodules()
-    assert {"denckring.lang", "denckring.core.errors"} <= named, named
-    assert tests_only and tests_only <= named, tests_only
+    assert "denckring.eval.harness" in named, named
+    assert tests_only <= named, tests_only
 
 
 def test_public_names_come_from_the_top_level() -> None:
-    """A name `denckring` exports is imported from `denckring` (public since 0.3.1), never from
-    the submodule that defines it; every other submodule import is one CLAUDE.md's "Upstream
-    internals in use" names, and one it names "in tests only" appears in tests alone."""
+    """A name `denckring` exports is imported from `denckring` (public since 0.3.1, widened in
+    0.4.0), never from the submodule that defines it; every other submodule import is one
+    CLAUDE.md's "Upstream internals in use" names, and one it names "in tests only" appears in
+    tests alone."""
     imports = _denckring_imports()
     assert imports, "the scan found no submodule import at all"
     public = [i for i in imports if i[2] in denckring.__all__]

@@ -7,9 +7,7 @@ from typing import Annotated, cast, get_args
 
 import denckring
 import typer
-from denckring import Lang
-from denckring.core.errors import UnknownLanguage
-from denckring.lang import get_pack
+from denckring import Lang, UnknownLanguage, get_pack
 
 from denckring_bench import __version__
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows

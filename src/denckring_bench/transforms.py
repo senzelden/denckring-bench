@@ -30,8 +30,7 @@ import random
 from functools import cache
 from typing import Any
 
-from denckring import Lang, apply, check, get
-from denckring.lang import get_pack
+from denckring import Lang, apply, check, get, get_pack
 
 from denckring_bench.levels import Level
 from denckring_bench.mint import (

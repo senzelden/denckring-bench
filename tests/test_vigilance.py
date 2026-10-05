@@ -13,8 +13,7 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import check
-from denckring.lang import get_pack
+from denckring import check, get_pack
 from typer.testing import CliRunner
 
 import denckring_bench.cli as cli_module

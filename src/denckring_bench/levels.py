@@ -37,8 +37,7 @@ import tomllib
 from functools import cache
 from typing import Any, Literal, get_args
 
-from denckring import Lang
-from denckring.lang import get_pack
+from denckring import Lang, get_pack
 from pydantic import (
     BaseModel,
     ConfigDict,

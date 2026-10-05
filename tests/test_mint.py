@@ -7,8 +7,7 @@ from typing import Any
 
 import denckring
 import pytest
-from denckring import get
-from denckring.core.errors import InvalidParams
+from denckring import InvalidParams, get
 
 from denckring_bench import mint as mint_module
 from denckring_bench.mint import (

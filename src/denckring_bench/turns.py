@@ -33,8 +33,7 @@ import random
 from itertools import cycle, islice
 from typing import Any
 
-from denckring import Lang, Report, check, get
-from denckring.lang import get_pack
+from denckring import Lang, Report, check, get, get_pack
 
 from denckring_bench.levels import count_words
 from denckring_bench.lipograms import (
