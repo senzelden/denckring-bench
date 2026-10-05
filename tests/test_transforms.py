@@ -38,6 +38,7 @@ from denckring_bench.prompts import (
 )
 from denckring_bench.run import plan_instances, run
 from denckring_bench.templates import (
+    Suite,
     data_dir,
     omissions,
     parse_omissions,
@@ -58,9 +59,7 @@ from denckring_bench.transforms import (
     answer,
     dictionary_nouns,
     drawing_constants,
-    graded_text,
     mint_transform,
-    raw_text_offset,
     source_vocabulary,
     transform_rows,
 )
@@ -636,82 +635,23 @@ def test_the_leak_check_catches_single_row_feedback() -> None:
     assert not _leaked(report, render_transform_feedback(report, "en"))
 
 
-# --- grading: each answer line stripped (ruling R74) ------------------------------------------
+# --- grading: the extraction as it is (denckring 0.3.2 strips turned lines, audit A2) --------
 
 
-def test_graded_text_strips_each_line_and_nothing_else() -> None:
-    assert graded_text("  a  b \n\tc\t\n\n d") == "a  b\nc\n\nd"
+@pytest.mark.parametrize("pid", ROWS)
+def test_edge_spaces_on_a_line_do_not_fail_a_transform_checker(pid: str) -> None:
+    """The rule ruling R74 once supplied by stripping each line, now the checkers' own: the
+    whitespace at a line's edges is no fault on any transform row (`boustrophedon` compared a
+    turned line byte for byte before denckring 0.3.2)."""
+    for level in LEVELS:
+        for seed in GUARD_SEEDS:
+            instance = mint_transform(pid, "en", seed, level)
+            spaced = "\n".join(f" {line}\t " for line in answer(instance).split("\n"))
+            assert check(pid, spaced, lang="en", **instance.params).satisfied, (level, seed)
 
 
-def test_edge_spaces_on_a_line_do_not_fail_a_transform() -> None:
-    """The checker fails a boustrophedon line with a space at its edge; the transform suite
-    grades each line stripped, and the record keeps the raw extraction."""
-    rows = [r for r in transform_rows("en")[0] if r.procedure_id == "boustrophedon"]
-    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
-    (instance,) = plan
-    spaced = "\n".join(f" {line}  " for line in answer(instance).split("\n"))
-    assert not check("boustrophedon", spaced, lang="en", **instance.params).satisfied
-    model = FakeModel(lambda p: f"```\n{spaced}\n```", id="spaced")
-    result = run(
-        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None, excluded=[],
-        clock=lambda: CLOCK, suite="transforms",
-    )  # fmt: skip
-    (record,) = result.records
-    assert record.extraction is not None and record.extraction.text == spaced
-    assert result.aggregates.pass_at_1 == 1.0
-
-
-@pytest.mark.parametrize(
-    ("raw", "graded_offset", "raw_offset"),
-    [
-        ("ab\ncd", 4, 4),
-        ("  ab\n  cd", 0, 2),
-        ("  ab\n  cd", 3, 7),
-        ("  ab  \n\tcd", 2, 6),
-        ("  ab  \n\tcd", 4, 9),
-        ("  ab\n   \n  cd", 3, 8),
-        ("  ab\n   \n  cd", 4, 11),
-        ("  ab", 2, 4),
-        ("  ab", 9, 4),
-    ],
-)
-def test_an_offset_into_the_graded_text_maps_to_the_raw_extraction(
-    raw: str, graded_offset: int, raw_offset: int
-) -> None:
-    graded = graded_text(raw)
-    assert raw_text_offset(raw, graded_offset) == raw_offset
-    if graded_offset < len(graded) and graded[graded_offset] != "\n":
-        assert raw[raw_offset] == graded[graded_offset]
-
-
-def test_transform_feedback_offsets_point_into_the_models_own_text() -> None:
-    """Review M1: a model that indents inside the fence is shown offsets into its own text, not
-    into the stripped text the checker saw."""
-    rows = [r for r in transform_rows("en")[0] if r.procedure_id == "boustrophedon"]
-    (instance,) = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
-    lines = answer(instance).split("\n")
-    lines[1] = lines[0]  # line 2 copied forwards, not reversed
-    indented = "\n".join(f"  {line}" for line in lines)
-    graded = check("boustrophedon", graded_text(indented), lang="en", **instance.params)
-    placed = [v.offset for v in graded.violations if v.offset is not None]
-    assert placed, "the checker places no violation: the test checks nothing"
-    model = FakeModel(lambda p: f"```\n{indented}\n```", id="indented")
-    result = run(
-        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None, excluded=[],
-        clock=lambda: CLOCK, suite="transforms", repair_rounds=1,
-    )  # fmt: skip
-    (record,) = result.records
-    feedback = record.repairs[0].prompt
-    shown = [int(m) for m in re.findall(r"at character (\d+)", feedback)]
-    assert shown == [raw_text_offset(indented, o) for o in placed][: len(shown)]
-    assert shown[0] == placed[0] + 4  # two lines of two leading spaces each come before it
-    assert record.report is not None  # the record keeps the checker's own offsets
-    assert [v.offset for v in record.report.violations if v.offset is not None] == placed
-
-
-def test_constraints_grading_does_not_strip_lines() -> None:
-    """Only transforms strip: a constraints checker sees the extraction as it is."""
-    rows = [r for r in mintable_pool("en")[0] if r.procedure_id == "lipogram"]
+def _graded_texts(rows: list[Row], reply: str, suite: Suite) -> list[str]:
+    """The non-empty texts the run hands the checker for one instance answered with `reply`."""
     seen: list[str] = []
     real = check
 
@@ -722,10 +662,58 @@ def test_constraints_grading_does_not_strip_lines() -> None:
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(run_module, "check", spy)
         run(
-            rows, FakeModel(lambda p: "```\n  some text  \n```", id="x"), PARAMS, lang="en",
+            rows, FakeModel(lambda p: f"```\n{reply}\n```", id="x"), PARAMS, lang="en",
             seed=1, n=1, origin="minted", limit=None, excluded=[], clock=lambda: CLOCK,
+            suite=suite,
         )  # fmt: skip
-    assert "  some text  " in seen and "some text" not in seen
+    return [text for text in seen if text]  # "": the provenance fallback
+
+
+def test_a_transform_is_graded_on_the_extraction_as_it_is() -> None:
+    """No suite strips lines: a spaced transform answer reaches the checker as the model wrote
+    it, and passes there."""
+    rows = [r for r in transform_rows("en")[0] if r.procedure_id == "boustrophedon"]
+    (instance,) = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
+    spaced = "\n".join(f" {line}  " for line in answer(instance).split("\n"))
+    assert _graded_texts(rows, spaced, "transforms") == [spaced]
+    model = FakeModel(lambda p: f"```\n{spaced}\n```", id="spaced")
+    result = run(
+        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None, excluded=[],
+        clock=lambda: CLOCK, suite="transforms",
+    )  # fmt: skip
+    (record,) = result.records
+    assert record.extraction is not None and record.extraction.text == spaced
+    assert result.aggregates.pass_at_1 == 1.0
+
+
+def test_transform_feedback_offsets_point_into_the_models_own_text() -> None:
+    """Review M1, now with no remapping: the checker reads the indented text as written, so its
+    offsets, which the feedback shows unchanged, point into the model's own text."""
+    rows = [r for r in transform_rows("en")[0] if r.procedure_id == "boustrophedon"]
+    (instance,) = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="transforms")
+    lines = answer(instance).split("\n")
+    lines[1] = lines[0]  # line 2 copied forwards, not reversed
+    indented = "\n".join(f"  {line}" for line in lines)
+    report = check("boustrophedon", indented, lang="en", **instance.params)
+    placed = [v.offset for v in report.violations if v.offset is not None]
+    assert placed, "the checker places no violation: the test checks nothing"
+    assert indented[placed[0] - 1] == "\n" and indented[placed[0] :].startswith(f"  {lines[1]}")
+    model = FakeModel(lambda p: f"```\n{indented}\n```", id="indented")
+    result = run(
+        rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None, excluded=[],
+        clock=lambda: CLOCK, suite="transforms", repair_rounds=1,
+    )  # fmt: skip
+    (record,) = result.records
+    shown = [int(m) for m in re.findall(r"at character (\d+)", record.repairs[0].prompt)]
+    assert shown and shown == placed[: len(shown)]
+    assert record.report is not None
+    assert [v.offset for v in record.report.violations if v.offset is not None] == placed
+
+
+def test_constraints_grading_does_not_strip_lines() -> None:
+    """A constraints checker sees the extraction as it is, too."""
+    rows = [r for r in mintable_pool("en")[0] if r.procedure_id == "lipogram"]
+    assert _graded_texts(rows, "  some text  ", "constraints") == ["  some text  "]
 
 
 def test_a_constraints_run_has_no_by_row_and_no_suite() -> None:

@@ -139,7 +139,7 @@ from denckring_bench.prompts import (
 from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.templates import Ladder, Suite
 from denckring_bench.tiers import Exclusion, Row
-from denckring_bench.transforms import graded_text, mint_transform, raw_text_offset
+from denckring_bench.transforms import mint_transform
 from denckring_bench.transforms import word_source as transform_word_source
 from denckring_bench.turns import PROCEDURE_ID as TURNS_ID
 from denckring_bench.turns import constants as turns_constants
@@ -402,8 +402,6 @@ def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
     """`text` checked by the row's checker, or by every component's in component order, and
     measured against the task's floor."""
     parts = task.components if isinstance(task, Composite) else (task,)
-    if isinstance(task, Instance) and task.suite == "transforms":
-        text = graded_text(text)  # ruling R74: each line stripped; the record keeps the raw text
     reports = [check(p.procedure_id, text, lang=p.lang, **p.params) for p in parts]
     return reports, length_verdict(text, floor_of(task), task.lang, ceiling_of(task))
 
@@ -458,26 +456,14 @@ def _feedback(
     task: Task,
     reports: list[Report],
     length: LengthVerdict | None,
-    text: str,
     mode: FeedbackMode = "located",
 ) -> str:
-    """The repair prompt for an answer, `text` its extraction, that the checkers failed, in
-    feedback `mode` (spec D11 §4)."""
+    """The repair prompt for an answer the checkers failed, in feedback `mode` (spec D11 §4)."""
     if isinstance(task, Composite):
         return render_composite_feedback(reports, task.lang, length, mode)
     if task.suite == "transforms":
-        # Ruling R73; review M1: offsets point into the model's own text, not the graded one.
-        return render_transform_feedback(_raw_offsets(reports[0], text), task.lang, mode)
+        return render_transform_feedback(reports[0], task.lang, mode)  # ruling R73
     return render_feedback(reports[0], task.lang, length, mode)
-
-
-def _raw_offsets(report: Report, text: str) -> Report:
-    """The report with each offset into `graded_text(text)` moved to its place in `text`."""
-    violations = [
-        v if v.offset is None else v.model_copy(update={"offset": raw_text_offset(text, v.offset)})
-        for v in report.violations
-    ]
-    return report.model_copy(update={"violations": violations})
 
 
 #: An answer's checker reports as a record stores them: `(report, component_reports)`.
@@ -517,8 +503,7 @@ def _chain(
         if last is not None:
             if passed(last, last_length):
                 break
-            assert last_extraction is not None and last_extraction.text is not None
-            feedback = _feedback(task, last, last_length, last_extraction.text, feedback_mode)
+            feedback = _feedback(task, last, last_length, feedback_mode)
         elif (
             last_extraction is not None
             and last_extraction.status in FORMAT_REPAIR_STATUSES
