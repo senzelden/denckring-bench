@@ -106,7 +106,7 @@ def test_located_text_is_pinned_to_its_versions_for_every_shape() -> None:
         "5",
         "1",
         "1",
-        "4",
+        "5",
         {
             "floor": "A checker found that your text does not meet the constraint. Revise it.\n"
             "Score: 0.125 (1.000 means the constraint is met).\n"
