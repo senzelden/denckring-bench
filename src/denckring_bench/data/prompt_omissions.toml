@@ -2,7 +2,7 @@
 # (spec D6). Every parameter of a templated row must be a placeholder of each of its templates,
 # be excused by the role denckring publishes for it, or be listed here: house-wide in [house],
 # or for one row under [rows.<procedure_id>]. Only a reading policy or an apply-only parameter
-# is excused by its role (`x-denckring-role`; `templates.EXCUSING_ROLES`, ruling R-V8d): neither
+# is excused by its role (`x-denckring-role`; `templates.EXCUSING_ROLES`, ruling R143): neither
 # changes the task. Every other unstated parameter is listed here, with a reason that says
 # whether its default is the strict state and where the template states it, or, where the
 # template does not, that the row is not drawn. Tests in tests/test_templates.py hold all of

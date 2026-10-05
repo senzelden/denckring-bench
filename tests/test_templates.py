@@ -271,7 +271,7 @@ def test_every_house_omission_is_a_parameter_of_some_templated_row() -> None:
 
 
 def test_only_a_reading_policy_or_an_apply_only_parameter_is_excused_by_its_role() -> None:
-    """Ruling R-V8d. A policy never changes the task; every other role keeps a reason, because
+    """Ruling R143. A policy never changes the task; every other role keeps a reason, because
     its default may be the strict state the template must state."""
     assert {"policy", "apply_only"} == EXCUSING_ROLES
     assert {"fold_diacritics"} <= role_excused("tautogram")  # policy
@@ -336,7 +336,7 @@ def test_the_redundancy_guard_names_an_entry_a_role_excuses() -> None:
     ]
 
 
-#: How the eodermdrome template states its checker's default `min_letters` (ruling R-V8e): the
+#: How the eodermdrome template states its checker's default `min_letters` (ruling R144): the
 #: default is on, at 2, so the template states it in prose and lists it as an omission.
 EODERMDROME_FLOOR = ("of at least two letters", 2)
 
@@ -388,7 +388,7 @@ def test_the_copy_rule_guard_names_a_row_with_no_template() -> None:
 
 def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
     """`allow_identity` is a leniency whose default, off, is the strict state, so no role
-    excuses it (ruling R-V8d): it is a house omission because that state is stated in prose,
+    excuses it (ruling R143): it is a house omission because that state is stated in prose,
     and every constraints and transform template of such a row carries `COPY_RULE`."""
     assert IDENTITY_ROWS and not _unguarded(dict(TEMPLATES))
     for lang in _template_langs():

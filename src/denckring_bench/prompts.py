@@ -96,7 +96,7 @@ from denckring_bench.turns import part_of, stated_letters
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
 #: "5": the templates of the 14 rows that refuse a copy of their source say so (denckring 0.4.0),
-#: and eodermdrome's states its checker's default two-letter floor (ruling R-V8e).
+#: and eodermdrome's states its checker's default two-letter floor (ruling R144).
 PROMPT_TEMPLATE_VERSION: str = "5"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.

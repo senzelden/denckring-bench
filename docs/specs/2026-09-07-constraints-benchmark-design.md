@@ -1,8 +1,9 @@
 # A constraints benchmark for language models: design
 
-**Status:** drafted 2026-09-07; amended 2026-09-29 and 2026-09-30. Phase 1 is implemented on
+**Status:** drafted 2026-09-07; amended 2026-09-29, 2026-09-30 and 2026-10-05. Phase 1 is implemented on
 branch `feature/phase1` and not released.
-**Depends on:** the released `denckring[en]==0.3.1` from PyPI (D1). Since 2026-09-30 the prompt
+**Depends on:** the released `denckring[en]==0.4.0` from PyPI (D1; 0.3.1 until 2026-10-05, see D12,
+which also says why results under the two are not comparable on some rows). Since 2026-09-30 the prompt
 templates are the bench's own (D6), copied from the audited hints of upstream's
 `feature/hint-audit` branch at `10f4afb`, so the bench no longer waits on that branch's release.
 
@@ -72,6 +73,10 @@ manifests' `upstream_source` (D7) says which code; the pool rows' checkers are t
 (only docstrings and new rows differ between `v0.3.1` and `10f4afb` under
 `src/denckring/procedures`), so their numbers stay comparable. `upstream_source` and
 `--allow-unreleased-upstream` stay, guarding anyone who points `denckring` at a checkout again.
+
+**Amended 2026-10-05.** The pin is `denckring[en]==0.4.0` (D12). Its verdicts differ from 0.3.1's
+on some rows, so a result under one pin is not comparable with a result under the other on those
+rows (D12 lists them); the manifest's recorded version tells which a result is.
 
 ### D2. Instances are minted at evaluation time, not written down
 
@@ -267,13 +272,12 @@ as `unmapped`, a failed report with no violations as `unclassified`. The manifes
 file's hash (`taxonomy_version`; `null` before it existed), and class counts compare only
 across runs of one version. One exception is stated rather than left to the reader:
 `98afdd9f2d379f4f` (2026-10-01) adds only the `transcription` class for the transform rows (R71)
-to `4813065184fb4b68`, so the class counts of a constraints run compare across the two. Rule strings are not a published upstream API, so a test scans the
-installed checkers' source for every rule a pool row can emit, fails on an unmapped rule or a
-stale entry, and cross-checks the scan against the golden cases' reports. The scan resolves
-literals, f-strings, conditionals, locals bound by assignment or a literal loop, module
-constants and helper parameters, and refuses the constructions it knows it cannot follow; a
-rule built another way (a `Violation` subclass, `partial`, a later `.rule =`) is caught only by
-the stale and golden cross-checks. The bench's own word-floor rule is `below_word_floor` (R46:
+to `4813065184fb4b68`, so the class counts of a constraints run compare across the two. Since denckring 0.4.0 the rule strings are each row's published vocabulary
+(`denckring.rules(procedure_id)`, ADR 0059), so the taxonomy reads them instead of scanning checker source (R146).
+A test fails on a published rule the file lacks (unmapped) and on an entry no row publishes any more (stale),
+and cross-checks the vocabulary against the golden cases' reports, so a row that under-declares fails.
+(Until 2026-10-05 a test scanned the installed checkers' source with a resolver for literals, f-strings,
+locals and helper parameters; that scanner is removed.) The bench's own word-floor rule is `below_word_floor` (R46:
 eodermdrome already emits `too_short`, for a text under two letters); both are class `length`.
 
 **Amended 2026-09-30: the word floor is graded.** An instance with a floor (D2) passes only if
@@ -396,7 +400,7 @@ templated row is a placeholder or is listed, with its reason, in the bench's
 its business; improving them (PR senzelden/denckring#34) no longer changes this benchmark.
 
 **Amended 2026-10-05: a reading policy is excused by its published role (denckring 0.4.0;
-rulings R-V8d, R-V8e).** Every params field now publishes its role in its JSON Schema
+rulings R143, R144).** Every params field now publishes its role in its JSON Schema
 (`x-denckring-role`, `describe(...).params`). A parameter left unstated is excused by its role
 alone only when the role is `policy` (it decides how the checker reads the text, not what the
 writer is asked to do) or `apply_only` (`check` never reads it): neither can change the task,
@@ -501,7 +505,9 @@ A transform run (D9) records `suite` (`"transforms"`) and `transform_template_ve
 source label, the transform feedback, `data/transforms.<lang>.toml` and the drawing constants,
 pinned by a test, and the drawing code, held by a committed snapshot; `"2"` since N+7's fillers
 are no nouns, the slenderizing letter is weighted and the feedback is R73's, `"3"` since the
-feedback's offsets point into the model's own text), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
+feedback's offsets point into the model's own text, `"4"` since the drawing constants cover the word data's content, `"5"` since denckring 0.4.0: N+7's
+template states the copy rule, the strict dictionary reading is upstream's default, and answers are
+graded as extracted; R137, R141, R142), `word_floor` null and `word_source` with the N+7 dictionary's noun list named; a
 constraints run omits both fields, so its manifest is unchanged byte for byte. A transform
 record's `instance` carries `suite: "transforms"` and its `source` among `params` (a constraints
 instance omits `suite`). A result whose records are of another suite than its manifest's is
@@ -696,8 +702,10 @@ extraction reads only the model's reply.
 
 **Rows.** `slenderizing`, `boustrophedon`, `every_nth_word`, `column_reading`, `haikuization`
 and `n_plus_7`. N+7 prints its dictionary (a seeded list of 30 to 60 nouns, which the source
-draws its nouns from) and uses `ambiguous_nouns="strict"`, because upstream's default dictionary
-is invisible to the model and its default mode passes the source unchanged. A row whose
+draws its nouns from) and leaves `ambiguous_nouns` unset: since denckring 0.4.0 a supplied dictionary
+is read strictly by default, which is what the bench needs because upstream's default dictionary is
+invisible to the model and its free mode passes the source unchanged (until 2026-10-05 the bench set
+`"strict"` itself, as `transforms.FIXED_PARAMS`; R137). A row whose
 `apply` output fails its own checker on synthetic sources is dropped, with the evidence. Rows
 whose checker passes a copied source (`anagram`, `transposal`, `homovocalism`, `cut_up`, …) or
 needs text the model cannot see (`definitional_*`) stay out.
@@ -716,7 +724,7 @@ compare index by index, so one dropped word lowers the rest of the score: pass@1
 read, score@1 is reported but harsh.
 
 **Built 2026-10-01 (T1).** `transforms.py`, `data/transforms.en.toml`. All six rows are kept:
-at denckring 0.3.1, for 60 seeds per level, every minted instance's `apply` output passes its
+at denckring 0.3.1 (not re-measured at 0.4.0, whose gate holds the same two facts per row), for 60 seeds per level, every minted instance's `apply` output passes its
 checker and a copied source fails it (a test holds both). The source is `SOURCE_WORDS[level]`
 words from the same everyday lexicon `mint` draws targets from (4 to 8 letters), in lines of
 eight, the last line holding the remainder (300 words leave a line of four, so a column past
@@ -731,19 +739,20 @@ the rule over "the word list", since that is what the checker reads.
 `source` is the suite's channel parameter (`mint.CHANNELS`): required, never a placeholder,
 shown by the wrapper as `Source text:` and a fenced block between the task and the fence
 instruction. D6's guards run on the transform templates (ruling R62): every placeholder names a
-parameter, every parameter is stated or listed in `prompt_omissions.toml` (`source`,
-`ambiguous_nouns` and `fold_diacritics` are house omissions), and no example a template offers
+parameter, every parameter is stated, listed in `prompt_omissions.toml` (`source` and `allow_identity` are
+house omissions) or excused by its published role (`ambiguous_nouns` and `fold_diacritics` are
+`policy`, R143), and no example a template offers
 passes an instance's checker on that instance's own source (transform omissions are `[house]`
 and `[transforms.<id>]` only, never the constraints hints' `[rows.<id>]`). Transform repair
 feedback (ruling R73) gives the rule and the checker's offset per violation, never an `expected`
 or `found` value, which for a transform is the answer itself; a violation the checker places
-nowhere (`wrong_word`, `wrong_letter`, `missing_part`) is counted per rule. The checker's offsets
-are into the graded text (below); the feedback maps each back to the model's own text, so a model
-that indents inside the fence is pointed at the right place (`transforms.raw_text_offset`; the
-record keeps the checker's offsets). A transform answer is
-graded with each line stripped of the whitespace at its edges (ruling R74; boustrophedon's checker
-would fail a correct line with a trailing space); the record keeps the raw extraction, from which
-`transforms.graded_text` reproduces the graded text. A transform record's shape is `shaped` and
+nowhere is counted per rule: since 0.4.0 that is only boustrophedon's `missing_part` and
+`invented_part` and N+7's `unchanged` (R140); `wrong_word`, `wrong_letter`, `extra_*` and
+`missing_*` are all placed. The checker's offsets are into the answer as extracted, and the feedback
+passes them on unchanged. A transform answer is graded as extracted, with no line stripped: ruling
+R74 (each line stripped of the whitespace at its edges, with `transforms.raw_text_offset` mapping
+offsets back and `transforms.graded_text` reproducing the graded text) **is superseded by R141**,
+because denckring 0.3.2 strips turned lines itself and gives the same verdict on edge whitespace. A transform record's shape is `shaped` and
 its level proof `construction` above easy, as a composite's. The rules only transform rows emit
 are the failure class `transcription` (ruling R71; a rule a pool row emits too, `wrong_letter`,
 keeps its class). A committed snapshot (`tests/data/transform-snapshot.json`: every row and level,
@@ -1176,7 +1185,7 @@ Rulings:
   per-constraint score is part of "the score". `blind` names none.
 - **R113, the modes are versioned apart.** The `count` and `blind` text (`_FEEDBACK_MODES`) is
   `FEEDBACK_MODE_TEMPLATE_VERSION` "1", pinned with rendered examples. `FEEDBACK_TEMPLATE_VERSION`
-  "5", `TRANSFORM_TEMPLATE_VERSION` "4", `COMPOSITE_TEMPLATE_VERSION` "1" and
+  "5", `TRANSFORM_TEMPLATE_VERSION` "4" (now "5", R142), `COMPOSITE_TEMPLATE_VERSION` "1" and
   `LIPOGRAM_LENGTH_TEMPLATE_VERSION` "1" do not move: their pins, the reproduction test and
   every snapshot pass unchanged. `count` reuses those versions' lead and score lines and the
   ceiling lead, so it must move with them too. A test runs every suite (constraints easy and
@@ -1427,6 +1436,109 @@ letter's 5.7: the model forgets old constraints faster than it misses the new on
 single-turn control's 43.7 is worse still. Positions (n=5): acrostic 0.90 against telestich
 0.30, 6 discordant pairs all one way, McNemar p 0.031: the tokenisation gap §6 predicts, on a
 model that passes most acrostics. Which suites stay in the headline waits on the paid probes.
+
+### D12. Adopting denckring 0.4.0 (added 2026-10-05)
+
+The pin moved from 0.3.1 to 0.4.0 (V8; the bench skipped 0.3.2, so its changes come with 0.4.0). What the
+release changed for the bench, and what the bench stopped doing for itself:
+
+- **Imports.** `describe`, `get_pack`, `GoldenCase`, `golden_cases` and the error classes are in
+  `denckring.__all__`; only `unmet_requirements` (`denckring.eval.harness`) is still private.
+  The clause guard reads `describe(...).reading.units`, not `denckring.core.text._CLAUSE_BREAK`.
+- **Rules.** Each row publishes its rules (`denckring.rules`); the AST rule scan is gone (R146).
+- **Roles.** Every parameter publishes `x-denckring-role`; `composition.inferred_params` reads role
+  `inferred` instead of a `None` default, and `policy`/`apply_only` excuse an unstated parameter
+  (R143).
+- **Source rows.** `allow_identity` defaults to false on 14 rows (copy refused), N+7 reads a
+  supplied dictionary strictly by default, and positional rows score over an alignment: the bench
+  drops `FIXED_PARAMS`, per-line stripping and offset remapping (R137, R141).
+- **Report.** `Report.estimated` is a computed field dumped on every report; `RunResult.write`
+  drops it from schema "1.0" results, which predate it (R149).
+
+**Comparability.** Results under 0.4.0 are not comparable with 0.3.1 results on the rows whose
+verdicts or scores moved: the syllable rows (a line meets a count when some reading does, ADR
+0054), `snowball` and `reverse_snowball` (letters, not characters, ADR 0058), rhyme-keeping rows
+(`unwanted_rhyme` fires only when every reader rhymes, German reads the first transcription, ADR
+0057), N+7 (strict dictionary, and `wrong_word_count` gone), the positional rows (alignment scoring:
+a dropped unit costs one unit, ADR 0056, so score@1 rises on wrong answers; pass@1 does not), and
+the 14 source rows' copy refusal (a copy now fails as `unchanged`, ADR 0055). It is also not
+comparable on prompts that changed: `PROMPT_TEMPLATE_VERSION` "5" (the 14 copy templates and
+eodermdrome's two-letter floor) and `TRANSFORM_TEMPLATE_VERSION` "5". A comparison across the pin
+needs both runs' manifests, and holds only on rows and versions neither change touches. Rows the
+bench does not draw may have moved too; this list is the bench's own pool and suites.
+
+Rulings:
+- **R136, `allow_identity` is a house omission** (implementer's ruling, V8 T3). A bool cannot be a
+  `str.format` placeholder, and the parameter exists on 14 rows, so one `[house]` entry says the off
+  state is stated in prose, and a guard holds that every template of such a row carries the copy
+  sentence (`COPY_RULE`).
+- **R137, one copy sentence everywhere** (V8 T3). The 14 constraints templates and N+7's transform
+  template end with the same sentence: a text whose letters are exactly the source's, all of them
+  and no others, in the source's order, fails as a copy however it is spaced, punctuated or
+  capitalised, unless no other answer exists. It claims nothing about accents, so it holds on
+  folding and non-folding rows. The N+7 template keeps the "unless" clause although its sources
+  always hold a listed noun. `FIXED_PARAMS` is removed, since `ambiguous_nouns` defaults to strict
+  with a supplied dictionary.
+- **R138, chronogram and vigilance versions do not move** (V8 T3; the controller's R-V8a ratified).
+  `CHRONOGRAM_TEMPLATE_VERSION` covers its template, wrapper and `constants()`, and
+  `prompt_omissions.toml` is under no version, so listing `min_letters` changes no prompt and no
+  verdict. `VIGILANCE_TEMPLATE_VERSION` does not move: none of its six rows takes `allow_identity`.
+- **R139, one transform bump** (V8 T3). The N+7 sentence and the `FIXED_PARAMS` removal share a
+  commit, so `TRANSFORM_TEMPLATE_VERSION` moves once, to "5".
+- **R140, the "unplaced" feedback path stays** (V8 T3). Probed over 14 failing-answer shapes,
+  4 seeds, 3 levels, 6 rows: three violations still come without an offset (boustrophedon
+  `missing_part` and `invented_part`; N+7 `unchanged`), so the count-per-rule path remains.
+- **R141, transform answers are graded as extracted; R74 is superseded** (V8 T3). denckring
+  0.3.2 strips turned lines and the verdict on edge whitespace (spaces, tabs, blank edge lines;
+  all six rows) is unchanged, so `graded_text`, `raw_text_offset` and `run._raw_offsets` are
+  removed and the checker's offsets go into the feedback as they are. No version bump for this
+  alone: prompts, feedback text and draws do not change. Scores on wrong answers with indented
+  lines can differ slightly from 0.3.1 runs.
+- **R142, version 5 is amended in place** (the controller's R-V8b). `PROMPT_TEMPLATE_VERSION` "5"
+  and `TRANSFORM_TEMPLATE_VERSION` "5" exist only on the unmerged V8 branch and no run recorded
+  them, so fixes to their wording replace the digest of the version-5 entry instead of
+  bumping to "6"; the "2", "3" and "4" history entries are untouched, and append-only protects a
+  history a run can cite. Because the first live run drew eodermdrome, `tests/test_prompts.py`
+  holds the replay of that run's prompts with one named edit (`EDITED_SINCE_FIRST_RUN`).
+- **R143, a reading policy is excused by its published role** (the controller's R-V8c and R-V8d;
+  supersedes D6's "seeded from upstream" hand curation of the house omissions). Only `policy` and
+  `apply_only` excuse an unstated parameter (`templates.EXCUSING_ROLES`); the D6 amendment of
+  2026-10-05 says why. `prompt_omissions.toml` fell from 51 entries to 46: the four house policies
+  and `portmanteau.splice_lang` went, and no listed omission may be one a role already excuses.
+- **R144, a strict default on a drawn row is stated** (the controller's R-V8e). The only one was
+  eodermdrome's `min_letters` (2), now in its template ("at least two letters") and held to the
+  checker by a test; the other strict defaults on drawn rows were already stated. Non-drawn rows
+  have an honest reason instead.
+- **R145, `material` is not role-excused** (implementer's ruling, V8 T5). Whether the bench gives
+  the writer the data, and how (the transform channel, a `{dictionary}` placeholder), is the
+  bench's own arrangement; excusing the role would blind the transform guard to a template that
+  drops `{dictionary}`. Roles are read from `describe().params` (promised), not from
+  `denckring.core.fields`.
+- **R146, the taxonomy reads the published vocabulary** (implementer's ruling, V8 T2). Mapped:
+  `too_few_steps` to form and count, `wrong_end` to position, `missing_word`, `no_displacement` and
+  `unchanged` to `transcription` (R71). Removed as published by no pool or suite row:
+  `wrong_word_count` and `invalid_size` (the old scan found it for `sestina` through shared
+  `quenina` code, which `sestina` does not publish). `rule_categories` is not used: upstream's ten
+  categories are a different grain from the bench's seven classes (D5).
+- **R147, a "not drawn" reason must name an undrawn row** (the controller's R-V8f). Every reason in
+  `prompt_omissions.toml` that says a row is not drawn names a row absent from `mint.mintable_pool()`
+  and from every suite's rows, so the claim cannot go stale when a suite starts drawing it.
+- **R148, composition is untouched by the call-shape change** (implementer's ruling, V8 T4). The
+  bench composes with its own checkers and never calls `multiple_constraint`, so its new
+  `constraints` list parameter needed no adapter; the stale `constraint_params` omission was
+  dropped, and `uv run python -m denckring_bench.composition` regenerates `composition.toml`
+  byte-identical, so `COMPOSITE_DRAW_VERSION` does not move.
+- **R149, an old result is rewritten without `estimated`** (implementer's ruling, V8 T1).
+  `Report.estimated` is dumped on every report since 0.3.2; `RunResult.write` drops it from reports
+  of schema "1.0", which predate it, so old results round-trip byte for byte. A schema "1.1" result
+  written by 0.3.1 gains the field on rewrite, since the schema alone cannot tell it from a 0.3.2 one.
+
+**Still unpromised.** The bench relies on: the role vocabulary (`x-denckring-role`), `Procedure.
+params_model()` defaults, `LanguagePack.nouns()` and `word_spans`, `meta.languages` and
+`meta.requires`, the two `Report.metrics` keys `letters` and `total`, `unmet_requirements`, and
+what the chronogram counts (R102). `scope()` and `admits()` are published but not yet promised, and
+`render_hint` was not adopted (the bench's renderer carries its own suite placeholders), so the
+bench's templates, its `admissible` bisection and its failure classes remain its own.
 
 ## Risks, stated rather than discovered later
 

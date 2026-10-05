@@ -342,7 +342,7 @@ def omissions() -> Omissions:
 ROLE_KEY = "x-denckring-role"
 
 #: The published roles that excuse a parameter left at its default from every template of the
-#: bench (ruling R-V8d): it decides how the checker reads the text, not what the writer is asked
+#: bench (ruling R143): it decides how the checker reads the text, not what the writer is asked
 #: to do (`policy`), or `check` never reads it (`apply_only`). Neither can change the task a
 #: template states, whatever its default. Every other role keeps a hand-written reason in
 #: `data/prompt_omissions.toml`, because the role alone does not say whether the default is the

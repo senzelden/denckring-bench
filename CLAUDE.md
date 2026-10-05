@@ -61,6 +61,10 @@ lexicon's SHA-256, so new upstream word data fails its snapshot too.
   `FEEDBACK_MODE_TEMPLATE_VERSION`, pinned with rendered examples in
   `tests/test_feedback_modes.py`.
 
+Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
+moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
+reporting across the pin.
+
 ## Upstream internals in use
 
 The bench imports `Lang`, `Meta`, `get`, `all_procedures`, `describe`, `get_pack`, `GoldenCase`,
@@ -71,12 +75,13 @@ so re-check it against each upstream release before bumping the pin
 (`grep -rn "from denckring\." src tests`). The clause guard in `tests/test_templates.py` reads
 the published `describe(...).reading.units`, no longer `denckring.core.text._CLAUSE_BREAK`. A new
 release may also change a checker the templates were written for: rerun the gate, which runs the
-template guards.
+template guards. `tests/test_omission_claims.py` holds every omission reason that says a row
+"is not drawn" to the pool and the suites' row sources (ruling R147).
 
 The bench reads each parameter's role from its published schema (`x-denckring-role` in
 `describe(...).params`, `templates.param_roles`): `inferred` marks a parameter the checker reads
 off the text when unset (`composition.inferred_params`), and `policy` and `apply_only`
-(`templates.EXCUSING_ROLES`, ruling R-V8d) excuse an unstated parameter from a template; every
+(`templates.EXCUSING_ROLES`, ruling R143) excuse an unstated parameter from a template; every
 other unstated parameter needs a reason in `prompt_omissions.toml`. The role vocabulary is not
 under upstream's promise, so re-check both against each release. The bench no longer reads
 meaning into a `None` default. Beyond that it relies on behaviour no API promises:

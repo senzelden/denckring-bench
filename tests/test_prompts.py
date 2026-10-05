@@ -77,7 +77,7 @@ def test_template_files_are_pinned_to_the_template_version() -> None:
 
 #: Template edits since the first live run (version "1") on rows that run drew, by row: the
 #: version that made the edit, and the text before and after it. The recorded prompt is the
-#: current one with the edit undone, so every other byte stays held (ruling R-V8e: version "5"
+#: current one with the edit undone, so every other byte stays held (ruling R144: version "5"
 #: states eodermdrome's two-letter floor).
 EDITED_SINCE_FIRST_RUN: dict[str, tuple[str, str, str]] = {
     "eodermdrome": (
