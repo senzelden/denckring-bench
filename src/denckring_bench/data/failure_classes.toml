@@ -1,12 +1,12 @@
 # The failure taxonomy (spec D5): every `violation.rule` string a pool row's checker can emit,
 # plus the bench's own rules, each in exactly one class. Owned by the bench.
 #
-# The rule strings are NOT a stable upstream API: they are whatever each denckring checker passes
-# as `rule=` to `Violation`, and a release may add, rename or drop one. Re-check this file against
-# every denckring release before bumping the pin (CLAUDE.md, "Upstream internals in use");
-# `tests/test_taxonomy.py` fails on any pool rule missing here and on any entry no pool row can
-# emit any more. The transform suite's rows (spec D9, ruling R71) are held to the same: the rules
-# only they emit are `transcription`; one a pool row emits too keeps its class above.
+# The rule strings are each row's published vocabulary (`denckring.rules(procedure_id)`, since
+# denckring 0.4.0, ADR 0059): a release may add rules, and removing or renaming one is a breaking
+# change its changelog names. Re-check this file against every denckring release before bumping
+# the pin; `tests/test_taxonomy.py` fails on any pool rule missing here and on any entry no pool
+# row publishes any more. The transform suite's rows (spec D9, ruling R71) are held to the same:
+# the rules only they emit are `transcription`; one a pool row emits too keeps its class above.
 #
 # `below_word_floor` is the bench's own rule (plan Task C, ruling R46): the answer has fewer words
 # than the level's floor. eodermdrome's `too_short` (under two letters) is the checker's.
@@ -57,6 +57,7 @@ rules = [
     "out_of_order",
     "too_few_alliterating",
     "wrong_closing",
+    "wrong_end",
     "wrong_end_word",
     "wrong_final",
     "wrong_initial",
@@ -85,16 +86,16 @@ rules = [
 ]
 
 [class.form_and_count]
-definition = "Units have the wrong number or size: lines, stanzas, grid rows, parts, sentences or words of the wrong count or length."
+definition = "Units have the wrong number or size: lines, stanzas, grid rows, parts, ladder steps, sentences or words of the wrong count or length."
 rules = [
     "empty_grid",
     "extra_line",
     "extra_unit",
     "incomplete_quatrain",
     "interior_terminator",
-    "invalid_size",
     "missing_line",
     "missing_unit",
+    "too_few_steps",
     "wrong_line_count",
     "wrong_part_count",
     "wrong_row_length",
@@ -111,7 +112,7 @@ rules = [
 ]
 
 [class.transcription]
-definition = "A transform's answer departs from its rule's output on the source: a letter, word or line wrong, missing, extra, out of place or not from the source."
+definition = "A transform's answer departs from its rule's output on the source: a letter, word or line wrong, missing, extra, out of place, left unchanged or not from the source."
 rules = [
     "ambiguous_noun_unchanged",
     "ambiguous_nouns_undecidable",
@@ -122,10 +123,12 @@ rules = [
     "invented_part",
     "line_not_turned",
     "missing_part",
+    "missing_word",
+    "no_displacement",
     "not_in_source",
+    "unchanged",
     "wrong_column_word",
     "wrong_displacement",
     "wrong_line_end",
     "wrong_word",
-    "wrong_word_count",
 ]

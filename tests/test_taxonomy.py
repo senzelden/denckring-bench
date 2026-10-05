@@ -1,10 +1,11 @@
-"""The failure taxonomy (spec D5): the mapping covers exactly what the pool can emit, and the scan
-that says what the pool can emit follows how checkers build their rules."""
+"""The failure taxonomy (spec D5): the mapping covers exactly the rules the pool's rows publish
+(`denckring.rules`, since 0.4.0), and the published vocabulary holds for what the checkers emit."""
 
 from functools import cache
 
 import pytest
 from denckring import check
+from denckring import rules as upstream_rules
 
 from denckring_bench import manifest, taxonomy
 from denckring_bench.chronograms import chronogram_rows
@@ -15,7 +16,6 @@ from denckring_bench.taxonomy import (
     BENCH_RULES,
     UNCLASSIFIED,
     UNMAPPED,
-    UnresolvedRule,
     chronogram_rules,
     emittable_rules,
     failure_class,
@@ -25,7 +25,6 @@ from denckring_bench.taxonomy import (
     parse_classes,
     pool_rules,
     positions_rules,
-    scan_sources,
     taxonomy_version,
     transform_rules,
     turns_rules,
@@ -82,11 +81,11 @@ def test_the_transcription_class_holds_only_transform_rules() -> None:
     assert set(transcription.rules) == only_transforms
 
 
-def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
-    # The cross-check: the static scan must not under-approximate what the checkers do.
+def test_the_published_vocabulary_misses_no_rule_a_golden_case_emits() -> None:
+    # The cross-check: a row's published rules must not under-approximate what its checker does.
     suites = [*transform_rows("en")[0], *lipogram_rows("en")[0], *chronogram_rows("en")[0]]
     ids = tuple(dict.fromkeys(_pool_ids() + tuple(r.procedure_id for r in suites)))
-    scanned = emittable_rules(ids)
+    published = emittable_rules(ids)
     seen: set[str] = set()
     for case in met_cases("en"):
         if case.procedure not in ids:
@@ -94,8 +93,31 @@ def test_the_scan_misses_no_rule_a_golden_case_emits() -> None:
         report = check(case.procedure, case.text, lang="en", **dict(case.params))
         for violation in report.violations:
             seen.add(violation.rule)
-            assert violation.rule in scanned[case.procedure], (case.procedure, violation.rule)
+            assert violation.rule in published[case.procedure], (case.procedure, violation.rule)
     assert seen, "no golden case of a pool row failed; the cross-check checks nothing"
+
+
+def test_a_rows_rules_are_the_ones_denckring_publishes() -> None:
+    assert emittable_rules(["lipogram"]) == {"lipogram": frozenset(upstream_rules("lipogram"))}
+    assert emittable_rules(["lipogram"])["lipogram"]
+
+
+def test_a_rule_a_row_newly_publishes_is_named_unmapped(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Red-proof of the guard: pool_rules follows the published vocabulary, so a release that adds
+    # a rule shows up in the set the unmapped-rule guard subtracts the mapping from.
+    monkeypatch.setattr(taxonomy, "published_rules", lambda pid: ("brand_new_rule",))
+    assert pool_rules("en") == {"brand_new_rule"}
+    assert pool_rules("en") - mapped_rules() == {"brand_new_rule"}
+
+
+def test_a_rule_no_row_publishes_any_more_is_stale(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Red-proof of the other half: drop a rule from every vocabulary and it is no longer emitted.
+    monkeypatch.setattr(
+        taxonomy,
+        "published_rules",
+        lambda pid: tuple(r for r in upstream_rules(pid) if r != "forbidden_letter"),
+    )
+    assert "forbidden_letter" in mapped_rules() - pool_rules("en")
 
 
 def test_the_window_rules_are_defined_once() -> None:
@@ -124,12 +146,6 @@ def test_the_taxonomy_version_is_the_mapping_file_hash() -> None:
     text = taxonomy._classes_file()
     assert taxonomy_version() == version_of(text)
     assert version_of(text + "\n") != version_of(text)
-
-
-def test_a_row_without_readable_source_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(taxonomy, "_load", lambda name: None)
-    with pytest.raises(UnresolvedRule, match="no readable source"):
-        emittable_rules(["lipogram"])
 
 
 def test_each_class_has_a_one_line_definition_and_rules() -> None:
@@ -186,100 +202,3 @@ def test_parse_classes_reads_a_class() -> None:
 def test_parse_classes_refuses_a_malformed_file(text: str) -> None:
     with pytest.raises(MalformedTemplateFile):
         parse_classes(text, "t")
-
-
-# --- the scan -------------------------------------------------------------------------------
-
-PROC = "denckring.procedures.fake"
-CORE = "denckring.core.fake"
-
-
-def test_scan_reads_literals_fstrings_conditionals_and_loops() -> None:
-    source = """
-def check(flag, x):
-    Violation(rule="plain")
-    Violation("positional")
-    for edge, _ in (("initial", 1), ("final", 2)):
-        Violation(rule=f"wrong_{edge}")
-    local = "a" if flag else "b"
-    Violation(rule=local)
-    Violation(rule=CONSTANT)
-CONSTANT = "module_level"
-"""
-    assert scan_sources({PROC: source}) == {
-        "plain",
-        "positional",
-        "wrong_initial",
-        "wrong_final",
-        "a",
-        "b",
-        "module_level",
-    }
-
-
-def test_scan_follows_a_helper_parameter_to_its_call_sites() -> None:
-    helper = """
-def report(text, rule, other="dflt"):
-    Violation(rule=rule)
-    Violation(rule=other)
-def unused(rule):
-    Violation(rule="never_called")
-"""
-    proc = """
-def check(text):
-    report(text, "by_position")
-    report(text, rule="by_keyword", other="given")
-"""
-    assert scan_sources({PROC: proc, CORE: helper}) == {
-        "by_position",
-        "by_keyword",
-        "given",
-        "dflt",
-    }
-
-
-def test_scan_counts_a_shared_class_only_when_reached() -> None:
-    helper = """
-class Used:
-    def method(self):
-        Violation(rule="from_class")
-class Unused:
-    def method(self):
-        Violation(rule="dead")
-"""
-    assert scan_sources({PROC: "Used", CORE: helper}) == {"from_class"}
-
-
-def test_scan_follows_an_aliased_violation() -> None:
-    source = "from denckring.core.protocol import Violation as V\nV(rule='aliased')\n"
-    assert scan_sources({PROC: source}) == {"aliased"}
-
-
-@pytest.mark.parametrize(
-    "source",
-    [
-        "Violation(rule=make())",
-        "Violation(**kwargs)",
-        "a, b = 'x', 'y'\nViolation(rule=a)",
-        "def f():\n    r = 'x'\n    r += 'y'\n    Violation(rule=r)",
-        "Violation(rule=nowhere)",
-        "for r in RULES:\n    Violation(rule=r)",
-        "Violation.model_validate({'rule': 'x'})",
-        "v.model_copy(update={'rule': 'x'})",
-    ],
-    ids=["call", "kwargs", "unpack", "augassign", "unbound", "loop", "validate", "copy"],
-)
-def test_scan_refuses_what_it_cannot_resolve(source: str) -> None:
-    with pytest.raises(UnresolvedRule):
-        scan_sources({PROC: source})
-
-
-def test_scan_refuses_a_relative_import_it_cannot_follow() -> None:
-    with pytest.raises(UnresolvedRule):
-        taxonomy._imports(taxonomy._parse(PROC, "from .x import y", PROC))
-
-
-def test_scan_refuses_a_helper_reached_only_by_reference() -> None:
-    helper = "def report(rule):\n    Violation(rule=rule)\n"
-    with pytest.raises(UnresolvedRule):
-        scan_sources({PROC: "callbacks = [report]", CORE: helper})

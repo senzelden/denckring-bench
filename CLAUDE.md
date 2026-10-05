@@ -103,7 +103,8 @@ added, never subtracted, over `letter_spans` with `fold_diacritics` on by defaul
 accents folded), digits no letters. No API promises any of this. `tests/test_chronograms.py`
 holds each claim; re-read the template against each release.
 
-The `violation.rule` strings are not a published API either. `src/denckring_bench/data/
+The `violation.rule` strings are each row's published vocabulary since denckring 0.4.0
+(`denckring.rules(procedure_id)`, under the stability promise of ADR 0059). `src/denckring_bench/data/
 failure_classes.toml` maps every rule a row can emit to a failure class (spec D5; ruling R71):
 the pool's, the transform rows', and the rows of the lipogram, chronogram, vigilance, turns and
 positions suites. It also maps the bench's own `below_word_floor` and `above_word_ceiling`.
@@ -114,6 +115,7 @@ Re-check it per release. Some suites also count violations by rule string:
   `tall_or_deep_letter` (`vigilance.LETTER_ROWS`), each held to its row's checker by
   `tests/test_vigilance.py`.
 
-`tests/test_taxonomy.py` scans the installed checkers' source and names any unmapped or stale
-rule, and stops on a rule built in a way the scan cannot follow
-(`src/denckring_bench/taxonomy.py`).
+`tests/test_taxonomy.py` reads the rows' published vocabulary (`src/denckring_bench/taxonomy.py`
+calls `denckring.rules`; it no longer scans checker source) and names any unmapped or stale rule.
+It also checks the published vocabulary against the rules the golden cases' reports emit, so a row
+that under-declares fails. Upstream's `rule_categories` is not used for the bench's classes.
