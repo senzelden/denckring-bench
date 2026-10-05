@@ -14,14 +14,14 @@ first draws its dictionary, a sorted list of
 `DICTIONARY_SIZE` nouns from the pack's noun list that are everyday lexicon words, which the
 prompt prints; every source line then holds `DICTIONARY_WORDS_PER_LINE` of them at drawn
 positions, the other words coming from the lexicon less every pack noun, so each noun in the
-source is a printed one. Its checker reads
-`ambiguous_nouns="strict"` (`FIXED_PARAMS`), so an unchanged listed word fails, as the template
-says.
+source is a printed one. Its checker reads a supplied dictionary strictly by default
+(denckring 0.4.0, ADR 0055), so an unchanged listed word fails, as the template says, and so
+does a copy of the source.
 
 **Proof.** `denckring.apply` on the source is the instance's answer, and minting checks it:
 a minted instance whose `apply` output fails its own checker raises `TransformMismatch`, never a
 redraw (a row that did so on synthetic sources would be dropped from `TRANSFORM_ROWS`, with its
-evidence; none does at denckring 0.3.1, 60 seeds per level).
+evidence; none does at denckring 0.4.0, 60 seeds per level).
 """
 
 import hashlib
@@ -77,10 +77,6 @@ DICTIONARY_SIZE: tuple[int, int] = (30, 60)
 #: Dictionary words placed in every source line of an N+7 instance.
 DICTIONARY_WORDS_PER_LINE = 2
 
-#: Parameters set, not drawn: N+7's checker fails an unchanged listed word (its default, `free`,
-#: passes a copied source).
-FIXED_PARAMS: dict[str, dict[str, Any]] = {"n_plus_7": {"ambiguous_nouns": "strict"}}
-
 #: The channel parameter the wrapper shows beside the template.
 CHANNEL: frozenset[str] = CHANNELS["transforms"]
 
@@ -108,7 +104,6 @@ def drawing_constants() -> dict[str, Any]:
         "int_ranges": {f"{pid}.{name}": list(r) for (pid, name), r in INT_RANGES.items()},
         "dictionary_size": list(DICTIONARY_SIZE),
         "dictionary_words_per_line": DICTIONARY_WORDS_PER_LINE,
-        "fixed": FIXED_PARAMS,
     }
 
 
@@ -166,21 +161,21 @@ def _draw(procedure_id: str, lang: Lang, rng: random.Random, level: Level) -> di
     for (pid, name), (low, high) in INT_RANGES.items():
         if pid == procedure_id:
             params[name] = rng.randint(low, high)
-    return {**params, **FIXED_PARAMS.get(procedure_id, {})}
+    return params
 
 
 def mint_transform(procedure_id: str, lang: Lang, seed: int, level: Level = "easy") -> Instance:
     """The row's transform instance for `seed` at `level`, proven by `apply` (`prove`).
 
     The generator is keyed as `mint` keys a row (`rng_key`), so a row's instance depends only
-    on its own key. The instance's parameters are exactly its template's placeholders, the
-    channel and the row's fixed settings; anything else is a bench bug and raises.
+    on its own key. The instance's parameters are exactly its template's placeholders and the
+    channel; anything else is a bench bug and raises.
     """
     names, _ = placeholder_schemas(procedure_id, lang, "transforms")
     params = _draw(
         procedure_id, lang, random.Random(rng_key(procedure_id, lang, seed, level)), level
     )
-    drawn = set(params) - CHANNEL - set(FIXED_PARAMS.get(procedure_id, {}))
+    drawn = set(params) - CHANNEL
     if missing := sorted(set(names) - drawn):
         raise Unmintable(procedure_id, missing[0], "no transform draw for the placeholder")
     if extra := sorted(drawn - set(names)):

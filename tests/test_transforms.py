@@ -50,7 +50,6 @@ from denckring_bench.transforms import (
     CHANNEL,
     DICTIONARY_SIZE,
     DICTIONARY_WORDS_PER_LINE,
-    FIXED_PARAMS,
     INT_RANGES,
     LINE_WORDS,
     SOURCE_WORDS,
@@ -182,7 +181,6 @@ def test_n_plus_7_prints_a_dictionary_its_source_draws_nouns_from(level: Level) 
         assert low <= len(dictionary) <= high
         assert dictionary == sorted(set(dictionary)), "sorted, no repeats"
         assert set(dictionary) <= nouns & set(dictionary_nouns("en")), "every entry a noun"
-        assert params["ambiguous_nouns"] == "strict"
         source_nouns = {w for w in _words(params["source"]) if w in nouns}
         assert source_nouns <= set(dictionary), f"{level} {seed}: unprinted nouns"
         for line in params["source"].split("\n"):
@@ -202,8 +200,20 @@ def test_a_slenderizing_letter_is_drawn_by_its_occurrences() -> None:
     assert rare / len(seeds) < 0.05
 
 
-def test_fixed_parameters_are_n_plus_7s_strict_reading() -> None:
-    assert FIXED_PARAMS == {"n_plus_7": {"ambiguous_nouns": "strict"}}
+@pytest.mark.parametrize("level", LEVELS)
+def test_n_plus_7_reads_its_printed_dictionary_strictly_by_default(level: Level) -> None:
+    """The bench sets no reading (denckring 0.4.0, ADR 0055): with the printed dictionary
+    supplied, one listed word left unchanged fails, and a copy of the source fails as such."""
+    for seed in range(5):
+        instance = mint_transform("n_plus_7", "en", seed, level)
+        assert "ambiguous_nouns" not in instance.params
+        right, source = answer(instance).split(" "), instance.params["source"].split(" ")
+        kept = next(i for i, word in enumerate(source) if word in instance.params["dictionary"])
+        one_unchanged = " ".join(right[:kept] + [source[kept]] + right[kept + 1 :])
+        rules = {v.rule for v in check("n_plus_7", one_unchanged, **instance.params).violations}
+        assert rules == {"ambiguous_noun_unchanged"}, (level, seed, rules)
+        copy = check("n_plus_7", instance.params["source"], **instance.params)
+        assert "unchanged" in {v.rule for v in copy.violations}
 
 
 # --- rows and exclusions ---------------------------------------------------------------------
@@ -261,10 +271,10 @@ def test_a_required_parameter_a_transform_template_omits_is_still_unmintable(
 
 
 @pytest.mark.parametrize("pid", ROWS)
-def test_an_instance_defines_exactly_its_placeholders_plus_channel_and_fixed(pid: str) -> None:
+def test_an_instance_defines_exactly_its_placeholders_plus_channel(pid: str) -> None:
     names, _ = placeholder_schemas(pid, "en", "transforms")
     params = mint_transform(pid, "en", 0).params
-    assert set(params) == set(names) | CHANNEL | set(FIXED_PARAMS.get(pid, {}))
+    assert set(params) == set(names) | CHANNEL
 
 
 # --- the instance ----------------------------------------------------------------------------
@@ -412,7 +422,7 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
         _TRANSFORM_FEEDBACK,
         _transform_digest(),
     ) == (
-        "4",
+        "5",
         {"en": "Source text:"},
         {
             "en": {
@@ -424,7 +434,7 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
                 "more": "... and {count} more",
             }
         },
-        "cf5eb79c5fe5d14b56ee21b561ec4ae097b9cb1595938f1ff959057dafb941a5",
+        "00f8b302775ae22f0f6cd42596fccae9be53e49941c6f9f31137e2b49b0c0b72",
     ), "transform text or draws changed: bump TRANSFORM_TEMPLATE_VERSION and update this pin"
 
 

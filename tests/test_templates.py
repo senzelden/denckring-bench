@@ -294,6 +294,7 @@ def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
     assert len(IDENTITY_ROWS) == 14
     for lang in _template_langs():
         assert not _copy_rule_missing(dict(templates(lang))), lang
+        assert not _copy_rule_missing(dict(transform_templates(lang))), lang
     assert "allow_identity" in omissions().house
 
 
