@@ -1,47 +1,140 @@
-# Parameters the bench's prompt templates deliberately do not state that no published role
-# excuses, each with its reason (spec D6). Every parameter of a templated row must be a
-# placeholder of each of its templates, be excused by the role denckring publishes for it
-# (`x-denckring-role` in the row's params schema; `templates.role_excused`, which names the
-# excusing roles and why `task`, `inferred` and `material` are not among them), or be listed
-# here: house-wide in [house], or for one row under [rows.<procedure_id>]. Tests in
-# tests/test_templates.py hold all three halves: a new checker parameter, or a placeholder
-# dropped from a template, fails the gate until it is stated, excused or listed here, and an
-# entry here that a role already excuses fails as redundant.
+# Parameters the bench's prompt templates deliberately do not state, each with its reason
+# (spec D6). Every parameter of a templated row must be a placeholder of each of its templates,
+# be excused by the role denckring publishes for it, or be listed here: house-wide in [house],
+# or for one row under [rows.<procedure_id>]. Only a reading policy or an apply-only parameter
+# is excused by its role (`x-denckring-role`; `templates.EXCUSING_ROLES`, ruling R-V8d): neither
+# changes the task. Every other unstated parameter is listed here, with a reason that says
+# whether its default is the strict state and where the template states it, or, where the
+# template does not, that the row is not drawn. Tests in tests/test_templates.py hold all of
+# it: a new checker parameter of any other role, or a placeholder dropped from a template, fails
+# the gate until it is stated or listed here, and an entry a role already excuses fails as
+# redundant.
 # [rows.*] explain the constraints hints (prompts.<lang>.toml); the transform templates
 # (transforms.<lang>.toml, spec D9) read only [house] and their own [transforms.<procedure_id>]
-# tables (tests/test_transforms.py holds them; none needed today).
+# tables (tests/test_transforms.py holds them).
 # The lipogram template (lipograms.<lang>.toml, spec D10) reads only [house] and its own
 # [lipograms.<procedure_id>] tables (none needed today; tests/test_templates.py holds them).
 # The chronogram template (chronograms.<lang>.toml, spec D11 §2) likewise reads only [house] and
-# its own [chronogram.<procedure_id>] tables (none needed today).
+# its own [chronogram.<procedure_id>] tables.
 # The positions templates (positions.<lang>.toml, spec D11 §6) likewise read only [house] and
 # their own [positions.<procedure_id>] tables (none needed today).
 #
 # Seeded on 2026-09-30 from denckring's UNSTATED_PARAMS and catalogue hint_omits at commit
 # 10f4afbfbf2a34b1dfa510801594c0e063402b84, for rows registered in denckring 0.3.1; owned
-# here since. Cut on 2026-10-05 (denckring 0.4.0) to the entries no published role excuses:
-# what remains is material the bench supplies its own way, and one task parameter. Omissions
-# do not change any prompt, so this file is not under PROMPT_TEMPLATE_VERSION.
+# here since. On 2026-10-05 (denckring 0.4.0) the reading policies moved to their published
+# role, and each remaining reason was re-checked against its template. Omissions do not change
+# any prompt, so this file is not under PROMPT_TEMPLATE_VERSION.
 
 [house]
+allow_identity = "a leniency, left off: every template of a row that has it states the off state in prose (a copy of the source fails), which tests/test_templates.py holds; str.format cannot phrase a switch"
 source = "material, not instruction: the text being transformed is given beside the prompt, and a hint quoting it whole would stop being a hint"
+
+[rows.alexandrine]
+feminine_ending = "a leniency whose default, off, is the strict state, which the hint states: a twelve-syllable line leaves no syllable for a feminine ending"
+
+[rows.anagram]
+allow_subset = "a leniency whose default, off, is the strict state, which the hint states: all the letters of the source, each exactly once"
+
+[rows.anaphora]
+minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
+
+[rows.antigram]
+allow_subset = "a leniency whose default, off, is the strict state, which the hint states: using every letter once"
 
 [rows.arca_musarithmica]
 pinakes = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
+tonus = "names a mode the supplied table must list; the checker only checks membership, and the writer's task does not change"
+
+[rows.beau_present]
+require_all = "a switch that tightens the task, left off; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.blank_verse]
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since 'five iambic feet' conventionally admits a feminine ending; blank_verse is not drawn (tier_b: prosodic requirement)"
+
+[rows.calculator_word]
+require_words = "a leniency whose default, on, is the strict state (each word one the language knows); the hint's 'as word(s)' states it only loosely; calculator_word is not drawn (unmintable: digits)"
 
 [rows.chimera]
 nouns_from = "a source text supplied beside the prompt as material, as `source` is"
 verbs_from = "a source text supplied beside the prompt as material, as `source` is"
 adjectives_from = "a source text supplied beside the prompt as material, as `source` is"
 
+[rows.chronogram]
+min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default, 0: the hint states no length, so the checker holds the text to none"
+
+[rows.curtal_sonnet]
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since the hint states no metre at all; curtal_sonnet is not drawn (tier_b: prosodic requirement)"
+
+[rows.denckring]
+require_all_rings = "a switch, left off; the hint already names all five rings, the stricter state, which satisfies either setting"
+
+[rows.eodermdrome]
+min_letters = "a minimum on by default, at 2, against a trivial pass; the hint states it in prose ('of at least two letters'), which tests/test_templates.py holds to the checker's default and its too_short rule"
+
+[rows.epistrophe]
+minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
+
+[rows.hemeling]
+allow_identical = "a leniency whose default, off, is the strict state (a word may not rhyme with itself); the hint's 'lines rhyming {scheme}' does not state it; hemeling is not drawn (tier_b: prosodic requirement)"
+
+[rows.heterogram]
+scope = "a leniency whose default, the whole text, is the strict state, which the hint states: no letter appears more than once in the phrase"
+
+[rows.ideenwuerfeln]
+distinct_domains = "a switch, left off; the hint already asks for unrelated fields, the stricter state, which satisfies either setting"
+
 [rows.n_plus_7]
 dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
+require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
+
+[rows.pangram]
+perfect = "a switch that tightens the task, left off; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.paronomasia]
+min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
 
 [rows.pasigraphy]
 table = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
+require_complete = "a switch that tightens the task, left off; str.format cannot phrase both of its states, so the hint states the default one"
+
+[rows.portmanteau]
+min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+max_host_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
+
+[rows.proteus_verse]
+max_words = "a search budget, 9 words by default: a longer line is refused with input_too_long rather than judged, and the hint does not state the bound; proteus_verse is not drawn (tier_b: prosodic requirement)"
+
+[rows.rhyme_royal]
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since 'iambic pentameter' conventionally admits a feminine ending; rhyme_royal is not drawn (tier_b: prosodic requirement)"
+
+[rows.rhyme_scheme]
+allow_identical = "a leniency whose default, off, is the strict state (a word may not rhyme with itself); the hint's 'endings rhyme in the pattern {scheme}' does not state it; rhyme_scheme is not drawn (tier_b: prosodic requirement)"
 
 [rows.s_plus_7]
 dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
+require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
+
+[rows.sentence_length_constraint]
+tolerance = "a tolerance whose default, 0, is the strict state, which the hint states: exactly {words} words"
+
+[rows.shakespearean_sonnet]
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since 'iambic pentameter' conventionally admits a feminine ending; shakespearean_sonnet is not drawn (tier_b: prosodic requirement)"
+
+[rows.sonnet]
+feminine_ending = "a leniency whose default, off, is the strict state, which the hint states: each line in the stress pattern {metre}, with no syllable after it"
+
+[rows.spenserian_stanza]
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since the hint names no metre but the closing six-foot line's; spenserian_stanza is not drawn (tier_b: prosodic requirement)"
 
 [rows.word_ladder]
 target = "read by check only under end_at_target, which the bench leaves off; check then judges any ladder, whatever its last word"
+end_at_target = "an opt-in switch, left off: the hint names no word to end on, so the checker holds the ladder to none"
+min_steps = "an opt-in minimum against a trivial pass (one word), left at its default, 0: the hint states no length, so the checker holds the ladder to none"
+
+[transforms.n_plus_7]
+require_displacement = "a switch that tightens the task, left off; the template asks for every listed word to be replaced, which satisfies either setting wherever the source holds a word on the list"
+
+[chronogram.chronogram]
+min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the template's word floor, which the bench grades, already asks for more"

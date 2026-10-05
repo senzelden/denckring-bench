@@ -8,7 +8,6 @@ stays green as long as it still obeys them.
 """
 
 import re
-from collections.abc import Mapping
 from types import SimpleNamespace
 from typing import Any
 
@@ -66,6 +65,7 @@ from denckring_bench.templates import (
     templates,
     transform_templates,
     turn_templates,
+    unexplained,
 )
 from denckring_bench.turns import mint_control, mint_conversation, turn_instance
 
@@ -237,22 +237,14 @@ def test_every_packaged_template_file_is_checked() -> None:
     assert len(TEMPLATED) == sum(len(templates(lang)) for lang in _template_langs())
 
 
-def _unexplained(pid: str, text: str, table: Mapping[str, Mapping[str, str]]) -> list[str]:
-    """The row's parameters `text` leaves unstated with no excuse: no published role that
-    excuses them (`role_excused`), no `[house]` entry, and no entry in `table`, the template's
-    own omissions (a `[rows.<id>]` entry explains a constraints template and no other)."""
-    excused = role_excused(pid) | set(omissions().house) | set(table.get(pid, {}))
-    return sorted(set(_properties(pid)) - set(placeholders(text)) - excused)
-
-
 @pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=[f"{p}:{lang}" for p, lang in TEMPLATED])
 def test_every_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
     """The prompt states what the checker judges: a parameter the template leaves at its
     default is a deliberate omission with a reason, never an accident. A new checker
     parameter, or a placeholder dropped from a template, fails here until it is stated or
     listed in `data/prompt_omissions.toml`."""
-    unexplained = _unexplained(pid, templates(lang)[pid], omissions().rows)
-    assert not unexplained, f"{pid}:{lang}: {unexplained} neither stated nor listed as omitted"
+    missing = unexplained(pid, templates(lang)[pid], omissions().rows)
+    assert not missing, f"{pid}:{lang}: {missing} neither stated nor listed as omitted"
 
 
 def test_every_row_omission_is_a_real_parameter_left_unstated() -> None:
@@ -278,32 +270,28 @@ def test_every_house_omission_is_a_parameter_of_some_templated_row() -> None:
 # --- omissions a published role already excuses ----------------------------------------------
 
 
-def test_a_role_excuses_what_the_template_need_not_state_and_nothing_it_must() -> None:
-    """Each excusing role on a row it is published for; the task, an inferred parameter and
-    material are never excused by their role."""
-    assert {"feminine_ending"} <= role_excused("sonnet")  # leniency
+def test_only_a_reading_policy_or_an_apply_only_parameter_is_excused_by_its_role() -> None:
+    """Ruling R-V8d. A policy never changes the task; every other role keeps a reason, because
+    its default may be the strict state the template must state."""
+    assert {"policy", "apply_only"} == EXCUSING_ROLES
     assert {"fold_diacritics"} <= role_excused("tautogram")  # policy
-    assert {"perfect"} <= role_excused("pangram")  # switch
-    assert {"max_distance"} <= role_excused("paronomasia")  # tolerance
-    assert {"max_words"} <= role_excused("proteus_verse")  # budget
+    assert "unknown_rhyme" in role_excused("rhyme_scheme")  # policy
+    assert "allow_identical" not in role_excused("rhyme_scheme")  # leniency, strict at False
+    assert "min_letters" not in role_excused("eodermdrome")  # switch, on at 2
+    assert "perfect" not in role_excused("pangram")  # switch, off
+    assert "max_distance" not in role_excused("paronomasia")  # tolerance
+    assert "max_words" not in role_excused("proteus_verse")  # budget
     assert "forbidden" not in role_excused("lipogram")  # task
     assert "initial" not in role_excused("tautogram")  # inferred
     assert not {"dictionary", "source"} & role_excused("n_plus_7")  # material
-    assert EXCUSING_ROLES.isdisjoint({"task", "inferred", "material"})
 
 
-def test_a_required_parameter_is_never_excused_by_its_role() -> None:
-    """The excuse holds at the default; a required parameter has none to be left at."""
-    assert "max_distance" in describe("homophonic_translation").params["required"]
-    assert "max_distance" not in role_excused("homophonic_translation")
-
-
-def test_the_omission_guard_excuses_by_role_and_names_a_dropped_task_parameter() -> None:
-    """Red-proof: a sonnet template naming nothing leaves its leniency excused by role and its
-    task parameters named."""
-    unexplained = _unexplained("sonnet", "Write a sonnet.", omissions().rows)
-    assert unexplained and "feminine_ending" not in unexplained
-    assert all(name not in role_excused("sonnet") for name in unexplained)
+def test_the_omission_guard_names_a_strict_default_no_entry_explains() -> None:
+    """Red-proof: with no `[rows.rhyme_scheme]` entry, the leniency whose default refuses a word
+    rhyming with itself is named, while its reading policy stays excused by role."""
+    text = templates("en")["rhyme_scheme"]
+    assert unexplained("rhyme_scheme", text, {}) == ["allow_identical"]
+    assert "allow_identical" in omissions().rows["rhyme_scheme"]
 
 
 def _redundant(listed: Omissions) -> list[str]:
@@ -334,24 +322,38 @@ def test_no_omission_is_listed_that_a_published_role_already_excuses() -> None:
 
 
 def test_the_redundancy_guard_names_an_entry_a_role_excuses() -> None:
-    """Red-proof: a leniency, a policy and a switch listed again are each named; material is
-    not."""
+    """Red-proof: a reading policy listed again is named, house-wide or per row; a leniency, a
+    switch and material, which no role excuses, are not."""
     text = (
         '[house]\nfold_diacritics = "why"\nsource = "why"\n'
-        '[rows.sonnet]\nfeminine_ending = "why"\n'
+        '[rows.sonnet]\nfeminine_ending = "why"\nunknown_rhyme = "why"\n'
         '[chronogram.chronogram]\nmin_letters = "why"\n'
         '[rows.n_plus_7]\ndictionary = "why"\n'
     )
     assert _redundant(parse_omissions(text, "f")) == [
-        "chronogram.chronogram.min_letters",
         "house.fold_diacritics",
-        "rows.sonnet.feminine_ending",
+        "rows.sonnet.unknown_rhyme",
     ]
 
 
+#: How the eodermdrome template states its checker's default `min_letters` (ruling R-V8e): the
+#: default is on, at 2, so the template states it in prose and lists it as an omission.
+EODERMDROME_FLOOR = ("of at least two letters", 2)
+
+
+def test_the_eodermdrome_template_states_the_letter_floor_the_checker_holds() -> None:
+    phrase, letters = EODERMDROME_FLOOR
+    assert phrase in TEMPLATES["eodermdrome"]
+    assert _properties("eodermdrome")["min_letters"]["default"] == letters
+    assert "min_letters" in omissions().rows["eodermdrome"]
+    short = check("eodermdrome", "a" * (letters - 1), lang="en")
+    assert "too_short" in {v.rule for v in short.violations}
+    assert check("eodermdrome", "a" * letters, lang="en").satisfied
+
+
 #: What every template of a row carrying `allow_identity` says, the switch being off (its
-#: default since denckring 0.4.0, and excused as a published `leniency`): the checker's
-#: `unchanged` rule.
+#: default since denckring 0.4.0, and a house omission whose reason is this sentence): the
+#: checker's `unchanged` rule.
 COPY_RULE = (
     "Do not hand back the source itself: a text whose letters are exactly the source's, all of "
     "them and no others, in the source's order, fails as a copy however it is spaced, "
@@ -385,14 +387,15 @@ def test_the_copy_rule_guard_names_a_row_with_no_template() -> None:
 
 
 def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
-    """`allow_identity` is a leniency left off, which its published role excuses from the
-    placeholders; its off state is stated in prose instead: every constraints and transform
-    template of such a row carries `COPY_RULE`."""
+    """`allow_identity` is a leniency whose default, off, is the strict state, so no role
+    excuses it (ruling R-V8d): it is a house omission because that state is stated in prose,
+    and every constraints and transform template of such a row carries `COPY_RULE`."""
     assert IDENTITY_ROWS and not _unguarded(dict(TEMPLATES))
     for lang in _template_langs():
         assert not _copy_rule_missing(dict(templates(lang))), lang
         assert not _copy_rule_missing(dict(transform_templates(lang))), lang
-    assert all("allow_identity" in role_excused(pid) for pid in IDENTITY_ROWS)
+    assert "allow_identity" in omissions().house
+    assert not any("allow_identity" in role_excused(pid) for pid in IDENTITY_ROWS)
 
 
 def test_the_copy_rule_guard_names_a_template_that_drops_it() -> None:
@@ -660,7 +663,7 @@ def test_the_lipogram_placeholder_guard_names_an_unknown_placeholder() -> None:
 
 
 def _unexplained_lipogram(pid: str, text: str) -> list[str]:
-    return _unexplained(pid, text, omissions().lipograms)
+    return unexplained(pid, text, omissions().lipograms)
 
 
 @pytest.mark.parametrize("pid", LIPOGRAM_IDS)
@@ -803,7 +806,7 @@ def test_the_chronogram_placeholder_guard_names_an_unknown_placeholder() -> None
 
 
 def _unexplained_chronogram(pid: str, text: str) -> list[str]:
-    return _unexplained(pid, text, omissions().chronogram)
+    return unexplained(pid, text, omissions().chronogram)
 
 
 @pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
@@ -961,7 +964,7 @@ def test_the_positions_placeholder_guard_names_an_unknown_placeholder() -> None:
 
 
 def _unexplained_positions(pid: str, text: str) -> list[str]:
-    return _unexplained(pid, text, omissions().positions)
+    return unexplained(pid, text, omissions().positions)
 
 
 @pytest.mark.parametrize("pid", POSITION_IDS)

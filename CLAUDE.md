@@ -31,10 +31,10 @@ End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Au
 The prompt templates are the bench's own, in `src/denckring_bench/data/prompts.en.toml` (spec
 D6), not denckring's catalogue hints: editing one bumps `PROMPT_TEMPLATE_VERSION` (a test pins it
 to the templates' hash), and the guards in `tests/test_templates.py` hold each template to its
-checker, including that every checker parameter is stated, excused by the role denckring
-publishes for it (`x-denckring-role`; `templates.EXCUSING_ROLES`, at its default), or listed with
-a reason in `src/denckring_bench/data/prompt_omissions.toml`, which lists nothing a role already
-excuses. The vigilance suite (spec D11 §3) reads six of
+checker, including that every checker parameter is stated, excused as a reading policy or an
+apply-only parameter by the role denckring publishes for it (`templates.EXCUSING_ROLES`), or
+listed with a reason in `src/denckring_bench/data/prompt_omissions.toml`, which lists nothing a
+role already excuses. The vigilance suite (spec D11 §3) reads six of
 those templates (`vigilance.ROWS`): editing one of them bumps `VIGILANCE_TEMPLATE_VERSION` along
 with `PROMPT_TEMPLATE_VERSION`, as does changing the suite's draw constants
 (`vigilance.constants()`), and appends to `tests/data/vigilance-snapshot.json`'s history.
@@ -75,11 +75,13 @@ template guards.
 
 The bench reads each parameter's role from its published schema (`x-denckring-role` in
 `describe(...).params`, `templates.param_roles`): `inferred` marks a parameter the checker reads
-off the text when unset (`composition.inferred_params`), and the roles in
-`templates.EXCUSING_ROLES` excuse an unstated parameter from a template. The role vocabulary is
-not under upstream's promise, so re-check both against each release. It no longer reads meaning
-into a `None` default. Beyond that it relies on behaviour no API promises: field defaults
-(`Procedure.params_model()`, for ruling R28's "left at its default"); `LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
+off the text when unset (`composition.inferred_params`), and `policy` and `apply_only`
+(`templates.EXCUSING_ROLES`, ruling R-V8d) excuse an unstated parameter from a template; every
+other unstated parameter needs a reason in `prompt_omissions.toml`. The role vocabulary is not
+under upstream's promise, so re-check both against each release. The bench no longer reads
+meaning into a `None` default. Beyond that it relies on behaviour no API promises:
+`Procedure.params_model()` field defaults (ruling R28's "left at its default");
+`LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
 `meta.languages` and `meta.requires` (`transforms.transform_rows`); and two `Report.metrics`
 keys. `letters` (`letters.LETTERS_METRIC`) is every letter metric's letter count;
 `tests/test_letters.py` holds it to the checker. `total` is the chronogram's sum, which

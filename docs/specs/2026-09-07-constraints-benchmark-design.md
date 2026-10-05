@@ -395,18 +395,21 @@ templated row is a placeholder or is listed, with its reason, in the bench's
 `10f4afb`), so a new checker parameter fails the gate until the bench decides about it. denckring's own hints remain
 its business; improving them (PR senzelden/denckring#34) no longer changes this benchmark.
 
-**Amended 2026-10-05: a published role excuses an omission (denckring 0.4.0).** Every params
-field now publishes its role in its JSON Schema (`x-denckring-role`, `describe(...).params`).
-A parameter left unstated is excused by its role alone when the role is `policy`, `leniency`,
-`switch`, `tolerance`, `budget` or `apply_only` and the field has a default
-(`templates.role_excused`): left at the default, where every instance leaves it (the mint
-draws placeholders only, and ruling R28 drops a golden case that sets an unstated parameter),
-none of these changes the task. `task` and `inferred` are the task, and `material` is excused only
-with a reason saying how the bench gives the writer the data, so those stay listed.
-`prompt_omissions.toml` keeps only what no role excuses (house `source`, the rows' material,
-`word_ladder.target`), and a guard fails an entry a role already excuses. The guards'
-"placeholder or listed" reads "placeholder, excused by role, or listed" throughout, and a
-"house omission" below (`fold_diacritics`, `ambiguous_nouns`) is now a role-excused `policy`.
+**Amended 2026-10-05: a reading policy is excused by its published role (denckring 0.4.0;
+rulings R-V8d, R-V8e).** Every params field now publishes its role in its JSON Schema
+(`x-denckring-role`, `describe(...).params`). A parameter left unstated is excused by its role
+alone only when the role is `policy` (it decides how the checker reads the text, not what the
+writer is asked to do) or `apply_only` (`check` never reads it): neither can change the task,
+whatever its default (`templates.role_excused`). Every other role keeps a reason in
+`prompt_omissions.toml`, because the role does not say whether the default is the strict
+state or whether the template states it: a `leniency` defaults to its strict state, a `switch`
+may default on (`eodermdrome.min_letters` is 2), a `tolerance` or `budget` bounds what passes.
+So a new checker parameter of any role but those two still fails the gate until the bench
+decides about it, as above. A strict default on a row the bench draws is stated in its
+template and held to the checker by a test (eodermdrome's two-letter floor, in
+`PROMPT_TEMPLATE_VERSION` "5"); on a row it does not draw, the reason says the template does
+not state it and why the row is not drawn. A guard fails an entry a role already excuses. The
+"house omission" `fold_diacritics` and `ambiguous_nouns` below are now role-excused policies.
 
 **Amended 2026-09-30: the floor is the wrapper's.** An instance with a word floor (D2) gets one
 more wrapper line between the rendered template and the fence instruction, "Write at least N

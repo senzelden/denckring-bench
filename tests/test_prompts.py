@@ -42,8 +42,8 @@ def _pool_instances() -> list[Instance]:
 def test_wrapper_text_is_pinned_to_the_template_version() -> None:
     # "2": the word-floor line (levels) joined the wrapper; "3": it names numerals; "4": R51's
     # palindrome and alphabetical_sentence lost the line at medium and hard; "5": the
-    # templates of the rows that refuse a copy say so (denckring 0.4.0). The fence
-    # instruction is unchanged.
+    # templates of the rows that refuse a copy say so (denckring 0.4.0), and eodermdrome's
+    # states its two-letter floor. The fence instruction is unchanged.
     assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION, _WORD_FLOOR) == (
         "5",
         {
@@ -71,8 +71,31 @@ def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
     assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
         "5",
-        "caa438ed9445928f27191c18b3c3caa3d4457f4ebce92d2725c94a51291e512c",
+        "18960f03e5d5e6efd1a4f3a5712dbfbfcc1223fc1e6d2357021848ca492c2ca7",
     ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
+
+
+#: Template edits since the first live run (version "1") on rows that run drew, by row: the
+#: version that made the edit, and the text before and after it. The recorded prompt is the
+#: current one with the edit undone, so every other byte stays held (ruling R-V8e: version "5"
+#: states eodermdrome's two-letter floor).
+EDITED_SINCE_FIRST_RUN: dict[str, tuple[str, str, str]] = {
+    "eodermdrome": (
+        "5",
+        "Write a word or phrase, and nothing else,",
+        "Write a word or phrase of at least two letters, and nothing else,",
+    ),
+}
+
+
+def _as_first_run(procedure_id: str, prompt: str) -> str:
+    """`prompt` with any template edit made since the first live run undone."""
+    if procedure_id not in EDITED_SINCE_FIRST_RUN:
+        return prompt
+    version, before, after = EDITED_SINCE_FIRST_RUN[procedure_id]
+    assert int(version) <= int(PROMPT_TEMPLATE_VERSION)
+    assert prompt.count(after) == 1, f"{procedure_id}: the version {version} edit is not there"
+    return prompt.replace(after, before)
 
 
 def _live_run_pairs() -> list[dict[str, Any]]:
@@ -95,7 +118,7 @@ def test_the_first_live_runs_prompts_are_reproduced_exactly(pair: dict[str, Any]
     """The prompts that run measured stay reproducible from the bench's own templates."""
     instance = Instance.model_validate(pair["instance"])
     assert (instance.level, instance.word_floor) == ("easy", None)
-    assert render_prompt(instance) == pair["prompt"]
+    assert _as_first_run(instance.procedure_id, render_prompt(instance)) == pair["prompt"]
 
 
 @pytest.mark.parametrize(
@@ -109,7 +132,7 @@ def test_easy_mints_the_first_live_runs_instance_and_prompt_from_its_seed(
     assert recorded.seed is not None
     minted = mint(recorded.procedure_id, "en", recorded.seed, "easy")
     assert minted == recorded
-    assert render_prompt(minted) == pair["prompt"]
+    assert _as_first_run(minted.procedure_id, render_prompt(minted)) == pair["prompt"]
 
 
 def test_a_floored_prompt_states_the_floor_between_the_hint_and_the_fence() -> None:

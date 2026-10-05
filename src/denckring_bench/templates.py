@@ -18,9 +18,9 @@ procedure id raises denckring's `UnknownProcedure`, as `check` would, before any
 looked up.
 
 A parameter a template deliberately leaves unstated is excused by the role denckring publishes
-for it (`role_excused`, `EXCUSING_ROLES`), or else listed with its reason in
-`data/prompt_omissions.toml` (`omissions()`); a test holds every row's parameters to "stated,
-excused or listed", and the file to listing only what no role excuses.
+for it (`role_excused`: a reading policy or an apply-only parameter), or else listed with its
+reason in `data/prompt_omissions.toml` (`omissions()`); a test holds every row's parameters to
+"stated, excused or listed" (`unexplained`), and the file to listing nothing a role excuses.
 
 The transform suite (spec D9) has its own templates, `data/transforms.<lang>.toml`, one per
 transform row, rendered by the same rule (`render_hint(..., suite="transforms")`). They live
@@ -342,19 +342,16 @@ def omissions() -> Omissions:
 ROLE_KEY = "x-denckring-role"
 
 #: The published roles that excuse a parameter left at its default from every template of the
-#: bench, each for its role's own reason: it decides how the checker reads the text (`policy`),
-#: only admits texts the strict form refuses (`leniency`), adds a requirement the default does
-#: not make (`switch`), is slack a writer cannot aim at (`tolerance`), bounds the work of a call
-#: (`budget`), or is never read by `check` (`apply_only`). Left at the default, where every
-#: instance leaves it (the mint draws placeholders only; ruling R28 drops a golden case that sets
-#: an unstated parameter), none of them changes the task the template states. Not `task`
-#: or `inferred` (the task itself), and not `material`: the role says the data is given to the
-#: writer rather than quoted, but how the bench gives it (the transform channel, a `{dictionary}`
-#: placeholder, nothing) is the bench's own, so each `material` omission keeps its reason in
-#: `data/prompt_omissions.toml`.
-EXCUSING_ROLES: frozenset[str] = frozenset(
-    {"policy", "leniency", "switch", "tolerance", "budget", "apply_only"}
-)
+#: bench (ruling R-V8d): it decides how the checker reads the text, not what the writer is asked
+#: to do (`policy`), or `check` never reads it (`apply_only`). Neither can change the task a
+#: template states, whatever its default. Every other role keeps a hand-written reason in
+#: `data/prompt_omissions.toml`, because the role alone does not say whether the default is the
+#: strict state or whether the template states it: a `leniency` defaults to its strict state
+#: (`rhyme_scheme.allow_identical` refuses a word rhyming with itself), a `switch` may default on
+#: (`eodermdrome.min_letters` is 2), and a `tolerance` or `budget` bounds what passes. So a new
+#: checker parameter of any role but these two fails the gate until the bench states it or lists
+#: it with a reason. `task`, `inferred` and `material` are never excused by role either.
+EXCUSING_ROLES: frozenset[str] = frozenset({"policy", "apply_only"})
 
 
 def param_roles(procedure_id: str) -> dict[str, str]:
@@ -365,14 +362,19 @@ def param_roles(procedure_id: str) -> dict[str, str]:
 
 def role_excused(procedure_id: str) -> frozenset[str]:
     """The row's parameters a template may leave unstated for their published role alone
-    (`EXCUSING_ROLES`). A required parameter has no default to be left at, so it is never
-    excused here."""
-    required = set(describe(procedure_id).params.get("required", ()))
-    return frozenset(
-        name
-        for name, role in param_roles(procedure_id).items()
-        if role in EXCUSING_ROLES and name not in required
-    )
+    (`EXCUSING_ROLES`)."""
+    roles = param_roles(procedure_id)
+    return frozenset(name for name, role in roles.items() if role in EXCUSING_ROLES)
+
+
+def unexplained(procedure_id: str, text: str, table: Mapping[str, Mapping[str, str]]) -> list[str]:
+    """The row's parameters the template `text` leaves unstated with no excuse: none excused by
+    its role (`role_excused`), listed under `[house]`, or listed in `table`, the template's own
+    omissions (`omissions().rows` for a constraints template, `.transforms` for a transform
+    template, and so on: an entry explains one family of templates and no other)."""
+    properties: dict[str, Any] = describe(procedure_id).params.get("properties", {})
+    excused = role_excused(procedure_id) | set(omissions().house) | set(table.get(procedure_id, {}))
+    return sorted(set(properties) - set(placeholders(text)) - excused)
 
 
 def template(

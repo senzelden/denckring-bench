@@ -44,8 +44,8 @@ from denckring_bench.templates import (
     parse_omissions,
     placeholders,
     render_hint,
-    role_excused,
     transform_templates,
+    unexplained,
 )
 from denckring_bench.tiers import Row
 from denckring_bench.transforms import (
@@ -327,13 +327,9 @@ def test_no_transform_template_quotes_the_source(pid: str) -> None:
 
 
 def _unexplained(pid: str, text: str) -> list[str]:
-    listed = omissions()
-    properties = set(get(pid).params_schema()["properties"])
-    stated = set(placeholders(text))
     # The transform templates' own omissions only: a per-row entry written for a constraints
     # hint says nothing about a transform template (review M3).
-    excused = role_excused(pid) | set(listed.house) | set(listed.transforms.get(pid, {}))
-    return sorted(properties - stated - excused)
+    return unexplained(pid, text, omissions().transforms)
 
 
 @pytest.mark.parametrize("pid", ROWS)
