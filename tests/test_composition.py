@@ -227,6 +227,14 @@ def test_the_inferring_parameters_are_found_mechanically() -> None:
     assert {("tautogram", "initial"), ("univocalic", "vowel")} <= set(_INFERRED)
 
 
+def test_an_inferring_parameter_is_one_whose_published_role_says_so() -> None:
+    """Read from the schema's `x-denckring-role`, not from a `None` default: `anaphora.minimum`
+    defaults to `None` too, but unset it means every unit (a leniency), not a value read off
+    the text."""
+    assert inferred_params("anaphora") == ("opening",)
+    assert inferred_params("n_plus_7") == ()
+
+
 @pytest.mark.parametrize(("pid", "param"), _INFERRED)
 def test_admissible_refuses_a_draw_that_leaves_the_checker_to_infer(pid: str, param: str) -> None:
     """With the parameter unset the checker infers it from the whole text, so a check of the

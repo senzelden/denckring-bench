@@ -37,7 +37,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.levels import LEVELS, Level, count_words
 from denckring_bench.mint import MIN_USABLE_WORDS, Instance, draw_params, lexicon, mint
-from denckring_bench.templates import MalformedTemplateFile, data_dir
+from denckring_bench.templates import MalformedTemplateFile, data_dir, param_roles
 from denckring_bench.witnesses import DEFAULT_WORDS, FRAMES, NoWitness
 
 Role = Literal["lexical", "frame", "solo"]
@@ -261,10 +261,11 @@ def admissible(instance: Instance) -> frozenset[str]:
 
 
 def inferred_params(procedure_id: str) -> tuple[str, ...]:
-    """The row's parameters whose default is `None`: unset, the checker infers them from the
-    text (`tautogram.initial`, `univocalic.vowel`, ...), so the verdict is not word by word."""
-    fields = get(procedure_id).params_model().model_fields
-    return tuple(sorted(name for name, field in fields.items() if field.default is None))
+    """The row's parameters whose published role is `inferred` (`x-denckring-role` in
+    `describe(...).params`): unset, the checker reads them off the text (`tautogram.initial`,
+    `univocalic.vowel`, ...), so the verdict is not word by word. A `None` default alone says
+    nothing: `anaphora.minimum` defaults to `None` and means every unit."""
+    return tuple(sorted(n for n, role in param_roles(procedure_id).items() if role == "inferred"))
 
 
 def _lexicals(components: Sequence[Instance]) -> list[Instance]:

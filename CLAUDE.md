@@ -73,9 +73,13 @@ the published `describe(...).reading.units`, no longer `denckring.core.text._CLA
 release may also change a checker the templates were written for: rerun the gate, which runs the
 template guards.
 
-The bench also relies on behaviour no API promises: `Procedure.params_model()` field defaults,
-where a default of `None` means the checker infers the parameter from the text
-(`composition.inferred_params`); `LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
+The bench reads each parameter's role from its published schema (`x-denckring-role` in
+`describe(...).params`, `templates.param_roles`): `inferred` marks a parameter the checker reads
+off the text when unset (`composition.inferred_params`), and the roles in
+`templates.EXCUSING_ROLES` excuse an unstated parameter from a template. The role vocabulary is
+not under upstream's promise, so re-check both against each release. It no longer reads meaning
+into a `None` default. Beyond that it relies on behaviour no API promises: field defaults
+(`Procedure.params_model()`, for ruling R28's "left at its default"); `LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
 `meta.languages` and `meta.requires` (`transforms.transform_rows`); and two `Report.metrics`
 keys. `letters` (`letters.LETTERS_METRIC`) is every letter metric's letter count;
 `tests/test_letters.py` holds it to the checker. `total` is the chronogram's sum, which
