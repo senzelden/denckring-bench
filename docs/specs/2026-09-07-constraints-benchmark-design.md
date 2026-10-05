@@ -403,8 +403,10 @@ its business; improving them (PR senzelden/denckring#34) no longer changes this 
 rulings R143, R144).** Every params field now publishes its role in its JSON Schema
 (`x-denckring-role`, `describe(...).params`). A parameter left unstated is excused by its role
 alone only when the role is `policy` (it decides how the checker reads the text, not what the
-writer is asked to do) or `apply_only` (`check` never reads it): neither can change the task,
-whatever its default (`templates.role_excused`). Every other role keeps a reason in
+writer is asked to do) or `apply_only` (`check` never reads it): neither changes what the template asks the writer to
+do (`templates.role_excused`). A policy's default can still change a verdict, so where the bench
+relies on one, a dedicated test holds it: N+7's `ambiguous_nouns` reads a supplied dictionary
+strictly by default (R137), held by `test_n_plus_7_reads_its_printed_dictionary_strictly_by_default`. Every other role keeps a reason in
 `prompt_omissions.toml`, because the role does not say whether the default is the strict
 state or whether the template states it: a `leniency` defaults to its strict state, a `switch`
 may default on (`eodermdrome.min_letters` is 2), a `tolerance` or `budget` bounds what passes.
@@ -707,8 +709,9 @@ is read strictly by default, which is what the bench needs because upstream's de
 invisible to the model and its free mode passes the source unchanged (until 2026-10-05 the bench set
 `"strict"` itself, as `transforms.FIXED_PARAMS`; R137). A row whose
 `apply` output fails its own checker on synthetic sources is dropped, with the evidence. Rows
-whose checker passes a copied source (`anagram`, `transposal`, `homovocalism`, `cut_up`, …) or
-needs text the model cannot see (`definitional_*`) stay out.
+whose checker passed a copied source (`anagram`, `transposal`, `homovocalism`, `cut_up`, …; at 0.3.1,
+since denckring 0.4.0 they refuse a copy by default, ADR 0055, and stay out as the 14 source rows D12
+lists) or needs text the model cannot see (`definitional_*`) stay out.
 
 **Templates.** Bench-owned, in `data/transforms.en.toml`, each stating the rule exactly ("keep
 the 3rd, 6th, 9th, … words of the source and nothing else"), since the catalogue's prose is
@@ -721,10 +724,11 @@ redraw.
 **The suite.** `--suite constraints|transforms` (default `constraints`). Transforms are their own
 headline, never mixed into the constraints pass rate, and are not composed. Positional checkers
 compare index by index, so one dropped word lowers the rest of the score: pass@1 is the number to
-read, score@1 is reported but harsh.
+read, score@1 is reported but harsh (superseded for scoring by D12: since 0.4.0 they align the two
+texts, so a dropped unit costs one unit).
 
 **Built 2026-10-01 (T1).** `transforms.py`, `data/transforms.en.toml`. All six rows are kept:
-at denckring 0.3.1 (not re-measured at 0.4.0, whose gate holds the same two facts per row), for 60 seeds per level, every minted instance's `apply` output passes its
+at denckring 0.3.1 and again at 0.4.0 (`PROOF_SEEDS` in `tests/test_transforms.py` holds both facts every gate), for 60 seeds per level, every minted instance's `apply` output passes its
 checker and a copied source fails it (a test holds both). The source is `SOURCE_WORDS[level]`
 words from the same everyday lexicon `mint` draws targets from (4 to 8 letters), in lines of
 eight, the last line holding the remainder (300 words leave a line of four, so a column past
@@ -828,7 +832,7 @@ only `lipograms` has one (`words`), and a test holds that none shadows a paramet
 through `templates.SUITE_SHOW` (`show_letters`, ruling R77). A lipogram instance is `suite="lipograms"`,
 minted, easy, `params == {"forbidden": ...}` and `word_floor` unset: the floor is the suite's
 constant, which the run enforces. Its omissions are `[house]` and `[lipograms.<id>]` (none
-needed: `fold_diacritics` is a house omission). `LIPOGRAM_TEMPLATE_VERSION` "2" is pinned to the
+needed: `fold_diacritics` is excused by its `policy` role, R143). `LIPOGRAM_TEMPLATE_VERSION` "2" is pinned to the
 template file, the drawing constants (a SHA-256 of the lexicon's words included, so new upstream
 word data cues a bump) and `show_letters`, with `tests/data/lipogram-snapshot.json` (each size,
 seeds 1 and 2) as D9's.
@@ -1460,7 +1464,9 @@ verdicts or scores moved: the syllable rows (a line meets a count when some read
 0054), `snowball` and `reverse_snowball` (letters, not characters, ADR 0058), rhyme-keeping rows
 (`unwanted_rhyme` fires only when every reader rhymes, German reads the first transcription, ADR
 0057), N+7 (strict dictionary, and `wrong_word_count` gone), the positional rows (alignment scoring:
-a dropped unit costs one unit, ADR 0056, so score@1 rises on wrong answers; pass@1 does not), and
+a dropped unit costs one unit, ADR 0056, so score@1 rises on wrong answers; pass@1 does not on
+those rows, but see `column_reading` below), `column_reading` itself (0.3.2: a column followed by
+appended source words now fails, where it was satisfied with score 1.0, so its pass@1 can fall), and
 the 14 source rows' copy refusal (a copy now fails as `unchanged`, ADR 0055). It is also not
 comparable on prompts that changed: `PROMPT_TEMPLATE_VERSION` "5" (the 14 copy templates and
 eodermdrome's two-letter floor) and `TRANSFORM_TEMPLATE_VERSION` "5". A comparison across the pin
@@ -1503,7 +1509,8 @@ Rulings:
 - **R143, a reading policy is excused by its published role** (the controller's R-V8c and R-V8d;
   supersedes D6's "seeded from upstream" hand curation of the house omissions). Only `policy` and
   `apply_only` excuse an unstated parameter (`templates.EXCUSING_ROLES`); the D6 amendment of
-  2026-10-05 says why. `prompt_omissions.toml` fell from 51 entries to 46: the four house policies
+  2026-10-05 says why. `prompt_omissions.toml` held 43 entries at 0.3.1 (`main`), 51 after V8's Tasks 3 and 4 added the new-parameter reasons, and
+holds 46 now: the four house policies
   and `portmanteau.splice_lang` went, and no listed omission may be one a role already excuses.
 - **R144, a strict default on a drawn row is stated** (the controller's R-V8e). The only one was
   eodermdrome's `min_letters` (2), now in its template ("at least two letters") and held to the
@@ -1512,8 +1519,9 @@ Rulings:
 - **R145, `material` is not role-excused** (implementer's ruling, V8 T5). Whether the bench gives
   the writer the data, and how (the transform channel, a `{dictionary}` placeholder), is the
   bench's own arrangement; excusing the role would blind the transform guard to a template that
-  drops `{dictionary}`. Roles are read from `describe().params` (promised), not from
-  `denckring.core.fields`.
+  drops `{dictionary}`. Roles are read from `describe().params`, a field of the promised `Description`
+  (not from `denckring.core.fields`); the `x-denckring-role` key inside that schema and the role
+  vocabulary are not themselves promised (denckring README, "What is stable").
 - **R146, the taxonomy reads the published vocabulary** (implementer's ruling, V8 T2). Mapped:
   `too_few_steps` to form and count, `wrong_end` to position, `missing_word`, `no_displacement` and
   `unchanged` to `transcription` (R71). Removed as published by no pool or suite row:
@@ -1530,15 +1538,25 @@ Rulings:
   byte-identical, so `COMPOSITE_DRAW_VERSION` does not move.
 - **R149, an old result is rewritten without `estimated`** (implementer's ruling, V8 T1).
   `Report.estimated` is dumped on every report since 0.3.2; `RunResult.write` drops it from reports
-  of schema "1.0", which predate it, so old results round-trip byte for byte. A schema "1.1" result
-  written by 0.3.1 gains the field on rewrite, since the schema alone cannot tell it from a 0.3.2 one.
+  of schema "1.0", which predate it (0.3.1 wrote "1.0"; "1.1" began at 0.3.2, which adds `estimated`,
+  and the bench never pinned it), so old results round-trip byte for byte, floats included: the
+  rewrite serialises with pydantic's formatter, not `json`'s (0.00001 stays 0.00001).
 
-**Still unpromised.** The bench relies on: the role vocabulary (`x-denckring-role`), `Procedure.
-params_model()` defaults, `LanguagePack.nouns()` and `word_spans`, `meta.languages` and
-`meta.requires`, the two `Report.metrics` keys `letters` and `total`, `unmet_requirements`, and
-what the chronogram counts (R102). `scope()` and `admits()` are published but not yet promised, and
-`render_hint` was not adopted (the bench's renderer carries its own suite placeholders), so the
-bench's templates, its `admissible` bisection and its failure classes remain its own.
+**Promised and not.** denckring 0.4.0's README ("What is stable") promises the names `denckring`
+exports (`get`, `describe`, `all_procedures`, `rules`, `Meta`, `Lang`, `Report`, the error classes),
+`Description`'s fields, the `LanguagePack` protocol and `get_pack`, and violation rule strings
+(ADR 0059); the bench's uses of `Meta.languages` and `Meta.requires` and of `LanguagePack.nouns()`
+and `word_spans` therefore stand on a promise, though `word_spans`' word rule is the pack's and the
+chronogram's counting (R102) is the checker's, which the tests hold. **Published, not yet
+promised** (README: "may still change in a minor release"): `golden_cases` and `GoldenCase`
+(`tiers.py`) and `Description.reading` including `reading.units` (the clause guard); also the role
+vocabulary behind `x-denckring-role` (R145), and `scope()` and `admits()`. **Not stable or private:**
+`Procedure.params_model()` field defaults (R28's "left at its default"), `Report.metrics` keys
+(the bench reads `letters` and `total`, held by tests) and `denckring.eval.harness.unmet_requirements`.
+Maintainers re-check every published-not-promised and unstable item against each release, with
+`grep -rn "from denckring\." src tests`. `render_hint` was not adopted (the bench's renderer
+carries its own suite placeholders), so the bench's templates, its `admissible` bisection and its
+failure classes remain its own.
 
 ## Risks, stated rather than discovered later
 

@@ -24,7 +24,8 @@ reproduce it.
 
 The pin is `denckring[en]==0.4.0`. Results under 0.4.0 are not comparable with results under 0.3.1
 on the rows whose verdicts moved (the syllable rows, snowball and reverse snowball, rhyme-keeping
-rows, N+7, positional scoring, and the copy refusal on the 14 source rows) or on prompts that
+rows, N+7, positional scoring, `column_reading` (a column followed by appended words now
+fails), and the copy refusal on the 14 source rows) or on prompts that
 changed (`PROMPT_TEMPLATE_VERSION` 5, `TRANSFORM_TEMPLATE_VERSION` 5). A manifest records the
 `denckring` version and every template version, so compare two results only when those agree on
 the rows compared. The spec's D12 lists what changed and why.

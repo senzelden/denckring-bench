@@ -69,11 +69,13 @@ reporting across the pin.
 
 The bench imports `Lang`, `Meta`, `get`, `all_procedures`, `describe`, `get_pack`, `GoldenCase`,
 `golden_cases` and the error classes (`InvalidParams`, `MissingCapability`, `UnknownLanguage`,
-`UnknownProcedure`) from `denckring` itself (all in `denckring.__all__` as of 0.4.0). One import
-is still private: `unmet_requirements` from `denckring.eval.harness`. It is not a published API,
-so re-check it against each upstream release before bumping the pin
-(`grep -rn "from denckring\." src tests`). The clause guard in `tests/test_templates.py` reads
-the published `describe(...).reading.units`, no longer `denckring.core.text._CLAUSE_BREAK`. A new
+`UnknownProcedure`) from `denckring` itself (all in `denckring.__all__` as of 0.4.0). Not all of
+that is promised: denckring's README ("What is stable") promises the exported names but lists
+`golden_cases`/`GoldenCase` and `Description.reading` (the clause guard in `tests/test_templates.py`
+reads `reading.units`, no longer `denckring.core.text._CLAUSE_BREAK`) as published, not yet
+promised, and one import is still private: `unmet_requirements` from `denckring.eval.harness`.
+Re-check every published-not-promised and private item against each upstream release before
+bumping the pin (`grep -rn "from denckring\." src tests`). A new
 release may also change a checker the templates were written for: rerun the gate, which runs the
 template guards. `tests/test_omission_claims.py` holds every omission reason that says a row
 "is not drawn" to the pool and the suites' row sources (ruling R147).
@@ -83,12 +85,12 @@ The bench reads each parameter's role from its published schema (`x-denckring-ro
 off the text when unset (`composition.inferred_params`), and `policy` and `apply_only`
 (`templates.EXCUSING_ROLES`, ruling R143) excuse an unstated parameter from a template; every
 other unstated parameter needs a reason in `prompt_omissions.toml`. The role vocabulary is not
-under upstream's promise, so re-check both against each release. The bench no longer reads
-meaning into a `None` default. Beyond that it relies on behaviour no API promises:
-`Procedure.params_model()` field defaults (ruling R28's "left at its default");
-`LanguagePack.nouns()` (the N+7 dictionary, `transforms.py`);
-`meta.languages` and `meta.requires` (`transforms.transform_rows`); and two `Report.metrics`
-keys. `letters` (`letters.LETTERS_METRIC`) is every letter metric's letter count;
+under upstream's promise (the `Description` that carries it is), so re-check both against each
+release. The bench no longer reads meaning into a `None` default. `LanguagePack.nouns()` (the N+7
+dictionary, `transforms.py`) and `meta.languages` and `meta.requires` (`transforms.transform_rows`)
+are on promised surfaces (the `LanguagePack` protocol, `Meta`). Beyond those it relies on behaviour
+no API promises: `Procedure.params_model()` field defaults (ruling R28's "left at its default")
+and two `Report.metrics` keys. `letters` (`letters.LETTERS_METRIC`) is every letter metric's letter count;
 `tests/test_letters.py` holds it to the checker. `total` is the chronogram's sum, which
 `manifest._distance` reads; `tests/test_chronograms.py` holds it.
 
@@ -108,8 +110,9 @@ too: bump the version and append to the snapshot history, never rewrite it.
 
 The positions template is in `src/denckring_bench/data/positions.en.toml`, versioned by
 `POSITIONS_TEMPLATE_VERSION`, held to `telestich` and `acrostic` by the same guards (spec D11 §6)
-and pinned by `tests/data/positions-snapshot.json`. Its word rule is `LanguagePack.word_spans`',
-which no API promises, so re-check the template's claims against each release.
+and pinned by `tests/data/positions-snapshot.json`. Its word rule is `LanguagePack.word_spans`'
+(on the promised protocol, but the word rule itself is the pack's), so re-check the
+template's claims against each release.
 
 The chronogram template states what `chronogram` counts (ruling R102): the seven numerals
 added, never subtracted, over `letter_spans` with `fold_diacritics` on by default (case and

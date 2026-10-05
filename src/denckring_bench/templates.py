@@ -343,8 +343,11 @@ ROLE_KEY = "x-denckring-role"
 
 #: The published roles that excuse a parameter left at its default from every template of the
 #: bench (ruling R143): it decides how the checker reads the text, not what the writer is asked
-#: to do (`policy`), or `check` never reads it (`apply_only`). Neither can change the task a
-#: template states, whatever its default. Every other role keeps a hand-written reason in
+#: to do (`policy`), or `check` never reads it (`apply_only`). A policy's default can still change a
+#: verdict, so where the bench relies on one a dedicated test holds it: N+7's `ambiguous_nouns`
+#: reads a supplied dictionary strictly by default, held by
+#: `test_n_plus_7_reads_its_printed_dictionary_strictly_by_default` in tests/test_transforms.py.
+#: Every other role keeps a hand-written reason in
 #: `data/prompt_omissions.toml`, because the role alone does not say whether the default is the
 #: strict state or whether the template states it: a `leniency` defaults to its strict state
 #: (`rhyme_scheme.allow_identical` refuses a word rhyming with itself), a `switch` may default on
