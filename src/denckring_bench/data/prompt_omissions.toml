@@ -80,9 +80,6 @@ scope = "a leniency: word scope is the looser one, and a phrase with no letter r
 [rows.ideenwuerfeln]
 distinct_domains = "a switch; the hint already asks for unrelated fields, the stricter state, which satisfies either setting"
 
-[rows.multiple_constraint]
-constraint_params = "a composite: each constraint's own parameters would need that constraint's template, and the bench refuses to render a composite (templates.COMPOSITES)"
-
 [rows.n_plus_7]
 dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
 require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"

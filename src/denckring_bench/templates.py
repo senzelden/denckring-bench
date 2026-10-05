@@ -117,7 +117,7 @@ def suite_placeholders(suite: Suite, ladder: Ladder = "size") -> frozenset[str]:
 
 
 #: Rows whose prompt cannot be one template: `multiple_constraint` would need each named
-#: constraint's own hint rendered from its `constraint_params`.
+#: constraint's own hint rendered from its `constraints` entries.
 COMPOSITES: frozenset[str] = frozenset({"multiple_constraint"})
 
 
