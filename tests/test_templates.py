@@ -386,14 +386,37 @@ def test_the_copy_rule_guard_names_a_row_with_no_template() -> None:
     assert _unguarded(texts) == ["anagram"]
 
 
+def _suite_template_families(lang: Lang) -> list[dict[str, str]]:
+    """Each suite's templates by row, a turn's parts joined, so the copy guard reads every kind
+    of template the house reason speaks of."""
+    return [
+        dict(lipogram_templates(lang)),
+        dict(lipogram_length_templates(lang)),
+        dict(chronogram_templates(lang)),
+        dict(positions_templates(lang)),
+        {pid: "\n".join(parts.values()) for pid, parts in turn_templates(lang).items()},
+    ]
+
+
+def test_the_copy_guard_reads_a_suite_template_of_a_row_that_refuses_a_copy() -> None:
+    """Red-proof: a suite template of a row with `allow_identity` and no copy sentence is named."""
+    pid = IDENTITY_ROWS[0]
+    assert _copy_rule_missing({pid: "a suite template"}) == [pid]
+    assert _copy_rule_missing({pid: COPY_RULE}) == []
+    assert all(_suite_template_families("en"))
+
+
 def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
     """`allow_identity` is a leniency whose default, off, is the strict state, so no role
     excuses it (ruling R143): it is a house omission because that state is stated in prose,
-    and every constraints and transform template of such a row carries `COPY_RULE`."""
+    and every template of such a row, in the constraints, transform and every suite's files,
+    carries `COPY_RULE`."""
     assert IDENTITY_ROWS and not _unguarded(dict(TEMPLATES))
     for lang in _template_langs():
         assert not _copy_rule_missing(dict(templates(lang))), lang
         assert not _copy_rule_missing(dict(transform_templates(lang))), lang
+        for family in _suite_template_families(lang):
+            assert not _copy_rule_missing(family), (lang, sorted(family))
     assert "allow_identity" in omissions().house
     assert not any("allow_identity" in role_excused(pid) for pid in IDENTITY_ROWS)
 
