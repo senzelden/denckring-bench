@@ -270,8 +270,9 @@ def test_every_house_omission_is_a_parameter_of_some_templated_row() -> None:
 #: What every template of a row carrying `allow_identity` says, the switch being off (its
 #: default since denckring 0.4.0, and a house omission): the checker's `unchanged` rule.
 COPY_RULE = (
-    "Unless no other answer exists, a text with the source's letters in the source's order "
-    "fails as a copy, however it is spaced, punctuated or capitalised."
+    "Do not hand back the source itself: a text whose letters are exactly the source's, all of "
+    "them and no others, in the source's order, fails as a copy however it is spaced, "
+    "punctuated or capitalised, unless no other answer exists."
 )
 
 #: The rows that refuse a copy of their source.
@@ -288,10 +289,22 @@ def _copy_rule_missing(texts: dict[str, str]) -> list[str]:
     )  # fmt: skip
 
 
+def _unguarded(texts: dict[str, str]) -> list[str]:
+    """The rows refusing a copy that have no template in `texts`, so no guard reads their copy
+    rule."""
+    return [pid for pid in IDENTITY_ROWS if pid not in texts]
+
+
+def test_the_copy_rule_guard_names_a_row_with_no_template() -> None:
+    """Red-proof: a row refusing a copy that the English templates dropped is named."""
+    texts = {pid: text for pid, text in TEMPLATES.items() if pid != "anagram"}
+    assert _unguarded(texts) == ["anagram"]
+
+
 def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
     """`allow_identity` is a house omission because its state is stated in prose: every
     constraints and transform template of such a row carries `COPY_RULE`."""
-    assert len(IDENTITY_ROWS) == 14
+    assert IDENTITY_ROWS and not _unguarded(dict(TEMPLATES))
     for lang in _template_langs():
         assert not _copy_rule_missing(dict(templates(lang))), lang
         assert not _copy_rule_missing(dict(transform_templates(lang))), lang
@@ -321,6 +334,10 @@ def test_the_copy_the_templates_name_is_the_one_the_checker_refuses(pid: str) ->
         assert "unchanged" in rules, (pid, params["source"])
         lenient = check(pid, copy, lang="en", **{**params, "allow_identity": True})
         assert "unchanged" not in {v.rule for v in lenient.violations}
+        # "exactly ... and no others": the source's letters in order plus more are no copy.
+        superset = f"{copy} zebra"
+        more = {v.rule for v in check(pid, superset, lang="en", **params).violations}
+        assert "unchanged" not in more, (pid, params["source"])
 
 
 #: How an English template names each mark `clause_spans` splits on; it also cuts at every

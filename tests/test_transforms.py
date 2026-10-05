@@ -433,7 +433,7 @@ def test_transform_text_and_draws_are_pinned_to_their_version() -> None:
                 "more": "... and {count} more",
             }
         },
-        "00f8b302775ae22f0f6cd42596fccae9be53e49941c6f9f31137e2b49b0c0b72",
+        "7313ee530e48b0bdc861e7ed1e310f11865c5597b3ab69aa96d859ae90fabcc2",
     ), "transform text or draws changed: bump TRANSFORM_TEMPLATE_VERSION and update this pin"
 
 

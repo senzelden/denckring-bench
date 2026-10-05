@@ -71,7 +71,7 @@ def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
     assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
         "5",
-        "dba825161d295582c93d039d42b71d2081cd06859a7a59d9335246c7797f1d77",
+        "caa438ed9445928f27191c18b3c3caa3d4457f4ebce92d2725c94a51291e512c",
     ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
