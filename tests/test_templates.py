@@ -8,6 +8,7 @@ stays green as long as it still obeys them.
 """
 
 import re
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -288,7 +289,17 @@ def _clause_marks(pid: str) -> str:
     """The punctuation that ends a clause: the published `reading.units` clause marks that are
     not line breaks (every line break ends a clause too; the templates name it once, as "\\n")."""
     units = describe(pid).reading.units
-    return "".join(mark for mark in units["clause"] if mark not in units["line"])
+    marks = "".join(mark for mark in units["clause"] if mark not in units["line"])
+    assert marks, f"{pid}: describe().reading.units has no clause marks beyond line breaks"
+    return marks
+
+
+def test_clause_marks_refuse_to_come_back_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Were `reading.units["clause"]` empty or renamed, the clause guards would pass vacuously."""
+    reading = SimpleNamespace(units={"clause": "\n", "line": "\n"})
+    monkeypatch.setitem(globals(), "describe", lambda pid: SimpleNamespace(reading=reading))
+    with pytest.raises(AssertionError, match="no clause marks"):
+        _clause_marks("anything")
 
 
 @pytest.mark.parametrize("pid", _clause_unit_rows())
