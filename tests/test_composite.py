@@ -626,6 +626,20 @@ def test_estimated_is_dropped_from_old_reports_only(tmp_path: Path) -> None:
     assert _without_estimated(report.model_dump(mode="json")) == report.model_dump(mode="json")
 
 
+def test_an_old_result_keeps_its_float_form_when_rewritten(tmp_path: Path) -> None:
+    """Dropping `estimated` rewrites the text, and the floats must keep pydantic's form: Python's
+    `json` writes 0.00001 as 1e-05, which would change an old result's bytes."""
+    text = PRE_REPAIR.read_text(encoding="utf-8")
+    assert text.count('"score": 0.0,') >= 1
+    source = tmp_path / "small.json"
+    source.write_text(text.replace('"score": 0.0,', '"score": 0.00001,', 1), encoding="utf-8")
+    out = tmp_path / "out.json"
+    RunResult.load(source).write(out)
+    written = out.read_text(encoding="utf-8")
+    assert "0.00001" in written and "1e-05" not in written
+    assert '"estimated"' not in written
+
+
 # --- the floor and repairs, through the run (review I1, I2) --------------------------------
 
 

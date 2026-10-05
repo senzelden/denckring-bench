@@ -117,6 +117,7 @@ from pydantic import (
     model_serializer,
     model_validator,
 )
+from pydantic_core import to_json
 
 from denckring_bench.composition import Composite
 from denckring_bench.extract import Extraction, ExtractionStatus
@@ -1904,7 +1905,10 @@ class RunResult(BaseModel):
     def write(self, path: Path) -> None:
         text = self.model_dump_json(indent=2)
         if _HAS_PRE_ESTIMATED_REPORT.search(text):
-            text = json.dumps(_without_estimated(json.loads(text)), indent=2, ensure_ascii=False)
+            # pydantic_core, not `json`, so floats keep the form `model_dump_json` gives them
+            # (`json.dumps` writes 0.00001 as 1e-05).
+            tree = _without_estimated(json.loads(text))
+            text = to_json(tree, indent=2).decode("utf-8")
         path.write_text(text + "\n", encoding="utf-8")
 
     @classmethod
