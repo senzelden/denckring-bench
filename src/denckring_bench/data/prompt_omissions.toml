@@ -5,11 +5,11 @@
 # placeholder dropped from a template, fails the gate until it is stated or listed here.
 # [rows.*] explain the constraints hints (prompts.<lang>.toml); the transform templates
 # (transforms.<lang>.toml, spec D9) read only [house] and their own [transforms.<procedure_id>]
-# tables (none needed today; tests/test_transforms.py holds them).
+# tables (tests/test_transforms.py holds them).
 # The lipogram template (lipograms.<lang>.toml, spec D10) reads only [house] and its own
 # [lipograms.<procedure_id>] tables (none needed today; tests/test_templates.py holds them).
 # The chronogram template (chronograms.<lang>.toml, spec D11 §2) likewise reads only [house] and
-# its own [chronogram.<procedure_id>] tables (none needed today).
+# its own [chronogram.<procedure_id>] tables.
 # The positions templates (positions.<lang>.toml, spec D11 §6) likewise read only [house] and
 # their own [positions.<procedure_id>] tables (none needed today).
 #
@@ -23,6 +23,7 @@ fold_diacritics = "reading policy: decides how the checker reads an accented let
 unknown_rhyme = "reading policy: decides what a word missing from the pronouncing dictionary means to the checker"
 unknown_word = "reading policy: decides what a word missing from the pronouncing dictionary means to the checker"
 ambiguous_nouns = "reading policy: decides what an unchanged word the dictionary lists means to the checker"
+allow_identity = "a leniency, left off: every template of a row that has it states the off state in prose (a copy of the source fails), which tests/test_templates.py holds; str.format cannot phrase a switch"
 source = "material, not instruction: the text being transformed is given beside the prompt, and a hint quoting it whole would stop being a hint"
 
 [rows.alexandrine]
@@ -55,11 +56,17 @@ nouns_from = "a source text supplied beside the prompt as material, as `source` 
 verbs_from = "a source text supplied beside the prompt as material, as `source` is"
 adjectives_from = "a source text supplied beside the prompt as material, as `source` is"
 
+[rows.chronogram]
+min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the hint states no length, so the checker holds the text to none"
+
 [rows.curtal_sonnet]
 feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
 
 [rows.denckring]
 require_all_rings = "a switch; the hint already names all five rings, the stricter state, which satisfies either setting"
+
+[rows.eodermdrome]
+min_letters = "an opt-in minimum against a trivial pass (dead), left at its default: the hint states no length, so the checker holds the text to none"
 
 [rows.epistrophe]
 minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
@@ -78,6 +85,7 @@ constraint_params = "a composite: each constraint's own parameters would need th
 
 [rows.n_plus_7]
 dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
+require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting"
 
 [rows.pangram]
 perfect = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
@@ -107,6 +115,7 @@ allow_identical = "a leniency: the hint asks for the strict form, which satisfie
 
 [rows.s_plus_7]
 dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
+require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting"
 
 [rows.sentence_length_constraint]
 tolerance = "a leniency: the hint asks for the strict form, which satisfies either setting"
@@ -121,4 +130,12 @@ feminine_ending = "a leniency: the hint asks for the strict form, which satisfie
 feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
 
 [rows.word_ladder]
-target = "read only by apply; check judges any ladder, whatever its last word"
+target = "read by check only under end_at_target, which the bench leaves off; check then judges any ladder, whatever its last word"
+end_at_target = "an opt-in switch, left off: the hint names no word to end on, so the checker holds the ladder to none"
+min_steps = "an opt-in minimum against a trivial pass (one word), left at its default: the hint states no length, so the checker holds the ladder to none"
+
+[transforms.n_plus_7]
+require_displacement = "a switch that tightens the task, left off; the template asks for every listed word to be replaced, which satisfies either setting"
+
+[chronogram.chronogram]
+min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the template's word floor, which the bench grades, already asks for more"

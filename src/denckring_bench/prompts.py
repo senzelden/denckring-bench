@@ -95,7 +95,8 @@ from denckring_bench.turns import part_of, stated_letters
 
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
-PROMPT_TEMPLATE_VERSION: str = "4"
+#: "5": the templates of the 14 rows that refuse a copy of their source say so (denckring 0.4.0).
+PROMPT_TEMPLATE_VERSION: str = "5"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
 FEEDBACK_TEMPLATE_VERSION: str = "5"

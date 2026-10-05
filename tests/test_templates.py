@@ -267,6 +267,61 @@ def test_every_house_omission_is_a_parameter_of_some_templated_row() -> None:
         assert any(name in _properties(pid) for pid, _ in TEMPLATED), name
 
 
+#: What every template of a row carrying `allow_identity` says, the switch being off (its
+#: default since denckring 0.4.0, and a house omission): the checker's `unchanged` rule.
+COPY_RULE = (
+    "Unless no other answer exists, a text with the source's letters in the source's order "
+    "fails as a copy, however it is spaced, punctuated or capitalised."
+)
+
+#: The rows that refuse a copy of their source.
+IDENTITY_ROWS = sorted(pid for pid in PROCEDURES if "allow_identity" in _properties(pid))
+
+#: A source for a row no English golden case gives one.
+FALLBACK_SOURCES = {"buchstabwechsel": "Albert Einstein"}
+
+
+def _copy_rule_missing(texts: dict[str, str]) -> list[str]:
+    return sorted(
+        pid for pid, text in texts.items() if "allow_identity" in _properties(pid)
+        if COPY_RULE not in text
+    )  # fmt: skip
+
+
+def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
+    """`allow_identity` is a house omission because its state is stated in prose: every
+    constraints and transform template of such a row carries `COPY_RULE`."""
+    assert len(IDENTITY_ROWS) == 14
+    for lang in _template_langs():
+        assert not _copy_rule_missing(dict(templates(lang))), lang
+    assert "allow_identity" in omissions().house
+
+
+def test_the_copy_rule_guard_names_a_template_that_drops_it() -> None:
+    """Red-proof: a template of a row that refuses a copy fails without the sentence."""
+    texts = {"anagram": "Rearrange the letters.", "lipogram": "Avoid {forbidden}."}
+    assert _copy_rule_missing(texts) == ["anagram"]
+
+
+def _copy(source: str) -> str:
+    """`source` respaced, repunctuated and capitalised: still a copy, as `COPY_RULE` says."""
+    return "  " + ", ".join(source.upper().split()) + " !"
+
+
+@pytest.mark.parametrize("pid", IDENTITY_ROWS)
+def test_the_copy_the_templates_name_is_the_one_the_checker_refuses(pid: str) -> None:
+    cases = [
+        c.params for c in golden_cases() if c.procedure == pid and c.lang == "en"
+        if "source" in c.params
+    ] or [{"source": FALLBACK_SOURCES[pid]}]  # fmt: skip
+    for params in cases:
+        copy = _copy(params["source"])
+        rules = {v.rule for v in check(pid, copy, lang="en", **params).violations}
+        assert "unchanged" in rules, (pid, params["source"])
+        lenient = check(pid, copy, lang="en", **{**params, "allow_identity": True})
+        assert "unchanged" not in {v.rule for v in lenient.violations}
+
+
 #: How an English template names each mark `clause_spans` splits on; it also cuts at every
 #: line break.
 CLAUSE_MARK_NAMES: dict[str, str] = {
