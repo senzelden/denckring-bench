@@ -8,6 +8,7 @@ stays green as long as it still obeys them.
 """
 
 import re
+from collections.abc import Mapping
 from types import SimpleNamespace
 from typing import Any
 
@@ -37,6 +38,7 @@ from denckring_bench.positions import UNIT as POSITION_UNIT
 from denckring_bench.positions import mint_positions
 from denckring_bench.templates import (
     COMPOSITES,
+    EXCUSING_ROLES,
     LADDER_PLACEHOLDERS,
     SUITE_PLACEHOLDERS,
     SUITES,
@@ -44,6 +46,7 @@ from denckring_bench.templates import (
     CompositeTemplate,
     MalformedTemplateFile,
     NoPromptTemplate,
+    Omissions,
     TurnPart,
     UnsetTemplateParameter,
     chronogram_templates,
@@ -56,6 +59,7 @@ from denckring_bench.templates import (
     placeholders,
     positions_templates,
     render_hint,
+    role_excused,
     show,
     suite_placeholders,
     template,
@@ -233,17 +237,21 @@ def test_every_packaged_template_file_is_checked() -> None:
     assert len(TEMPLATED) == sum(len(templates(lang)) for lang in _template_langs())
 
 
+def _unexplained(pid: str, text: str, table: Mapping[str, Mapping[str, str]]) -> list[str]:
+    """The row's parameters `text` leaves unstated with no excuse: no published role that
+    excuses them (`role_excused`), no `[house]` entry, and no entry in `table`, the template's
+    own omissions (a `[rows.<id>]` entry explains a constraints template and no other)."""
+    excused = role_excused(pid) | set(omissions().house) | set(table.get(pid, {}))
+    return sorted(set(_properties(pid)) - set(placeholders(text)) - excused)
+
+
 @pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=[f"{p}:{lang}" for p, lang in TEMPLATED])
 def test_every_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
     """The prompt states what the checker judges: a parameter the template leaves at its
     default is a deliberate omission with a reason, never an accident. A new checker
     parameter, or a placeholder dropped from a template, fails here until it is stated or
     listed in `data/prompt_omissions.toml`."""
-    listed = omissions()
-    stated = set(placeholders(templates(lang)[pid]))
-    unexplained = sorted(
-        set(_properties(pid)) - stated - set(listed.house) - set(listed.rows.get(pid, {}))
-    )
+    unexplained = _unexplained(pid, templates(lang)[pid], omissions().rows)
     assert not unexplained, f"{pid}:{lang}: {unexplained} neither stated nor listed as omitted"
 
 
@@ -267,8 +275,83 @@ def test_every_house_omission_is_a_parameter_of_some_templated_row() -> None:
         assert any(name in _properties(pid) for pid, _ in TEMPLATED), name
 
 
+# --- omissions a published role already excuses ----------------------------------------------
+
+
+def test_a_role_excuses_what_the_template_need_not_state_and_nothing_it_must() -> None:
+    """Each excusing role on a row it is published for; the task, an inferred parameter and
+    material are never excused by their role."""
+    assert {"feminine_ending"} <= role_excused("sonnet")  # leniency
+    assert {"fold_diacritics"} <= role_excused("tautogram")  # policy
+    assert {"perfect"} <= role_excused("pangram")  # switch
+    assert {"max_distance"} <= role_excused("paronomasia")  # tolerance
+    assert {"max_words"} <= role_excused("proteus_verse")  # budget
+    assert "forbidden" not in role_excused("lipogram")  # task
+    assert "initial" not in role_excused("tautogram")  # inferred
+    assert not {"dictionary", "source"} & role_excused("n_plus_7")  # material
+    assert EXCUSING_ROLES.isdisjoint({"task", "inferred", "material"})
+
+
+def test_a_required_parameter_is_never_excused_by_its_role() -> None:
+    """The excuse holds at the default; a required parameter has none to be left at."""
+    assert "max_distance" in describe("homophonic_translation").params["required"]
+    assert "max_distance" not in role_excused("homophonic_translation")
+
+
+def test_the_omission_guard_excuses_by_role_and_names_a_dropped_task_parameter() -> None:
+    """Red-proof: a sonnet template naming nothing leaves its leniency excused by role and its
+    task parameters named."""
+    unexplained = _unexplained("sonnet", "Write a sonnet.", omissions().rows)
+    assert unexplained and "feminine_ending" not in unexplained
+    assert all(name not in role_excused("sonnet") for name in unexplained)
+
+
+def _redundant(listed: Omissions) -> list[str]:
+    """Listed omissions a published role already excuses wherever they apply: a `[house]` name
+    for every templated row that has it, a per-template entry for its row."""
+    found = [
+        f"house.{name}"
+        for name in listed.house
+        if all(name in role_excused(pid) for pid, _ in TEMPLATED if name in _properties(pid))
+    ]
+    tables = {
+        "rows": listed.rows,
+        "transforms": listed.transforms,
+        "lipograms": listed.lipograms,
+        "chronogram": listed.chronogram,
+        "positions": listed.positions,
+    }
+    for key, table in tables.items():
+        for pid, params in table.items():
+            found += [f"{key}.{pid}.{name}" for name in params if name in role_excused(pid)]
+    return sorted(found)
+
+
+def test_no_omission_is_listed_that_a_published_role_already_excuses() -> None:
+    """The file holds only what no role states: an entry a role excuses is a second, private
+    reason that can drift from the published one."""
+    assert not _redundant(omissions())
+
+
+def test_the_redundancy_guard_names_an_entry_a_role_excuses() -> None:
+    """Red-proof: a leniency, a policy and a switch listed again are each named; material is
+    not."""
+    text = (
+        '[house]\nfold_diacritics = "why"\nsource = "why"\n'
+        '[rows.sonnet]\nfeminine_ending = "why"\n'
+        '[chronogram.chronogram]\nmin_letters = "why"\n'
+        '[rows.n_plus_7]\ndictionary = "why"\n'
+    )
+    assert _redundant(parse_omissions(text, "f")) == [
+        "chronogram.chronogram.min_letters",
+        "house.fold_diacritics",
+        "rows.sonnet.feminine_ending",
+    ]
+
+
 #: What every template of a row carrying `allow_identity` says, the switch being off (its
-#: default since denckring 0.4.0, and a house omission): the checker's `unchanged` rule.
+#: default since denckring 0.4.0, and excused as a published `leniency`): the checker's
+#: `unchanged` rule.
 COPY_RULE = (
     "Do not hand back the source itself: a text whose letters are exactly the source's, all of "
     "them and no others, in the source's order, fails as a copy however it is spaced, "
@@ -302,13 +385,14 @@ def test_the_copy_rule_guard_names_a_row_with_no_template() -> None:
 
 
 def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
-    """`allow_identity` is a house omission because its state is stated in prose: every
-    constraints and transform template of such a row carries `COPY_RULE`."""
+    """`allow_identity` is a leniency left off, which its published role excuses from the
+    placeholders; its off state is stated in prose instead: every constraints and transform
+    template of such a row carries `COPY_RULE`."""
     assert IDENTITY_ROWS and not _unguarded(dict(TEMPLATES))
     for lang in _template_langs():
         assert not _copy_rule_missing(dict(templates(lang))), lang
         assert not _copy_rule_missing(dict(transform_templates(lang))), lang
-    assert "allow_identity" in omissions().house
+    assert all("allow_identity" in role_excused(pid) for pid in IDENTITY_ROWS)
 
 
 def test_the_copy_rule_guard_names_a_template_that_drops_it() -> None:
@@ -576,13 +660,7 @@ def test_the_lipogram_placeholder_guard_names_an_unknown_placeholder() -> None:
 
 
 def _unexplained_lipogram(pid: str, text: str) -> list[str]:
-    listed = omissions()
-    stated = set(placeholders(text))
-    # The lipogram template's own omissions only: a `[rows.<id>]` entry explains a constraints
-    # hint, never this template.
-    return sorted(
-        set(_properties(pid)) - stated - set(listed.house) - set(listed.lipograms.get(pid, {}))
-    )
+    return _unexplained(pid, text, omissions().lipograms)
 
 
 @pytest.mark.parametrize("pid", LIPOGRAM_IDS)
@@ -725,11 +803,7 @@ def test_the_chronogram_placeholder_guard_names_an_unknown_placeholder() -> None
 
 
 def _unexplained_chronogram(pid: str, text: str) -> list[str]:
-    listed = omissions()
-    stated = set(placeholders(text))
-    return sorted(
-        set(_properties(pid)) - stated - set(listed.house) - set(listed.chronogram.get(pid, {}))
-    )
+    return _unexplained(pid, text, omissions().chronogram)
 
 
 @pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
@@ -887,11 +961,7 @@ def test_the_positions_placeholder_guard_names_an_unknown_placeholder() -> None:
 
 
 def _unexplained_positions(pid: str, text: str) -> list[str]:
-    listed = omissions()
-    stated = set(placeholders(text))
-    return sorted(
-        set(_properties(pid)) - stated - set(listed.house) - set(listed.positions.get(pid, {}))
-    )
+    return _unexplained(pid, text, omissions().positions)
 
 
 @pytest.mark.parametrize("pid", POSITION_IDS)

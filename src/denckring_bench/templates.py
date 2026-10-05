@@ -17,9 +17,10 @@ own parameters, and no composite is in the pool (ruling R19 is not carried over)
 procedure id raises denckring's `UnknownProcedure`, as `check` would, before any template is
 looked up.
 
-Parameters a template deliberately leaves unstated are listed, each with its reason, in
-`data/prompt_omissions.toml` (`omissions()`); a test holds every row's parameters to "stated or
-listed".
+A parameter a template deliberately leaves unstated is excused by the role denckring publishes
+for it (`role_excused`, `EXCUSING_ROLES`), or else listed with its reason in
+`data/prompt_omissions.toml` (`omissions()`); a test holds every row's parameters to "stated,
+excused or listed", and the file to listing only what no role excuses.
 
 The transform suite (spec D9) has its own templates, `data/transforms.<lang>.toml`, one per
 transform row, rendered by the same rule (`render_hint(..., suite="transforms")`). They live
@@ -68,7 +69,7 @@ from importlib.resources.abc import Traversable
 from string import Formatter
 from typing import Any, Literal, NamedTuple, get_args
 
-from denckring import Lang, get
+from denckring import Lang, describe, get
 
 #: The benchmark's suites (spec D9, D10, D11 §2, §3, §5): constrained writing, rewriting a given
 #: source text, lipograms over a drawn set of letters, chronograms at length, the pool's letter
@@ -330,9 +331,48 @@ def parse_omissions(text: str, where: str) -> Omissions:
 
 @cache
 def omissions() -> Omissions:
-    """The parameters the templates deliberately leave unstated, with reasons."""
+    """The parameters the templates deliberately leave unstated, with reasons, beyond those
+    their published role already excuses (`role_excused`)."""
     path = data_dir().joinpath("prompt_omissions.toml")
     return parse_omissions(path.read_text(encoding="utf-8"), path.name)
+
+
+#: Where a params field declares its role in the row's published JSON Schema
+#: (`describe(...).params`, denckring 0.3.2).
+ROLE_KEY = "x-denckring-role"
+
+#: The published roles that excuse a parameter left at its default from every template of the
+#: bench, each for its role's own reason: it decides how the checker reads the text (`policy`),
+#: only admits texts the strict form refuses (`leniency`), adds a requirement the default does
+#: not make (`switch`), is slack a writer cannot aim at (`tolerance`), bounds the work of a call
+#: (`budget`), or is never read by `check` (`apply_only`). Left at the default, where every
+#: instance leaves it (the mint draws placeholders only; ruling R28 drops a golden case that sets
+#: an unstated parameter), none of them changes the task the template states. Not `task`
+#: or `inferred` (the task itself), and not `material`: the role says the data is given to the
+#: writer rather than quoted, but how the bench gives it (the transform channel, a `{dictionary}`
+#: placeholder, nothing) is the bench's own, so each `material` omission keeps its reason in
+#: `data/prompt_omissions.toml`.
+EXCUSING_ROLES: frozenset[str] = frozenset(
+    {"policy", "leniency", "switch", "tolerance", "budget", "apply_only"}
+)
+
+
+def param_roles(procedure_id: str) -> dict[str, str]:
+    """Each parameter of the row mapped to the role its schema publishes (`ROLE_KEY`)."""
+    properties: dict[str, Any] = describe(procedure_id).params.get("properties", {})
+    return {name: str(field[ROLE_KEY]) for name, field in properties.items() if ROLE_KEY in field}
+
+
+def role_excused(procedure_id: str) -> frozenset[str]:
+    """The row's parameters a template may leave unstated for their published role alone
+    (`EXCUSING_ROLES`). A required parameter has no default to be left at, so it is never
+    excused here."""
+    required = set(describe(procedure_id).params.get("required", ()))
+    return frozenset(
+        name
+        for name, role in param_roles(procedure_id).items()
+        if role in EXCUSING_ROLES and name not in required
+    )
 
 
 def template(

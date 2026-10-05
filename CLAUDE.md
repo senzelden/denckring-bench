@@ -31,8 +31,10 @@ End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Au
 The prompt templates are the bench's own, in `src/denckring_bench/data/prompts.en.toml` (spec
 D6), not denckring's catalogue hints: editing one bumps `PROMPT_TEMPLATE_VERSION` (a test pins it
 to the templates' hash), and the guards in `tests/test_templates.py` hold each template to its
-checker, including that every checker parameter is stated or listed with a reason in
-`src/denckring_bench/data/prompt_omissions.toml`. The vigilance suite (spec D11 §3) reads six of
+checker, including that every checker parameter is stated, excused by the role denckring
+publishes for it (`x-denckring-role`; `templates.EXCUSING_ROLES`, at its default), or listed with
+a reason in `src/denckring_bench/data/prompt_omissions.toml`, which lists nothing a role already
+excuses. The vigilance suite (spec D11 §3) reads six of
 those templates (`vigilance.ROWS`): editing one of them bumps `VIGILANCE_TEMPLATE_VERSION` along
 with `PROMPT_TEMPLATE_VERSION`, as does changing the suite's draw constants
 (`vigilance.constants()`), and appends to `tests/data/vigilance-snapshot.json`'s history.

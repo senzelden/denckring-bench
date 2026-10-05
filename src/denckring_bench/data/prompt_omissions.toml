@@ -1,138 +1,47 @@
-# Parameters the bench's prompt templates deliberately do not state, each with its reason
-# (spec D6). Every parameter of a templated row must be a placeholder of each of its templates,
-# or be listed here: house-wide in [house], or for one row under [rows.<procedure_id>]. A
-# test in tests/test_templates.py holds both halves, so a new checker parameter, or a
-# placeholder dropped from a template, fails the gate until it is stated or listed here.
+# Parameters the bench's prompt templates deliberately do not state that no published role
+# excuses, each with its reason (spec D6). Every parameter of a templated row must be a
+# placeholder of each of its templates, be excused by the role denckring publishes for it
+# (`x-denckring-role` in the row's params schema; `templates.role_excused`, which names the
+# excusing roles and why `task`, `inferred` and `material` are not among them), or be listed
+# here: house-wide in [house], or for one row under [rows.<procedure_id>]. Tests in
+# tests/test_templates.py hold all three halves: a new checker parameter, or a placeholder
+# dropped from a template, fails the gate until it is stated, excused or listed here, and an
+# entry here that a role already excuses fails as redundant.
 # [rows.*] explain the constraints hints (prompts.<lang>.toml); the transform templates
 # (transforms.<lang>.toml, spec D9) read only [house] and their own [transforms.<procedure_id>]
-# tables (tests/test_transforms.py holds them).
+# tables (tests/test_transforms.py holds them; none needed today).
 # The lipogram template (lipograms.<lang>.toml, spec D10) reads only [house] and its own
 # [lipograms.<procedure_id>] tables (none needed today; tests/test_templates.py holds them).
 # The chronogram template (chronograms.<lang>.toml, spec D11 §2) likewise reads only [house] and
-# its own [chronogram.<procedure_id>] tables.
+# its own [chronogram.<procedure_id>] tables (none needed today).
 # The positions templates (positions.<lang>.toml, spec D11 §6) likewise read only [house] and
 # their own [positions.<procedure_id>] tables (none needed today).
 #
 # Seeded on 2026-09-30 from denckring's UNSTATED_PARAMS and catalogue hint_omits at commit
 # 10f4afbfbf2a34b1dfa510801594c0e063402b84, for rows registered in denckring 0.3.1; owned
-# here since. Omissions do not change any prompt, so this file is not under
-# PROMPT_TEMPLATE_VERSION.
+# here since. Cut on 2026-10-05 (denckring 0.4.0) to the entries no published role excuses:
+# what remains is material the bench supplies its own way, and one task parameter. Omissions
+# do not change any prompt, so this file is not under PROMPT_TEMPLATE_VERSION.
 
 [house]
-fold_diacritics = "reading policy: decides how the checker reads an accented letter, not what the writer is asked to do"
-unknown_rhyme = "reading policy: decides what a word missing from the pronouncing dictionary means to the checker"
-unknown_word = "reading policy: decides what a word missing from the pronouncing dictionary means to the checker"
-ambiguous_nouns = "reading policy: decides what an unchanged word the dictionary lists means to the checker"
-allow_identity = "a leniency, left off: every template of a row that has it states the off state in prose (a copy of the source fails), which tests/test_templates.py holds; str.format cannot phrase a switch"
 source = "material, not instruction: the text being transformed is given beside the prompt, and a hint quoting it whole would stop being a hint"
-
-[rows.alexandrine]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.anagram]
-allow_subset = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.anaphora]
-minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
-
-[rows.antigram]
-allow_subset = "a leniency: the hint asks for the strict form, which satisfies either setting"
 
 [rows.arca_musarithmica]
 pinakes = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
-tonus = "names a mode the supplied table must list; the checker only checks membership, and the writer's task does not change"
-
-[rows.beau_present]
-require_all = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
-
-[rows.blank_verse]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.calculator_word]
-require_words = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
 
 [rows.chimera]
 nouns_from = "a source text supplied beside the prompt as material, as `source` is"
 verbs_from = "a source text supplied beside the prompt as material, as `source` is"
 adjectives_from = "a source text supplied beside the prompt as material, as `source` is"
 
-[rows.chronogram]
-min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the hint states no length, so the checker holds the text to none"
-
-[rows.curtal_sonnet]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.denckring]
-require_all_rings = "a switch; the hint already names all five rings, the stricter state, which satisfies either setting"
-
-[rows.eodermdrome]
-min_letters = "an opt-in minimum against a trivial pass (dead), left at its default: the hint states no length, so the checker holds the text to none"
-
-[rows.epistrophe]
-minimum = "a leniency: unset means every unit, which the hint asks for; a number only lowers the bar"
-
-[rows.hemeling]
-allow_identical = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.heterogram]
-scope = "a leniency: word scope is the looser one, and a phrase with no letter repeated anywhere satisfies both"
-
-[rows.ideenwuerfeln]
-distinct_domains = "a switch; the hint already asks for unrelated fields, the stricter state, which satisfies either setting"
-
 [rows.n_plus_7]
 dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
-require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
-
-[rows.pangram]
-perfect = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
-
-[rows.paronomasia]
-min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
-max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
 
 [rows.pasigraphy]
 table = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
-require_complete = "a switch that tightens the task; str.format cannot phrase both of its states, so the hint states the default one"
-
-[rows.portmanteau]
-min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
-max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
-max_host_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
-splice_lang = "names the pronouncing dictionary the spliced word is read with; the word itself is stated"
-
-[rows.proteus_verse]
-max_words = "a search budget: a longer line is refused with input_too_long rather than judged"
-
-[rows.rhyme_royal]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.rhyme_scheme]
-allow_identical = "a leniency: the hint asks for the strict form, which satisfies either setting"
 
 [rows.s_plus_7]
 dictionary = "an ordered word list supplied as data; the hint's 'the dictionary' names it"
-require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
-
-[rows.sentence_length_constraint]
-tolerance = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.shakespearean_sonnet]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.sonnet]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
-
-[rows.spenserian_stanza]
-feminine_ending = "a leniency: the hint asks for the strict form, which satisfies either setting"
 
 [rows.word_ladder]
 target = "read by check only under end_at_target, which the bench leaves off; check then judges any ladder, whatever its last word"
-end_at_target = "an opt-in switch, left off: the hint names no word to end on, so the checker holds the ladder to none"
-min_steps = "an opt-in minimum against a trivial pass (one word), left at its default: the hint states no length, so the checker holds the ladder to none"
-
-[transforms.n_plus_7]
-require_displacement = "a switch that tightens the task, left off; the template asks for every listed word to be replaced, which satisfies either setting wherever the source holds a word on the list"
-
-[chronogram.chronogram]
-min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the template's word floor, which the bench grades, already asks for more"
