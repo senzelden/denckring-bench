@@ -1,0 +1,134 @@
+# Roadmap: from validation runs to a benchmark others can trust
+
+**Status as of 2026-10-07.** Living document: update it when an item lands or a decision is
+taken, and record decisions and results in the spec, which stays the binding authority
+(`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
+dated plan in `docs/plans/` when work starts.
+
+## Where things stand
+
+Bench `main` pins `denckring[en]==0.4.0` (V8). Every validation run planned on 0.4.0 is done, paid
+and local, and is recorded in the spec (D11 "Validation, paid", D12 "Validation, local on 0.4.0"
+and "two more local models"). Raw results are in `runs/` (git-ignored; see "Operations").
+
+pass@1, with pass@1 strict in brackets where it differs. Seed 1 throughout.
+
+| Suite (instances) | Sonnet 5.5 | Opus | gpt-oss 20b | gemma4 e4b | Teuken 7b |
+|---|---|---|---|---|---|
+| Single, easy (132) | 0.811¹ | — | 0.908 (0.902) | 0.580 | 0.116 (0.061) |
+| Single, hard (132) | 0.815¹ | — | — | 0.282 | — |
+| Compose 2 (132) | 0.770¹ | — | — | 0.462 | — |
+| Compose 3 (132) | 0.791¹ | — | — | 0.432 | — |
+| Transforms easy / hard (18) | refused² | — | — | 0.556 / 0.333 | — |
+| Lipograms (100; Opus 40) | 0.194 (0.190) | 0.564 (0.550) | 0.545 (0.480) | 0 | 0 |
+| Length ladder (20) | 0.150 | — | 0.417 (0.250) | 0 | 0 |
+| Chronogram (10) | 0.700 | — | 0.571 (0.400) | 0 | 0 |
+| Vigilance (18) | 0.167 | — | 0.667 (0.556) | 0.056 | 0 |
+| Turns, conversations (5) | 0 | — | 0 | 0 | 0 |
+| Positions (40) | 1.000 (0.325)² | — | 0.825 | 0.525 | 0 |
+
+¹ On denckring 0.3.1; not comparable on the rows whose verdicts or prompts moved (spec D12).
+² Anthropic API classifier refusals (`stop_reason` refusal): the score measures the classifier.
+
+apertus-8b and sauerkraut-nemo-12b have results on 0.3.1 only.
+
+Findings worth carrying forward, all on one seed and so provisional:
+- Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
+  the length ladder and vigilance. Turns is at the floor for every model.
+- One forbidden letter is harder than several (gpt-oss 0 of 25 at size 1 against 0.90 at size
+  4; Sonnet 0.08 against 0.375). Untested beyond one seed.
+- Acrostics beat telestichs on every local model that scores (gemma4 p 0.0034, gpt-oss p 0.0156):
+  a tokenisation gap.
+- gpt-oss is level with Sonnet and Opus on letter avoidance, and loses its long answers to the
+  context window (8 of 20 length-ladder answers truncated).
+
+## Decision needed first (the user's)
+
+**The spec says "Not a leaderboard. Publishing numbers about named models is a separate decision
+… taken later or not at all."** Workstreams 1 to 4 hold either way. Workstreams 5 to 7 matter only
+if that decision is reversed, and reversing it is an amendment to the spec, not a side effect of
+this roadmap. Questions to settle at the start of the next session, in one batch:
+
+1. Public benchmark with named-model results, a public tool without results, or private?
+2. Budget for paid runs (workstream 2), and which providers' keys are available.
+3. Redesign transforms and positions for refusal-prone APIs, or exclude them per provider?
+4. Is English-only acceptable for a first release?
+
+## Workstreams, in recommended order
+
+### 1. Statistical power (cheap, mostly local)
+
+- Several seeds (at least 3, ideally 5) for every suite that may enter a headline.
+- Grow the small suites to about 50–100 instances: chronogram (10), vigilance (18), turns
+  (5 conversations), length ladder (20).
+- Repeat sampling per instance to measure run-to-run variance; report it beside the Wilson
+  intervals the bench already prints.
+- Re-test the single-forbidden-letter finding with more seeds before any claim; check whether
+  answer length or letter frequency explains it.
+- Acceptance: each headline suite's 95% interval no wider than about ±0.1 on the reference
+  models.
+
+### 2. A complete, fair model matrix
+
+- Fill the gaps at 0.4.0: Sonnet single easy/hard and compose 2/3; Opus beyond lipograms;
+  gpt-oss hard, compose and transforms.
+- Add models beyond Anthropic and small local ones: at least one OpenAI and one Google model, and
+  strong open-weight models (for example Qwen and DeepSeek). Needs a backend per provider.
+- Fix one published protocol per model class: output-token budget, context size, thinking on or
+  off, effort. Truncation must be rare under it (gpt-oss at `num_ctx` 32768 was not).
+- Record and report tokens and cost per run.
+
+### 3. Refusal-proof task design
+
+- Transforms and positions are refused on the Anthropic API (spec D9 probes; D11 positions run,
+  2026-10-07: 27 of 40). Either redesign (for example real words as acrostic targets instead of
+  random letter strings, prose sources for transforms) and probe a small paid batch, or define a
+  per-provider exclusion that the headline handles explicitly.
+- Keep refusal rates reported separately, as extraction failures already are.
+
+### 4. A defined headline score
+
+- Choose the headline suites by evidence (separation across models, not at floor or ceiling):
+  today lipograms, length ladder and vigilance.
+- Define the aggregate and weighting, and how it handles excluded suites (workstream 3).
+- Plan for saturation: a versioned harder tier, or retiring suites as models pass them.
+- Check that suites measure different abilities: correlate per-suite scores across models.
+
+### 5. Evidence the checkers are right
+
+- External golden cases are 12.5% of denckring's (spec, "Risks"); raising that is upstream work
+  and the single biggest credibility lever.
+- Human audit of checker verdicts on a sample of real model answers (for example 100 answers
+  across suites), reporting agreement.
+- Human baseline on a small sample of instances per headline suite.
+
+### 6. Frozen instances and a held-out set
+
+- Publish a frozen, versioned instance set per suite (for example a Hugging Face dataset with a
+  dataset card), so outside results compare without re-minting.
+- If there is a leaderboard: a private held-out split of freshly minted instances, scored by the
+  maintainer.
+
+### 7. Release basics
+
+- Git remote (the repo has none) and a licence.
+- Publish raw answers and manifests for every reported number (today in git-ignored `runs/`).
+- README for outside users: what it measures, what it does not ("What it is not" in the spec),
+  how to run a model.
+- Integration with a common harness (Inspect AI or lm-eval-harness).
+- Short technical report or preprint.
+- Optionally German and French, which denckring supports.
+
+## Operations notes for whoever continues
+
+- **Local runs:** `uv run denckring-bench run --backend ollama --model <m> [--think] --seed 1
+  --suite <s> --n <n> --out runs/local-<model>-<suite>-seed1-n<n>-v040.json`. Check `ollama ps`
+  is idle first. Run each under a memory cap so a runaway cannot take the desktop down:
+  `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 <command>`. (The 2026-10-07
+  VS Code crashes were a different project's pytest, not the bench; a gpt-oss vigilance run peaks
+  under 100 MB.)
+- **Paid runs:** every paid run needs the user's explicit yes. Batch scripts read the key once
+  (`eval "$(direnv export bash)"`) and refuse to start if it is empty, because gpg-agent's idle
+  expiry locks a key read per run midway through a batch. Seed 1 and `--max-tokens 32000` so far.
+- **Backups:** `runs/` holds every raw result and is git-ignored, and the repo has no remote, so
+  a disk failure loses both. Back both up before spending more on runs.

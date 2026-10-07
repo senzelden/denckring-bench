@@ -2,6 +2,8 @@
 
 An LLM constraints benchmark built on the `denckring` library. The binding design authority is
 `docs/specs/2026-09-07-constraints-benchmark-design.md`; read it before changing behaviour.
+What comes next, the current results table and the decisions still open are in
+`docs/roadmap.md`; start a new session there.
 
 ## Gate
 
