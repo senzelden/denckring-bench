@@ -1441,6 +1441,22 @@ single-turn control's 43.7 is worse still. Positions (n=5): acrostic 0.90 agains
 0.30, 6 discordant pairs all one way, McNemar p 0.031: the tokenisation gap §6 predicts, on a
 model that passes most acrostics. Which suites stay in the headline waits on the paid probes.
 
+**Validation, paid (2026-10-06).** Sonnet 5.5 (effort high, seed 1, denckring 0.4.0, prompt
+template version 5). Length ladder (n=5): pass@1 0.40, 0.20, 0, 0 from 75 to 600 words (0.15
+pooled, Wilson 0.05–0.36); forbidden letters per 100 words 1.48, 1.40, 1.07, 0.79, falling with
+length, so unlike gemma4 the slip rate does not rise; the pooled rate is 0.0099 per word, W50 70
+words (45–154), and length alone fails the long rungs. Chronogram (n=5): pass@1 0.70 (0.80 at 100
+words, 0.60 at 150), median distance from the year 0; the three failures are `letter_inventory`
+and the 150-word rung misses by a mean of +110. Vigilance (n=3): pass@1 3 of 18 (0.167): univocalic 1
+of 3, tautogram 2 of 3, bivocalic, letter bank, prisoner's constraint and serial lipogram 0 of 3;
+the letter rows leak 2.8 forbidden letters per 100 words, about three times the single lipogram's
+rate. Turns (n=5): no conversation passed; per-turn pass@1 0.40, 0.40, 0.40, 0.20, and turn 4's
+hits rise to 3.8 per 100 words, 2.4 of them earlier letters against the newest letter's 1.3: the
+same forgetting gemma4 showed, at a tenth of its rate; the single-turn control passed 0 of 5 (1.2
+per 100). Positions: not yet run (the API key's cache expired mid-batch). On these probes the
+headline candidates are the length ladder, vigilance and turns (each near the floor for Sonnet
+with a gradient to read); the chronogram is easier for Sonnet than the lipograms.
+
 ### D12. Adopting denckring 0.4.0 (added 2026-10-05)
 
 The pin moved from 0.3.1 to 0.4.0 (V8; the bench skipped 0.3.2, so its changes come with 0.4.0). What the
@@ -1757,3 +1773,11 @@ unmintable, the same 44 in the pool):
   Q6_K, no thinking, `--num-ctx 8192`, template version 3) also scored 0 of 30 scored answers (10
   unextracted, 13 under the floor), a mean of 130 stray letters per failed answer: between gemma4
   with thinking and apertus, so the hit count orders four models where pass@1 orders two.
+- **The lipogram suite at n=25, and Opus, 2026-10-06.** denckring 0.4.0, seed 1, 150-word floor.
+  Sonnet 5.5 (n=25, 100 instances): pass@1 0.194 (19 of 98 scored, Wilson 0.128–0.283; 2
+  unextracted), score@1 0.995, every failure `excluded_letter`, 4.4 stray letters per failed answer,
+  1.76 per 100 words. By size, 1 to 4 letters: 0.08, 0.125, 0.20, 0.375. At this n the rung orders
+  difficulty backwards, as the n=10 run hinted: fewer forbidden letters, more slips. Opus 5.5 (n=10,
+  40 instances): pass@1 0.564 (22 of 39, Wilson 0.410–0.707), flat by size (0.60, 0.50, 0.60,
+  0.56), 0.38 stray letters per 100 words, a fifth of Sonnet's. The intervals do not overlap: the
+  suite separates the two frontier models, and neither is near the ceiling.
