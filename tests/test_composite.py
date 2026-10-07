@@ -566,7 +566,8 @@ SINGLE_ROW_MANIFEST_KEYS = {
     "taxonomy_version",
 }  # fmt: skip
 SINGLE_ROW_AGGREGATE_KEYS = {
-    "instances", "scored", "extraction", "error", "extraction_failure_rate", "pass_at_1",
+    "instances", "scored", "extraction", "error", "extraction_failure_rate", "refusal_rate",
+    "pass_at_1",
     "score_at_1", "pass_at_1_strict", "by_family", "by_proof", "checker_pass_at_1",
     "checker_score_at_1", "length_met_rate", "by_length", "by_shape", "by_level_proof",
     "truncated", "tokens_in", "tokens_out", "latency_mean_s", "violation_rules",

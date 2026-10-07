@@ -912,7 +912,8 @@ def _summary(result: RunResult, path: Path) -> None:
         ("answers (each turn and control): " if result.manifest.suite == "turns" else "")
         + f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
-        f"extraction failure rate={_pct(agg.extraction_failure_rate)} truncated={agg.truncated}"
+        f"extraction failure rate={_pct(agg.extraction_failure_rate)} "
+        f"refusal rate={_pct(agg.refusal_rate)} truncated={agg.truncated}"
     )
     if _has_length_rule(result.manifest):
         by_length = " ".join(

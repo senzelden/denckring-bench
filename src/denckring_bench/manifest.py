@@ -1312,6 +1312,9 @@ class Aggregates(BaseModel):
     error: int
     #: `(empty + ambiguous + refused + error) / instances`.
     extraction_failure_rate: float | None
+    #: `refused / instances` (spec D13, R153): how much of a strict score is the provider's
+    #: classifier. Refusals still count in `extraction_failure_rate`.
+    refusal_rate: float | None = None
     #: Headline: over scored instances only.
     pass_at_1: float | None
     score_at_1: float | None
@@ -1499,6 +1502,7 @@ class Aggregates(BaseModel):
             extraction={s: statuses[s] for s in get_args(ExtractionStatus)},
             error=errors,
             extraction_failure_rate=_rate(sum(statuses[s] for s in _FAILED) + errors, len(records)),
+            refusal_rate=_rate(statuses["refused"], len(records)),
             pass_at_1=overall.pass_at_1,
             score_at_1=overall.score_at_1,
             pass_at_1_strict=overall.pass_at_1_strict,
@@ -1687,6 +1691,7 @@ def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
 #: Aggregates a result may predate, recomputed from its own records when it loads.
 RECOMPUTED: frozenset[str] = frozenset(
     {
+        "refusal_rate",
         "repair_at_k_strict",
         "failure_classes",
         "checker_pass_at_1",
