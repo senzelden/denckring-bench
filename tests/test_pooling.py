@@ -11,14 +11,18 @@ from typer.testing import CliRunner
 from denckring_bench.cli import app
 from denckring_bench.manifest import Aggregates, FirstAnswers, RunResult
 from denckring_bench.pooling import (
+    MODEL_FIELDS,
     PER_RUN_FIELDS,
+    SUITE_LABELS,
     IncompatibleRuns,
     PooledSuite,
+    fingerprint,
     pool,
     strict_units,
     suite_label,
 )
 from denckring_bench.stats import wilson_interval
+from denckring_bench.upstream import BenchSource
 
 
 def _fake_path(tmp_path: Path, seed: int, *args: str) -> Path:
@@ -138,7 +142,7 @@ def test_different_models_are_grouped_apart(tmp_path: Path) -> None:
 
 def test_a_different_size_in_one_group_is_refused(tmp_path: Path) -> None:
     a, b = _fake(tmp_path, 1, "--n", "1"), _fake(tmp_path, 2, "--n", "2")
-    with pytest.raises(IncompatibleRuns, match="n"):
+    with pytest.raises(IncompatibleRuns, match=r"differ in n, not only"):
         pool([a, b])
 
 
@@ -179,6 +183,7 @@ def test_suite_labels(tmp_path: Path) -> None:
     ]
     for update, label in cases:
         assert suite_label(m.model_copy(update=update)) == label, update
+        assert label in SUITE_LABELS, label
 
 
 # --- the report command ---------------------------------------------------------------------
@@ -195,7 +200,8 @@ def test_report_prints_the_pooled_line_and_the_suites_summary(tmp_path: Path) ->
     paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
     [pooled] = pool([RunResult.load(p) for p in paths])
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
-    lines = out.output.splitlines()
+    # A run from a dirty checkout (this one, while editing) is warned of first.
+    lines = [line for line in out.output.splitlines() if not line.startswith("warning:")]
     assert lines[0] == f"model={pooled.model_id}"
     assert lines[1].startswith(f"vigilance seeds=1,2 units={len(pooled.units)} strict=")
     assert "per seed: 1=" in lines[1] and "refusal rate=" in lines[1]
@@ -227,3 +233,70 @@ def test_report_will_not_overwrite(tmp_path: Path) -> None:
     out = CliRunner().invoke(app, ["report", str(path), "--out", str(target)])
     assert out.exit_code == 2 and "exists" in out.output
     assert target.read_text(encoding="utf-8") == "{}"
+
+
+# --- the fingerprint ------------------------------------------------------------------------
+
+
+def _as_another_model(result: RunResult) -> RunResult:
+    """`result` as if another model on another backend and machine had answered it."""
+    m = result.manifest
+    assert m.backend is not None
+    return _with_manifest(
+        result,
+        model_id="another",
+        backend=m.backend.model_copy(update={"name": "ollama", "seeded": True}),
+        sampling=m.sampling.model_copy(update={"max_tokens": 1234}),
+        call_seed_rule="another rule",
+        python_version="3.0.0",
+        bench_source=BenchSource(git_head="f" * 40, dirty=True),
+        seed=99,
+        started_at="another time",
+    )
+
+
+def test_two_models_runs_of_one_suite_share_a_fingerprint(tmp_path: Path) -> None:
+    a = _fake(tmp_path, 1, "--suite", "vigilance")
+    b = _as_another_model(a)
+    assert fingerprint(a.manifest) == fingerprint(b.manifest)
+    [pa, pb] = pool([a, b])
+    assert pa.model_id != pb.model_id and pa.fingerprint == pb.fingerprint
+    assert re.fullmatch(r"[0-9a-f]{16}", pa.fingerprint)
+
+
+def test_a_replays_source_model_does_not_move_the_fingerprint(tmp_path: Path) -> None:
+    a = _fake(tmp_path, 1)
+    source = FirstAnswers(model_id="m", started_at="t1", records_sha256="d1")
+    other = FirstAnswers(model_id="x", started_at="t2", records_sha256="d2", thinking="dropped")
+    replay = _with_manifest(a, first_answers_from=source)
+    assert fingerprint(replay.manifest) == fingerprint(
+        _with_manifest(a, first_answers_from=other).manifest
+    )
+    assert fingerprint(replay.manifest) != fingerprint(a.manifest)  # a replay is not a run
+
+
+@pytest.mark.parametrize(
+    "update",
+    [{"n": 7}, {"vigilance_template_version": "999"}, {"level": "hard"}, {"bench_version": "9"}],
+)
+def test_a_suite_defining_change_moves_the_fingerprint(
+    tmp_path: Path, update: dict[str, Any]
+) -> None:
+    a = _fake(tmp_path, 1, "--suite", "vigilance")
+    assert fingerprint(_with_manifest(a, **update).manifest) != fingerprint(a.manifest)
+
+
+def test_model_fields_are_manifest_fields() -> None:
+    from denckring_bench.manifest import Manifest
+
+    assert Manifest.model_fields.keys() >= MODEL_FIELDS
+
+
+def test_every_label_is_in_the_vocabulary(tmp_path: Path) -> None:
+    m = _fake(tmp_path, 1).manifest
+    assert suite_label(m) in SUITE_LABELS
+    assert {"constraints-easy", "compose3-hard", "transforms-easy", "lipograms-length"} <= (
+        SUITE_LABELS
+    )
+    assert {"vigilance", "turns", "positions", "chronogram", "lipograms"} <= SUITE_LABELS
+    assert "transforms" not in SUITE_LABELS

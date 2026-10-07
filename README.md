@@ -30,6 +30,9 @@ changed (`PROMPT_TEMPLATE_VERSION` 5, `TRANSFORM_TEMPLATE_VERSION` 5). A manifes
 `denckring` version and every template version, so compare two results only when those agree on
 the rows compared. The spec's D12 lists what changed and why.
 
+Positions results at `POSITIONS_TEMPLATE_VERSION` "2" (a target of random letters) do not compare
+with "3" (a target of real words, spec D13, R154): the task changed, not only its wording.
+
 ## Use
 
 ```bash
@@ -51,7 +54,24 @@ uv run denckring-bench run --fake --seed 1 --suite lipograms --repair-rounds 1 -
     --first-answers runs/earlier.json                        # repairs only, on saved answers
 uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
                                                              # local: a model Ollama serves
+uv run denckring-bench report runs/power-*.json              # pool seeds per model and suite
+uv run denckring-bench report runs/power-*.json --criterion --out runs/report-power.json
+                                                             # judge headline candidates, save
 ```
+
+`report` pools saved runs of one model and suite over their seeds (spec D13, R150), refusing runs
+that differ in anything but the seed, and prints each suite's strict pass@1 with its interval,
+each seed's own rate, and the refusal and truncation rates, then the model's headline. It warns
+of a run made from a dirty or unrecorded bench checkout. `--out` writes the pooled suites and
+headlines as JSON; `--criterion` judges each suite pooled for two or more models against the
+headline criterion and prints the suite's fingerprint (its definition, the model aside).
+
+Every summary reports a refusal rate (refused answers over instances, R153) beside the
+extraction-failure rate that also counts them: it says how much of a strict score is the
+provider's classifier. The headline (R156) is the equal-weight mean of strict pass@1 over the
+versioned suites in `src/denckring_bench/data/headline.toml`, with a bootstrap interval, printed
+only for a model with a result for every one of them under the definition recorded there; until a
+set is chosen `report` says so.
 
 A live run calls the Anthropic API once per instance, once per turn in a turns conversation
 (`ANTHROPIC_API_KEY`, via direnv), streaming
@@ -141,6 +161,9 @@ the retention of the letters a turn no longer states, and the control's. No repa
 
 `--suite positions`: a text of exactly 40 or 60 words whose words' last letters (telestich) or
 first letters (acrostic) spell a drawn target, the same target for both kinds at one seed. The
+target is a run of everyday words spelled only with letters both kinds can use, 40 or 60 letters
+in all (the 40-letter target is the 60's prefix); the prompt names the words and spells their
+letters out (spec D13, R154). The
 summary adds each kind and length and the paired gap, acrostic minus telestich, with
 McNemar's exact p. Template: `src/denckring_bench/data/positions.en.toml`.
 

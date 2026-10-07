@@ -395,6 +395,10 @@ def _render_turn(instance: Instance) -> str:
 def _target_words(instance: Instance) -> tuple[str, ...]:
     """The words a positions instance's target spells: its draw redrawn from its seed and rung;
     `ValueError` if they do not spell the target (a fixture or edited instance has none)."""
+    # By design, a version "3" instance re-rendered under new upstream word data fails here
+    # loudly rather than naming other words: the redraw reads the current lexicon, and the
+    # lexicon's SHA-256 in `positions.constants()` (the manifest's) pins the one it was drawn
+    # from, so the positions snapshot fails on that data before any such run.
     target = str(instance.params["target"])
     words = (
         draw_target_words(len(target), instance.lang, instance.seed)

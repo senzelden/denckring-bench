@@ -7,13 +7,22 @@ concatenated records with the same `Aggregates.from_records` a run uses, so a po
 means exactly what a run's number means. Beside them it keeps the headline units
 (`strict_units`), their strict pass rate with its Wilson interval, and each seed's own rate:
 the spread across seeds.
+
+Each pooled suite also carries a `fingerprint`: its manifest less the per-run and the
+model-specific fields (`MODEL_FIELDS`, `MODEL_NESTED`), hashed. Two models' results of one label
+compare only under one fingerprint (the headline, R156-R158); a manifest field added later is
+suite-defining unless it is listed here.
 """
 
+import hashlib
+import json
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import BaseModel, ConfigDict
 
+from denckring_bench.composition import COMPOSE_SIZES
+from denckring_bench.levels import LEVELS
 from denckring_bench.manifest import (
     Aggregates,
     InstanceRecord,
@@ -41,6 +50,44 @@ PER_RUN_FIELDS: frozenset[str] = frozenset({"seed", "started_at"})
 PER_RUN_NESTED: dict[str, frozenset[str]] = {
     "first_answers_from": frozenset({"started_at", "records_sha256"}),
 }
+
+#: Manifest fields that say who answered and on what, not what was asked: two models' runs of
+#: one suite differ in them, so `fingerprint` leaves them out (with the per-run fields).
+MODEL_FIELDS: frozenset[str] = frozenset(
+    {
+        "model_id",
+        "backend",
+        "sampling",
+        "call_seed_rule",
+        "python_version",
+        "upstream_source",
+        "bench_source",
+    }
+)
+
+#: The model-specific values nested in a manifest field otherwise suite-defining: a replay's
+#: source run is the replaying model's own, and whether its thinking was dropped is its
+#: provider's. That a run is a replay still counts.
+MODEL_NESTED: dict[str, frozenset[str]] = {
+    "first_answers_from": frozenset({"model_id", "thinking"}),
+}
+
+
+def _suites() -> tuple[str, ...]:
+    """The manifest's `suite` vocabulary, from its annotation."""
+    literal = next(
+        a for a in get_args(Manifest.model_fields["suite"].annotation) if a is not type(None)
+    )
+    return tuple(str(name) for name in get_args(literal))
+
+
+#: Every label `suite_label` can return.
+SUITE_LABELS: frozenset[str] = frozenset(
+    {f"{kind}-{level}" for kind in ("constraints", "transforms") for level in LEVELS}
+    | {f"compose{k}-{level}" for k in COMPOSE_SIZES for level in LEVELS}
+    | {"lipograms-length"}
+    | {suite for suite in _suites() if suite != "transforms"}
+)
 
 
 def suite_label(manifest: Manifest) -> str:
@@ -92,6 +139,9 @@ class PooledSuite(BaseModel):
     strict_high: float | None
     #: Each seed's own strict pass rate over its units: the spread across seeds.
     per_seed_strict: dict[int, float | None]
+    #: `fingerprint` of the runs' manifests: equal across models exactly when they ran the
+    #: same suite definition.
+    fingerprint: str
 
 
 def _mean(units: list[bool]) -> float | None:
@@ -105,6 +155,17 @@ def _comparable(manifest: Manifest) -> dict[str, Any]:
         if isinstance(data.get(field), dict):
             data[field] = {k: v for k, v in data[field].items() if k not in nested}
     return {k: v for k, v in data.items() if k not in PER_RUN_FIELDS}
+
+
+def fingerprint(manifest: Manifest) -> str:
+    """The suite definition `manifest` ran: the first 16 hex digits of the SHA-256 of its
+    canonical JSON less the per-run fields and the model's (`MODEL_FIELDS`, `MODEL_NESTED`)."""
+    data = {k: v for k, v in _comparable(manifest).items() if k not in MODEL_FIELDS}
+    for field, nested in MODEL_NESTED.items():
+        if isinstance(data.get(field), dict):
+            data[field] = {k: v for k, v in data[field].items() if k not in nested}
+    text = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
 def _check(model_id: str, label: str, runs: list[RunResult]) -> None:
@@ -141,6 +202,7 @@ def _pool_group(model_id: str, label: str, runs: list[RunResult]) -> PooledSuite
         strict_low=None if wilson is None else wilson[0],
         strict_high=None if wilson is None else wilson[1],
         per_seed_strict={r.manifest.seed: _mean(strict_units(r.records)) for r in runs},
+        fingerprint=fingerprint(runs[0].manifest),
     )
 
 

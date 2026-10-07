@@ -1678,7 +1678,10 @@ runs of the reference models:
 2. the best reference model's strict pass@1 is at most 0.85 (headroom);
 3. some reference model's strict pass@1 is at least 0.15 (not a floor for everyone);
 4. at least two reference models' 95% intervals do not overlap (it separates).
-`report --criterion` prints each candidate suite against each clause. The reference models are
+`report --criterion` prints each candidate suite against each clause. Each headline suite's
+definition, its manifest fingerprint (the manifest less the model's and the per-run fields), is
+recorded with the set, and a model's result for that suite counts only under that definition; a
+label whose models ran different definitions is not judged. The reference models are
 the ones pooled when the set is chosen; the set is versioned and does not move when a later
 model is added, so a new model is scored against the suites everyone else was. Choosing the set
 from the data it is then reported on is a mild circularity, stated here; the criterion is
@@ -1687,8 +1690,8 @@ written down before the runs that apply it.
 **Provisional first, then fixed (R158).** Headline version "1" is chosen from the local
 reference models (gpt-oss 20b and gemma4 e4b) and marked provisional in `headline.toml`. After
 the Sonnet batch the criterion is applied again with Sonnet as a reference model, and the result
-is version "2", not provisional. Until version "1" exists, `report` prints the profile and the
-criterion and no headline.
+is version "2", not provisional. Until version "1" exists, `report` prints the profile and no
+headline, and with `--criterion` the criterion.
 
 ## Risks, stated rather than discovered later
 

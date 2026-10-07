@@ -554,7 +554,7 @@ Not a code task; run by the controller, free (local Ollama), each run memory-cap
   `--suite turns --n 10`. Check `ollama ps` idle first; gemma4 first (faster), so the design is
   exercised end to end early.
 - [ ] **Step 2:** `uv run denckring-bench report runs/power-*.json --criterion --out
-  runs/power-report.json`. Record the profile and the criterion table in the spec (D13,
+  runs/report-power.json`. Record the profile and the criterion table in the spec (D13,
   "Validation, local power runs").
 - [ ] **Step 3:** Write headline version "1" (`provisional = true`, the suites that enter,
   `reference_models` the two local models), add a test pinning version "1"'s suites to the

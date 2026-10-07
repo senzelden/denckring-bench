@@ -4,6 +4,7 @@
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -18,18 +19,36 @@ from denckring_bench.headline import (
     unjudged,
 )
 from denckring_bench.manifest import Aggregates, RunResult
-from denckring_bench.pooling import PooledSuite
+from denckring_bench.pooling import PooledSuite, pool
 from denckring_bench.stats import bootstrap_mean_interval, wilson_interval
+from denckring_bench.upstream import BenchSource
 
 #: Every headline version's set as it was chosen: a new set is a new version, and a version's
 #: suites never change (spec D13, R158). Append; never rewrite.
-HISTORY: dict[str, tuple[bool, tuple[str, ...], tuple[str, ...]]] = {
-    "0": (True, (), ()),
+HISTORY: dict[str, dict[str, Any]] = {
+    "0": {"version": "0", "provisional": True, "suites": {}, "reference_models": []},
 }
+
+#: A suite definition's fingerprint, for pooled suites built by hand.
+FP = "0123456789abcdef"
+
+
+def _set(*labels: str, fp: str = FP, provisional: bool = True) -> HeadlineSet:
+    return HeadlineSet(
+        version="1",
+        provisional=provisional,
+        suites=dict.fromkeys(labels, fp),
+        reference_models=("a", "b"),
+    )
 
 
 def _pooled(
-    model: str, label: str, rate: float, n: int = 100, refusal: float | None = 0.0
+    model: str,
+    label: str,
+    rate: float,
+    n: int = 100,
+    refusal: float | None = 0.0,
+    fp: str = FP,
 ) -> PooledSuite:
     hits = round(rate * n)
     units = [True] * hits + [False] * (n - hits)
@@ -44,6 +63,7 @@ def _pooled(
         strict_low=None if wilson is None else wilson[0],
         strict_high=None if wilson is None else wilson[1],
         per_seed_strict={1: hits / n if n else None},
+        fingerprint=fp,
     )
 
 
@@ -85,32 +105,49 @@ def test_bootstrap_depends_on_its_seed_and_refuses_no_resamples() -> None:
 
 
 def test_version_0_has_no_headline() -> None:
-    assert load_set().suites == ()
+    assert load_set().suites == {}
 
 
 def test_the_shipped_set_is_its_versions_recorded_set() -> None:
     chosen = load_set()
     assert chosen.version == HEADLINE_VERSION
-    assert HISTORY[chosen.version] == (
-        chosen.provisional,
-        chosen.suites,
-        chosen.reference_models,
-    )
+    assert HeadlineSet.model_validate(HISTORY[chosen.version]) == chosen
 
 
 def test_only_version_0_has_no_suites() -> None:
     with pytest.raises(ValueError):
-        HeadlineSet(version="1", provisional=True, suites=(), reference_models=())
+        HeadlineSet(version="1", provisional=True, suites={}, reference_models=("a", "b"))
     with pytest.raises(ValueError):
-        HeadlineSet(version="0", provisional=True, suites=("x",), reference_models=())
+        HeadlineSet(version="0", provisional=True, suites={"vigilance": FP}, reference_models=())
+
+
+def test_a_chosen_set_has_two_reference_models() -> None:
+    assert _set("vigilance").reference_models == ("a", "b")
+    for models in [(), ("a",), ("a", "a")]:
+        with pytest.raises(ValueError, match="two reference models"):
+            HeadlineSet(
+                version="1", provisional=True, suites={"vigilance": FP}, reference_models=models
+            )
+
+
+@pytest.mark.parametrize("label", ["vigilanse", "constraints", "compose4-easy", "s"])
+def test_a_chosen_set_names_only_suite_labels(label: str) -> None:
+    with pytest.raises(ValueError, match="not a suite label"):
+        _set("vigilance", label)
+
+
+@pytest.mark.parametrize("fp", ["", "0123", FP.upper(), FP + "0"])
+def test_a_chosen_suite_records_a_fingerprint(fp: str) -> None:
+    with pytest.raises(ValueError, match="fingerprint"):
+        _set("vigilance", fp=fp)
 
 
 # --- the headline ---------------------------------------------------------------------------
 
 
 def test_the_headline_is_the_mean_of_the_sets_suites_only() -> None:
-    chosen = HeadlineSet(version="1", provisional=True, suites=("x", "y"), reference_models=())
-    pooled = [_pooled("m", "x", 0.2), _pooled("m", "y", 0.6), _pooled("m", "z", 1.0)]
+    chosen = _set("vigilance", "turns")
+    pooled = [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.6), _pooled("m", "z", 1.0)]
     h = headline("m", pooled, chosen)
     assert h.mean == pytest.approx(0.4) and h.missing == ()
     assert h.low is not None and h.high is not None and h.low < 0.4 < h.high
@@ -118,22 +155,31 @@ def test_the_headline_is_the_mean_of_the_sets_suites_only() -> None:
 
 
 def test_the_headline_reads_only_its_models_suites() -> None:
-    chosen = HeadlineSet(version="1", provisional=False, suites=("x",), reference_models=())
-    pooled = [_pooled("other", "x", 1.0), _pooled("m", "x", 0.2)]
+    chosen = _set("vigilance", provisional=False)
+    pooled = [_pooled("other", "vigilance", 1.0), _pooled("m", "vigilance", 0.2)]
     assert headline("m", pooled, chosen).mean == pytest.approx(0.2)
 
 
 def test_a_model_missing_a_headline_suite_gets_no_number() -> None:  # Review Focus 3
-    chosen = HeadlineSet(version="1", provisional=True, suites=("x", "y"), reference_models=())
-    h = headline("m", [_pooled("m", "x", 0.2)], chosen)
-    assert h.mean is None and h.missing == ("y",)
+    chosen = _set("vigilance", "turns")
+    h = headline("m", [_pooled("m", "vigilance", 0.2)], chosen)
+    assert h.mean is None and h.missing == ("turns",) and h.mismatched == ()
     assert h.low is None and h.high is None
 
 
 def test_a_headline_suite_with_no_units_counts_as_missing() -> None:
-    chosen = HeadlineSet(version="1", provisional=True, suites=("x", "y"), reference_models=())
-    h = headline("m", [_pooled("m", "x", 0.2), _pooled("m", "y", 0.0, n=0)], chosen)
-    assert h.mean is None and h.missing == ("y",)
+    chosen = _set("vigilance", "turns")
+    h = headline("m", [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.0, n=0)], chosen)
+    assert h.mean is None and h.missing == ("turns",)
+
+
+def test_a_suite_run_under_another_definition_is_mismatched() -> None:
+    chosen = _set("vigilance", "turns", "chronogram")
+    other = "fedcba9876543210"
+    pooled = [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.6, fp=other)]
+    h = headline("m", pooled, chosen)
+    assert h.mean is None and h.low is None and h.high is None
+    assert h.missing == ("chronogram",) and h.mismatched == ("turns",)
 
 
 # --- the criterion --------------------------------------------------------------------------
@@ -181,6 +227,19 @@ def test_a_label_pooled_for_one_model_gets_no_verdict() -> None:
     assert unjudged(pooled) == {"t": "pooled for 1 model (a); the criterion needs at least 2"}
 
 
+def test_a_label_run_under_different_definitions_gets_no_verdict() -> None:
+    other = "fedcba9876543210"
+    pooled = [_pooled("a", "s", 0.6), _pooled("b", "s", 0.1, fp=other)]
+    assert criterion(pooled) == []
+    assert unjudged(pooled) == {
+        "s": f"suite differs across models (fingerprints a={FP}, b={other})"
+    }
+
+
+def test_a_verdict_carries_the_suites_fingerprint() -> None:
+    assert criterion([_pooled("a", "s", 0.6), _pooled("b", "s", 0.1)])[0].fingerprint == FP
+
+
 def test_touching_intervals_do_not_separate() -> None:
     low = _pooled("a", "s", 0.3).model_copy(update={"strict_low": 0.2, "strict_high": 0.4})
     high = _pooled("b", "s", 0.6).model_copy(update={"strict_low": 0.4, "strict_high": 0.7})
@@ -198,19 +257,17 @@ def test_transforms_never_get_a_verdict(label: str) -> None:  # R155
 
 def test_a_set_naming_a_transforms_suite_is_refused() -> None:  # R155
     with pytest.raises(ValueError, match="R155"):
-        HeadlineSet(
-            version="1",
-            provisional=True,
-            suites=("vigilance", "transforms-easy"),
-            reference_models=(),
-        )
+        _set("vigilance", "transforms-easy")
 
 
 # --- the report command ---------------------------------------------------------------------
 
 
-def _fake_path(tmp_path: Path, seed: int, model: str, *args: str) -> Path:
-    """A real result file, written by `run --fake` with `args`, under the model id `model`."""
+def _fake_path(
+    tmp_path: Path, seed: int, model: str, *args: str, source: BenchSource | None = None
+) -> Path:
+    """A real result file, written by `run --fake` with `args`, under the model id `model`,
+    from a clean bench checkout unless `source` says otherwise."""
     name = re.sub(r"[^A-Za-z0-9]+", "_", " ".join(args)) or "default"
     out = tmp_path / f"{model}-{name}-seed{seed}.json"
     raw = tmp_path / f"raw-{name}-seed{seed}.json"
@@ -219,9 +276,11 @@ def _fake_path(tmp_path: Path, seed: int, model: str, *args: str) -> Path:
         result = CliRunner().invoke(app, argv)
         assert result.exit_code == 0, result.output
     loaded = RunResult.load(raw)
-    renamed = loaded.model_copy(
-        update={"manifest": loaded.manifest.model_copy(update={"model_id": model})}
+    clean = BenchSource(git_head="0" * 40, dirty=False)
+    manifest = loaded.manifest.model_copy(
+        update={"model_id": model, "bench_source": source or clean}
     )
+    renamed = loaded.model_copy(update={"manifest": manifest})
     out.write_text(renamed.model_dump_json(), encoding="utf-8")
     return out
 
@@ -237,12 +296,11 @@ def test_report_says_the_headline_is_not_yet_chosen(tmp_path: Path) -> None:
 def test_report_prints_a_headline_after_each_models_profile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    chosen = HeadlineSet(
-        version="1", provisional=True, suites=("vigilance",), reference_models=("a", "b")
-    )
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
     paths = [_fake_path(tmp_path, 1, m, "--suite", "vigilance") for m in ("a", "b")]
     paths.append(_fake_path(tmp_path, 1, "c", "--suite", "turns"))
+    [vigilance] = {s.fingerprint for s in pool([RunResult.load(p) for p in paths[:2]])}
+    chosen = _set("vigilance", fp=vigilance)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()
@@ -255,14 +313,27 @@ def test_report_prints_a_headline_after_each_models_profile(
     assert lines[heads[2]] == "headline v1: none (missing: vigilance)"
 
 
+def test_report_names_a_mismatched_headline_suite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: _set("vigilance"))
+    paths = [_fake_path(tmp_path, 1, "a", "--suite", "vigilance")]
+    target = tmp_path / "pooled.json"
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
+    assert out.exit_code == 0, out.output
+    assert "headline v1: none (mismatched: vigilance)" in out.output.splitlines()
+    [written] = json.loads(target.read_text(encoding="utf-8"))["headlines"]
+    assert written["mismatched"] == ["vigilance"] and written["missing"] == []
+
+
 def test_report_criterion_prints_one_line_per_label_and_the_skipped(tmp_path: Path) -> None:
     paths = [_fake_path(tmp_path, 1, m, "--suite", "vigilance") for m in ("a", "b")]
     paths.append(_fake_path(tmp_path, 1, "a", "--suite", "turns"))
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--criterion"])
     assert out.exit_code == 0, out.output
     assert re.search(
-        r"^vigilance refusal=(ok|NO) headroom=(ok|NO) floor=(ok|NO) separates=(ok|NO) -> "
-        r"(enters|stays out)$",
+        r"^vigilance fingerprint=[0-9a-f]{16} refusal=(ok|NO) headroom=(ok|NO) floor=(ok|NO) "
+        r"separates=(ok|NO) -> (enters|stays out)$",
         out.output,
         re.MULTILINE,
     )
@@ -277,6 +348,44 @@ def test_report_writes_the_headline_beside_the_pooled_suites(tmp_path: Path) -> 
     data = json.loads(target.read_text(encoding="utf-8"))
     assert HeadlineSet.model_validate(data["headline_set"]) == load_set()
     assert data["headlines"] == []  # version "0" scores nobody
+
+
+def test_report_prints_the_truncation_rate(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
+    [pooled] = pool([RunResult.load(p) for p in paths])
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    instances = pooled.aggregates.instances
+    assert f"truncated=0/{instances} (0.000)" in out.output
+
+
+@pytest.mark.parametrize(
+    ("source", "warned"),
+    [
+        (BenchSource(git_head="0" * 40, dirty=False), None),
+        (BenchSource(git_head="0" * 40, dirty=True), "ran on a dirty checkout"),
+    ],
+)
+def test_report_warns_of_a_run_from_a_dirty_checkout(
+    tmp_path: Path, source: BenchSource, warned: str | None
+) -> None:
+    path = _fake_path(tmp_path, 1, "m", "--suite", "vigilance", source=source)
+    out = CliRunner().invoke(app, ["report", str(path)])
+    assert out.exit_code == 0, out.output
+    warnings = [line for line in out.output.splitlines() if line.startswith("warning:")]
+    assert warnings == (
+        []
+        if warned is None
+        else [f"warning: {path} {warned}; its bench code is not a commit anyone can check out"]
+    )
+
+
+def test_report_warns_of_a_run_with_no_bench_source(tmp_path: Path) -> None:
+    path = _fake_path(tmp_path, 1, "m", "--suite", "vigilance")
+    result = RunResult.load(path)
+    manifest = result.manifest.model_copy(update={"bench_source": None})
+    path.write_text(result.model_copy(update={"manifest": manifest}).model_dump_json())
+    out = CliRunner().invoke(app, ["report", str(path)])
+    assert f"warning: {path} records no bench checkout" in out.output
 
 
 @pytest.mark.parametrize("content", [None, "not json", '{"manifest": {}}'])

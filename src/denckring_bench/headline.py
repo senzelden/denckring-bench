@@ -2,22 +2,26 @@
 
 The headline set (`data/headline.toml`) names the suites whose strict pass@1 the headline
 averages, equally weighted, over a model's suites pooled over seeds (`pooling.pool`; turns by
-conversation). Its interval is `stats.bootstrap_mean_interval` over each suite's units. A model
-without a pooled result for every set suite gets no number, only the suites it is missing.
+conversation). Its interval is `stats.bootstrap_mean_interval` over each suite's units. The set
+records each suite's definition, its `pooling.fingerprint`, and a model's result counts only
+under that definition. A model without a pooled result for every set suite, or with one under
+another definition, gets no number, only the suites it is missing and the mismatched ones.
 
 The set is chosen by `criterion` on the reference models' pooled runs, never by hand (R157): a
 suite enters if no reference model refuses more than `MAX_REFUSAL` of it, the best scores at
 most `HEADROOM`, some model reaches `FLOOR`, and two models' 95% Wilson intervals do not
-overlap. Transforms keep their own headline and never enter this one (R155): `never_headline`.
-A new set is a new version; a version's suites never change (R158).
+overlap; a label whose models ran different definitions is not judged. Transforms keep their
+own headline and never enter this one (R155): `never_headline`. A new set is a new version; a
+version's suites never change (R158).
 """
 
+import re
 import tomllib
 from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from denckring_bench.pooling import PooledSuite
+from denckring_bench.pooling import SUITE_LABELS, PooledSuite
 from denckring_bench.stats import bootstrap_mean_interval
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
@@ -32,6 +36,9 @@ UNCHOSEN = "0"
 MAX_REFUSAL = 0.10
 HEADROOM = 0.85
 FLOOR = 0.15
+
+#: A `pooling.fingerprint`: 16 lower-case hex digits.
+_FINGERPRINT = re.compile(r"[0-9a-f]{16}")
 
 #: Why `never_headline` labels get no verdict (R155).
 NEVER_HEADLINE_REASON = "never a headline suite (R155)"
@@ -51,20 +58,31 @@ class HeadlineSet(BaseModel):
     version: str
     #: Chosen without every reference model the final set will have (R158: version "1").
     provisional: bool
-    #: `pooling.suite_label`s whose strict pass@1 the headline averages.
-    suites: tuple[str, ...]
+    #: Each `pooling.suite_label` whose strict pass@1 the headline averages, with the suite
+    #: definition (`pooling.fingerprint`) the set was chosen on, in the file's order.
+    suites: dict[str, str]
     #: The models whose pooled runs the criterion chose the suites on.
     reference_models: tuple[str, ...]
 
     @model_validator(mode="after")
-    def _only_the_unchosen_version_is_empty(self) -> "HeadlineSet":
-        if (self.version == UNCHOSEN) != (not self.suites):
-            raise ValueError(f'version "{UNCHOSEN}" and only it has no suites')
-        if len(set(self.suites)) != len(self.suites):
-            raise ValueError("a headline suite is listed more than once")
+    def _a_chosen_set(self) -> "HeadlineSet":
+        if self.version == UNCHOSEN:
+            if self.suites or self.reference_models:
+                raise ValueError(f'version "{UNCHOSEN}" has no suites and no reference models')
+            return self
+        if not self.suites:
+            raise ValueError(f'only version "{UNCHOSEN}" has no suites')
+        if len(set(self.reference_models)) < 2:
+            raise ValueError("a chosen set names at least two reference models (R157)")
+        unknown = [label for label in self.suites if label not in SUITE_LABELS]
+        if unknown:
+            raise ValueError(f"{', '.join(unknown)}: not a suite label")
         excluded = [label for label in self.suites if never_headline(label)]
         if excluded:
             raise ValueError(f"{', '.join(excluded)}: {NEVER_HEADLINE_REASON}")
+        bad = [label for label, f in self.suites.items() if not _FINGERPRINT.fullmatch(f)]
+        if bad:
+            raise ValueError(f"{', '.join(bad)}: a fingerprint is 16 lower-case hex digits")
         return self
 
 
@@ -86,20 +104,28 @@ class Headline(BaseModel):
     version: str
     provisional: bool
     #: The equal-weight mean of the set's suites' strict pass@1 and its bootstrap interval;
-    #: `None` while a suite is missing.
+    #: `None` while a suite is missing or mismatched.
     mean: float | None
     low: float | None
     high: float | None
     #: Headline suites with no pooled result for this model (or one with no unit), in set order.
     missing: tuple[str, ...]
+    #: Headline suites this model ran under another definition than the set records (its
+    #: pooled `fingerprint` differs), in set order: not comparable, so not scored.
+    mismatched: tuple[str, ...] = ()
 
 
 def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> Headline:
     """`model_id`'s headline over `chosen`'s suites, from its entries in `pooled`."""
     own = {suite.label: suite for suite in pooled if suite.model_id == model_id}
     missing = tuple(label for label in chosen.suites if label not in own or not own[label].units)
+    mismatched = tuple(
+        label
+        for label, recorded in chosen.suites.items()
+        if label not in missing and own[label].fingerprint != recorded
+    )
     mean = low = high = None
-    if not missing:
+    if not missing and not mismatched:
         units = {label: own[label].units for label in chosen.suites}
         mean = sum(sum(u) / len(u) for u in units.values()) / len(units)
         interval = bootstrap_mean_interval(units)
@@ -113,6 +139,7 @@ def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> H
         low=low,
         high=high,
         missing=missing,
+        mismatched=mismatched,
     )
 
 
@@ -122,6 +149,9 @@ class Verdict(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     label: str
+    #: The suite definition every judged model ran (`pooling.fingerprint`): what a set built
+    #: from this verdict records.
+    fingerprint: str
     #: No model refuses more than `MAX_REFUSAL` (an unknown refusal rate counts as 0).
     refusal_ok: bool
     #: The best strict pass@1 is at most `HEADROOM`.
@@ -153,6 +183,7 @@ def _verdict(label: str, suites: list[PooledSuite]) -> Verdict:
     ]
     return Verdict(
         label=label,
+        fingerprint=suites[0].fingerprint,
         refusal_ok=all((s.aggregates.refusal_rate or 0.0) <= MAX_REFUSAL for s in suites),
         headroom_ok=bool(rates) and max(rates) <= HEADROOM,
         floor_ok=any(rate >= FLOOR for rate in rates),
@@ -161,8 +192,8 @@ def _verdict(label: str, suites: list[PooledSuite]) -> Verdict:
 
 
 def criterion(pooled: list[PooledSuite]) -> list[Verdict]:
-    """One verdict per label pooled for at least two models and not `never_headline`, in label
-    order; each model is a reference model (pass only theirs)."""
+    """One verdict per label pooled for at least two models under one definition and not
+    `never_headline`, in label order; each model is a reference model (pass only theirs)."""
     skipped = unjudged(pooled)
     return [
         _verdict(label, suites)
@@ -173,7 +204,7 @@ def criterion(pooled: list[PooledSuite]) -> list[Verdict]:
 
 def unjudged(pooled: list[PooledSuite]) -> dict[str, str]:
     """The labels `criterion` gives no verdict, each with why: never a headline suite (R155),
-    or pooled for one model only."""
+    pooled for one model only, or run under different definitions by different models."""
     reasons: dict[str, str] = {}
     for label, suites in _by_label(pooled).items():
         models = sorted({s.model_id for s in suites})
@@ -184,4 +215,7 @@ def unjudged(pooled: list[PooledSuite]) -> dict[str, str]:
                 f"pooled for {len(models)} model ({', '.join(models)}); "
                 "the criterion needs at least 2"
             )
+        elif len({s.fingerprint for s in suites}) > 1:
+            prints = ", ".join(f"{s.model_id}={s.fingerprint}" for s in suites)
+            reasons[label] = f"suite differs across models (fingerprints {prints})"
     return reasons

@@ -980,7 +980,9 @@ def _pooled_line(pooled: PooledSuite) -> str:
     return (
         f"{pooled.label} seeds={','.join(map(str, pooled.seeds))} units={len(pooled.units)} "
         f"strict={_pct(pooled.strict)} ({_pct(pooled.strict_low)}-{_pct(pooled.strict_high)}) "
-        f"per seed: {per_seed} refusal rate={_pct(agg.refusal_rate)} truncated={agg.truncated}"
+        f"per seed: {per_seed} refusal rate={_pct(agg.refusal_rate)} "
+        f"truncated={agg.truncated}/{agg.instances} "
+        f"({_pct(agg.truncated / agg.instances if agg.instances else None)})"
     )
 
 
@@ -990,7 +992,12 @@ def _headline_line(scored: headline.Headline | None) -> str:
     if scored is None:
         return "headline: not yet chosen (spec D13, R158)"
     if scored.mean is None:
-        return f"headline v{scored.version}: none (missing: {', '.join(scored.missing)})"
+        why = [
+            f"{kind}: {', '.join(labels)}"
+            for kind, labels in (("missing", scored.missing), ("mismatched", scored.mismatched))
+            if labels
+        ]
+        return f"headline v{scored.version}: none ({'; '.join(why)})"
     mark = " provisional" if scored.provisional else ""
     return (
         f"headline v{scored.version}{mark}: {_pct(scored.mean)} "
@@ -1007,8 +1014,8 @@ def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
     lines = ["criterion (spec D13, R157):"]
     for v in headline.criterion(pooled):
         lines.append(
-            f"{v.label} refusal={ok(v.refusal_ok)} headroom={ok(v.headroom_ok)} "
-            f"floor={ok(v.floor_ok)} separates={ok(v.separates)} -> "
+            f"{v.label} fingerprint={v.fingerprint} refusal={ok(v.refusal_ok)} "
+            f"headroom={ok(v.headroom_ok)} floor={ok(v.floor_ok)} separates={ok(v.separates)} -> "
             f"{'enters' if v.enters else 'stays out'}"
         )
     for label, reason in headline.unjudged(pooled).items():
@@ -1041,6 +1048,14 @@ def report(
         except (OSError, ValueError) as error:
             typer.echo(f"error: cannot load {path}: {error}", err=True)
             raise typer.Exit(2) from error
+    for path, result in zip(paths, results, strict=True):
+        source = result.manifest.bench_source
+        if source is None or source.dirty:
+            state = "records no bench checkout" if source is None else "ran on a dirty checkout"
+            typer.echo(
+                f"warning: {path} {state}; its bench code is not a commit anyone can check out",
+                err=True,
+            )
     try:
         pooled = pooling.pool(results)
     except pooling.IncompatibleRuns as error:
