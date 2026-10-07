@@ -6,10 +6,13 @@
   ratio, whose hits cluster within answers.
 - `poisson_interval`: Garwood's exact interval on a count, which assumes every hit independent;
   kept beside the cluster-robust one as the independence-assuming bound.
+- `bootstrap_mean_interval`: the headline's, an equal-weight mean of several suites' pass rates
+  (a seeded percentile bootstrap, ruling R156).
 """
 
 import math
-from collections.abc import Callable, Sequence
+import random
+from collections.abc import Callable, Mapping, Sequence
 from statistics import NormalDist
 
 #: The confidence of every interval the bench reports.
@@ -62,6 +65,38 @@ def ratio_interval(
     error = math.sqrt(n / (n - 1) * spread) / total
     z = _z(confidence)
     return ratio - z * error, ratio + z * error
+
+
+def bootstrap_mean_interval(
+    units: Mapping[str, Sequence[bool]],
+    resamples: int = 10_000,
+    seed: int = 0,
+    confidence: float = CONFIDENCE,
+) -> tuple[float, float] | None:
+    """Percentile interval on the equal-weight mean of per-group pass rates, resampling each
+    group's units independently with `random.Random(seed)`; `None` if any group is empty (or
+    there is no group).
+
+    Each resample draws every group's units with replacement, in the mapping's order, and takes
+    the mean of the groups' pass rates; the bounds are the resampled means at the two tails, so
+    the same units, order and seed give the same interval (ruling R156).
+    """
+    if resamples < 1:
+        raise ValueError(f"resamples must be at least 1, not {resamples}")
+    _z(confidence)
+    groups = [list(group) for group in units.values()]
+    if not groups or not all(groups):
+        return None
+    rng = random.Random(seed)
+    means = sorted(
+        math.fsum(sum(rng.choices(group, k=len(group))) / len(group) for group in groups)
+        / len(groups)
+        for _ in range(resamples)
+    )
+    tail = (1 - confidence) / 2
+    low = means[round(tail * (resamples - 1))]
+    high = means[round((1 - tail) * (resamples - 1))]
+    return low, high
 
 
 def _poisson_cdf(k: int, mean: float) -> float:

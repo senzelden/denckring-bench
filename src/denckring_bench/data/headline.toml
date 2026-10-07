@@ -1,0 +1,7 @@
+# The benchmark's headline set (spec D13, R156-R158): the suites whose strict pass@1 the
+# headline averages. Chosen by `denckring-bench report --criterion` on the reference models'
+# pooled power runs, never by hand. A new set is a new version; never edit a version's suites.
+version = "0"
+provisional = true
+suites = []
+reference_models = []

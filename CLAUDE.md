@@ -63,6 +63,11 @@ lexicon's SHA-256, so new upstream word data fails its snapshot too.
   `FEEDBACK_MODE_TEMPLATE_VERSION`, pinned with rendered examples in
   `tests/test_feedback_modes.py`.
 
+The headline set (spec D13, R156-R158) is `src/denckring_bench/data/headline.toml`, chosen by
+`denckring-bench report --criterion` and never by hand: a new set is a new version (bump
+`headline.HEADLINE_VERSION` and append to `tests/test_headline.py`'s `HISTORY`); never edit a
+version's suites.
+
 Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
 moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
 reporting across the pin.

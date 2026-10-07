@@ -10,7 +10,7 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__, pooling
+from denckring_bench import __version__, headline, pooling
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
@@ -984,16 +984,66 @@ def _pooled_line(pooled: PooledSuite) -> str:
     )
 
 
+def _headline_line(scored: headline.Headline | None) -> str:
+    """A model's headline (spec D13, R156), printed after its profile; `None` before a set is
+    chosen (R158)."""
+    if scored is None:
+        return "headline: not yet chosen (spec D13, R158)"
+    if scored.mean is None:
+        return f"headline v{scored.version}: none (missing: {', '.join(scored.missing)})"
+    mark = " provisional" if scored.provisional else ""
+    return (
+        f"headline v{scored.version}{mark}: {_pct(scored.mean)} "
+        f"({_pct(scored.low)}-{_pct(scored.high)})"
+    )
+
+
+def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
+    """Each label against the criterion's clauses (R157), then the labels it cannot judge."""
+
+    def ok(clause: bool) -> str:
+        return "ok" if clause else "NO"
+
+    lines = ["criterion (spec D13, R157):"]
+    for v in headline.criterion(pooled):
+        lines.append(
+            f"{v.label} refusal={ok(v.refusal_ok)} headroom={ok(v.headroom_ok)} "
+            f"floor={ok(v.floor_ok)} separates={ok(v.separates)} -> "
+            f"{'enters' if v.enters else 'stays out'}"
+        )
+    for label, models in headline.unjudged(pooled).items():
+        lines.append(
+            f"{label} skipped: pooled for {len(models)} model ({', '.join(models)}); "
+            "the criterion needs at least 2"
+        )
+    return lines
+
+
 @app.command()
 def report(
     paths: Annotated[list[Path], typer.Argument(help="Result JSON files, one run each.")],
     out: Annotated[Path | None, typer.Option(help="Write the pooled suites here as JSON.")] = None,
+    criterion: Annotated[
+        bool,
+        typer.Option(
+            "--criterion",
+            help="Judge each suite pooled for two or more models against the headline "
+            "criterion (spec D13, R157); every model given is a reference model.",
+        ),
+    ] = False,
 ) -> None:
-    """Pool runs of one model and suite over seeds (spec D13, R150) and print each suite."""
+    """Pool runs of one model and suite over seeds (spec D13, R150) and print each suite, each
+    model's headline (R156) and, with --criterion, each suite against the criterion (R157)."""
     if out is not None and out.exists():
         typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
         raise typer.Exit(2)
-    results = pooling.load(paths)
+    results = []
+    for path in paths:
+        try:
+            results.append(RunResult.load(path))
+        except (OSError, ValueError) as error:
+            typer.echo(f"error: cannot load {path}: {error}", err=True)
+            raise typer.Exit(2) from error
     try:
         pooled = pooling.pool(results)
     except pooling.IncompatibleRuns as error:
@@ -1002,14 +1052,24 @@ def report(
     manifests = {
         (r.manifest.model_id, pooling.suite_label(r.manifest)): r.manifest for r in results
     }
-    model_id = None
-    for suite in pooled:
-        if suite.model_id != model_id:
-            model_id = suite.model_id
-            typer.echo(f"model={model_id}")
-        typer.echo(_pooled_line(suite))
-        _suite_summary(manifests[(suite.model_id, suite.label)], suite.aggregates)
+    chosen = headline.load_set()
+    models = list(dict.fromkeys(suite.model_id for suite in pooled))
+    scored = {m: headline.headline(m, pooled, chosen) for m in models} if chosen.suites else {}
+    for model_id in models:
+        typer.echo(f"model={model_id}")
+        for suite in pooled:
+            if suite.model_id == model_id:
+                typer.echo(_pooled_line(suite))
+                _suite_summary(manifests[(suite.model_id, suite.label)], suite.aggregates)
+        typer.echo(_headline_line(scored.get(model_id)))
+    if criterion:
+        for line in _criterion_lines(pooled):
+            typer.echo(line)
     if out is not None:
-        data = {"pooled": [suite.model_dump(mode="json") for suite in pooled]}
+        data = {
+            "pooled": [suite.model_dump(mode="json") for suite in pooled],
+            "headline_set": chosen.model_dump(mode="json"),
+            "headlines": [h.model_dump(mode="json") for h in scored.values()],
+        }
         out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         typer.echo(f"wrote {out}")
