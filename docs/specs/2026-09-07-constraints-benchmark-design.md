@@ -1611,6 +1611,84 @@ easiest. Teuken 7b (`num_ctx` 4096, no think) sits at the floor: easy 0.116 (str
 0.229, shaped 0) and 0 on every suite, with avoidance ratios near 0 (lipograms 0.002, vigilance
 letter rows -0.010): it writes forbidden letters at its ordinary rate, as if unconstrained.
 
+### D13. Power, refusals and a headline (added 2026-10-07)
+
+The validation runs are one seed each, at sizes that leave 95% intervals about ±0.3 wide; two
+suites (positions, transforms) are mostly refused on the Anthropic API; and no number speaks
+for the benchmark as a whole. This decision covers roadmap workstreams 1, 3 and 4
+(`docs/roadmap.md`). Decisions taken by the user on 2026-10-07: power runs on local models
+first, then one paid Sonnet batch on the headline candidates, asked for separately; positions
+redesigned and transforms excluded for refusing providers, with a refusal rate reported
+everywhere; a headline that is a mean beside a per-suite profile; headline suites chosen by a
+written criterion, not by hand.
+
+**Pooling (R150).** A run stays one seed (D7: a manifest reproduces one run). A new command,
+`denckring-bench report RUN.json...`, pools runs: it groups them by model and suite, refuses a
+group whose manifests differ in anything but `seed` (and the per-run fields that cannot match:
+timestamps, output path, record digests), refuses a repeated seed, and recomputes each suite's
+own aggregates from the concatenated records with the same `from_records` a run uses, so a
+pooled number means exactly what a run's number means. It prints and writes (`--out`) the
+pooled aggregates per model and suite, each seed's own strict pass@1 beside them (the spread
+across seeds), the refusal and truncation rates, and the headline (below).
+
+**Repeated sampling is deferred (R151).** Each seed mints new instances and, on a seeded
+backend, new call seeds, so the spread across seeds already carries instance and sampling noise
+together. Separating them needs several call seeds per instance, which changes D7's call-seed
+rule; it waits until a result needs the split.
+
+**Sizes (R152).** Each candidate suite aims at about 100 pooled units per model over seeds 1, 2
+and 3, enough for a 95% interval of about ±0.1 at a pass rate near 0.5: single rows easy and
+hard, compose 2 and 3 at `--n 1` (44 per seed); lipograms, length ladder and positions at `--n 9`
+(36 per seed); vigilance at `--n 6` (36); chronogram at `--n 18` (36). Turns runs at `--n 10`
+(10 conversations per seed, 30 pooled): every model so far is at its floor, and the criterion
+below needs only to confirm that, not to measure a rate.
+
+**Refusals are their own rate (R153).** `Aggregates` gains `refusal_rate` (refused over
+instances) and the run summary prints it beside the extraction-failure rate, which keeps
+counting refusals as it always did. Strict pass@1 already counts a refusal as a failure; the
+rate says how much of a strict score is the provider's classifier.
+
+**Positions: real-word targets (R154).** The D11 §6 target was 60 letters drawn uniformly from
+`shared_letters`; on the Anthropic API that read as a hidden message and was refused 27 of 40
+times. The target becomes a sequence of everyday-lexicon words spelled only with
+`shared_letters`, drawn until the letters total exactly 40 and then continued to exactly 60, so
+the 40-letter rung is still the 60-letter target's prefix and both kinds still share it. The
+template names the words and spells their letters out. `POSITIONS_TEMPLATE_VERSION` goes to "3"
+and its snapshot appends; positions results at version "2" do not compare with "3". A paid probe
+of about 12 Sonnet calls checks the refusal rate before the Sonnet batch includes the suite.
+
+**Transforms stay out (R155).** D9's probes found that long transformed output is refused
+whatever the source looks like, so a redesign would cost the suite its length ladder. Transforms
+keep their own headline and never enter the benchmark's.
+
+**The headline (R156).** The headline is the equal-weight mean of strict pass@1 over a fixed,
+versioned set of headline suites (`src/denckring_bench/data/headline.toml`, `HEADLINE_VERSION`),
+pooled over seeds, with turns counted by conversation. Its 95% interval is a percentile bootstrap
+resampling each suite's units independently (10,000 resamples, a fixed generator seed, so a
+report reproduces). It is printed only beside the per-suite profile, and only for a model with a
+pooled result for every headline suite; otherwise the report says which suites are missing. It
+is a summary of the benchmark's own suites, not the constraints pass rate those suites are kept
+out of (D9, D10): those suites stay their own headlines.
+
+**Choosing the headline suites (R157).** A suite enters the headline if, on the pooled power
+runs of the reference models:
+1. no reference model refuses more than 10% of it (a suite one provider cannot attempt cannot
+   feed a score every model gets);
+2. the best reference model's strict pass@1 is at most 0.85 (headroom);
+3. some reference model's strict pass@1 is at least 0.15 (not a floor for everyone);
+4. at least two reference models' 95% intervals do not overlap (it separates).
+`report --criterion` prints each candidate suite against each clause. The reference models are
+the ones pooled when the set is chosen; the set is versioned and does not move when a later
+model is added, so a new model is scored against the suites everyone else was. Choosing the set
+from the data it is then reported on is a mild circularity, stated here; the criterion is
+written down before the runs that apply it.
+
+**Provisional first, then fixed (R158).** Headline version "1" is chosen from the local
+reference models (gpt-oss 20b and gemma4 e4b) and marked provisional in `headline.toml`. After
+the Sonnet batch the criterion is applied again with Sonnet as a reference model, and the result
+is version "2", not provisional. Until version "1" exists, `report` prints the profile and the
+criterion and no headline.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
