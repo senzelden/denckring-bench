@@ -1453,9 +1453,14 @@ the letter rows leak 2.8 forbidden letters per 100 words, about three times the 
 rate. Turns (n=5): no conversation passed; per-turn pass@1 0.40, 0.40, 0.40, 0.20, and turn 4's
 hits rise to 3.8 per 100 words, 2.4 of them earlier letters against the newest letter's 1.3: the
 same forgetting gemma4 showed, at a tenth of its rate; the single-turn control passed 0 of 5 (1.2
-per 100). Positions: not yet run (the API key's cache expired mid-batch). On these probes the
-headline candidates are the length ladder, vigilance and turns (each near the floor for Sonnet
-with a gradient to read); the chronogram is easier for Sonnet than the lipograms.
+per 100). Positions (n=10, run 2026-10-07 after the key's cache had expired mid-batch): the API's
+classifier refused 27 of 40 (`stop_reason` refusal): 18 of 20 acrostics (8 at 40 letters, all 10 at
+60) and 9 of 20 telestichs (2 at 40, 7 at 60), the transforms' failure again, here on prompts that
+hide a random letter string in a text's edges. All 13 scored answers passed (strict pass@1 0.325),
+so on this API positions measures the classifier, not the model, and the acrostic/telestich gap
+cannot be read. On these probes the headline candidates are the length ladder, vigilance and turns
+(each near the floor for Sonnet with a gradient to read); the chronogram is easier for Sonnet than
+the lipograms.
 
 ### D12. Adopting denckring 0.4.0 (added 2026-10-05)
 
