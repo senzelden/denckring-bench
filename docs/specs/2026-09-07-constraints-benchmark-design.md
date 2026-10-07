@@ -1585,7 +1585,7 @@ shared with the earlier runs: identical texts, identical verdicts and scores. Tr
 0.444 to 0.556 easy, 0.333 to 0.333 hard; N+7's instances are new draws (no `ambiguous_nouns`,
 R137), and the three other verdict moves (slenderizing, column_reading, every_nth_word) are new
 model text, not the checker. Rechecking all 416 earlier answers with 0.4.0's checkers moves no
-verdict. On this model, 0.4.0's reading changes (syllable variants, snowball letters, alignment
+verdict (one turns answer flips only when rechecked alone, without its earlier turns' letters). On this model, 0.4.0's reading changes (syllable variants, snowball letters, alignment
 scoring, copy refusal) touch no drawn answer: the comparability note above is a caution about
 rows, not a measured shift. At the paid probes' sizes gemma4 scores lipograms 0 of 100 (22.9
 forbidden letters per 100 words against Sonnet's 1.76), positions 0.525 (acrostic 0.80,
