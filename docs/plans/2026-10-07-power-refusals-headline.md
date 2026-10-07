@@ -91,7 +91,9 @@ def test_a_result_written_before_the_refusal_rate_is_recomputed(tmp_path: Path) 
 
 
 def test_the_summary_prints_the_refusal_rate(tmp_path: Path) -> None:
-    out = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--out", str(tmp_path / "r.json")])
+    out = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--out", str(tmp_path / "r.json")]
+    )
     assert "refusal rate=" in out.output
 ```
 
@@ -311,8 +313,11 @@ def test_strict_units_mean_is_the_runs_strict_pass_rate(tmp_path: Path) -> None:
     for args in (["--suite", "vigilance"], ["--suite", "turns"], []):
         result = _fake(tmp_path, 1, *args)
         units = strict_units(result.records)
-        expected = (result.aggregates.turns.conversations.pass_at_1_strict
-                    if result.manifest.suite == "turns" else result.aggregates.pass_at_1_strict)
+        expected = (
+            result.aggregates.turns.conversations.pass_at_1_strict
+            if result.manifest.suite == "turns"
+            else result.aggregates.pass_at_1_strict
+        )
         assert sum(units) / len(units) == expected
 
 
@@ -337,10 +342,16 @@ def test_a_repeated_seed_is_refused(tmp_path: Path) -> None:  # Review Focus 2
 
 
 def test_different_suites_and_levels_are_grouped_apart(tmp_path: Path) -> None:  # Focus 1
-    runs = [_fake(tmp_path, 1), _fake(tmp_path, 1, "--level", "hard"),
-            _fake(tmp_path, 1, "--suite", "vigilance")]
-    assert sorted(p.label for p in pool(runs)) == ["constraints-easy", "constraints-hard",
-                                                   "vigilance"]
+    runs = [
+        _fake(tmp_path, 1),
+        _fake(tmp_path, 1, "--level", "hard"),
+        _fake(tmp_path, 1, "--suite", "vigilance"),
+    ]
+    assert sorted(p.label for p in pool(runs)) == [
+        "constraints-easy",
+        "constraints-hard",
+        "vigilance",
+    ]
 
 
 def test_a_different_size_in_one_group_is_refused(tmp_path: Path) -> None:
@@ -488,15 +499,16 @@ def test_version_0_has_no_headline() -> None:
 @pytest.mark.parametrize(
     ("rates", "refusal", "clause"),
     [
-        ({"a": 0.5, "b": 0.1}, 0.2, "refusal_ok"),     # a provider refuses > 10%
-        ({"a": 0.95, "b": 0.6}, 0.0, "headroom_ok"),   # best > 0.85
-        ({"a": 0.05, "b": 0.0}, 0.0, "floor_ok"),      # nobody reaches 0.15
-        ({"a": 0.50, "b": 0.48}, 0.0, "separates"),    # intervals overlap
+        ({"a": 0.5, "b": 0.1}, 0.2, "refusal_ok"),  # a provider refuses > 10%
+        ({"a": 0.95, "b": 0.6}, 0.0, "headroom_ok"),  # best > 0.85
+        ({"a": 0.05, "b": 0.0}, 0.0, "floor_ok"),  # nobody reaches 0.15
+        ({"a": 0.50, "b": 0.48}, 0.0, "separates"),  # intervals overlap
     ],
 )
 def test_each_clause_can_keep_a_suite_out(rates, refusal, clause) -> None:
-    pooled = [_pooled(m, "s", r, n=100, refusal=refusal if m == "a" else 0.0)
-              for m, r in rates.items()]
+    pooled = [
+        _pooled(m, "s", r, n=100, refusal=refusal if m == "a" else 0.0) for m, r in rates.items()
+    ]
     [verdict] = criterion(pooled)
     assert getattr(verdict, clause) is False and not verdict.enters
 
