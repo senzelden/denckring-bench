@@ -45,6 +45,10 @@ KINDS: tuple[str, ...] = ("telestich", "acrostic")
 #: The target lengths, in letters (and so the words an answer has): the rungs.
 LENGTHS: tuple[int, ...] = (40, 60)
 
+#: The shortest word a target is drawn from, in letters: one- and two-letter lexicon entries
+#: (articles, abbreviations) would crowd a target's tail and read as noise (spec D13, R154).
+MIN_TARGET_WORD = 3
+
 #: What carries a letter: the checkers' `unit`.
 UNIT = "word"
 
@@ -100,6 +104,7 @@ def constants() -> dict[str, Any]:
         "min_words": MIN_WORDS,
         "draw": "lexicon words spelled with shared letters, uniformly among those that fit, to "
         "exactly each rung, one generator per seed",
+        "min_target_word": MIN_TARGET_WORD,
         "pool_size": {"en": len(target_word_pool("en"))},
         "letters": {"en": "".join(shared_letters("en"))},
         "position": POSITION,
@@ -152,21 +157,27 @@ def witness_key(seed: int, kind: str, lang: Lang) -> str:
 
 
 def target_word_pool(lang: Lang) -> tuple[str, ...]:
-    """The everyday lexicon's words spelled only with `shared_letters`, sorted: what a target is
-    drawn from (spec D13, R154)."""
+    """The everyday lexicon's words of at least `MIN_TARGET_WORD` letters spelled only with
+    `shared_letters`, sorted: what a target is drawn from (spec D13, R154)."""
     letters = set(shared_letters(lang))
-    return tuple(sorted(w for w in lexicon(lang) if set(w) <= letters))
+    return tuple(
+        sorted(w for w in lexicon(lang) if len(w) >= MIN_TARGET_WORD and set(w) <= letters)
+    )
 
 
 def _fill(rng: random.Random, total: int, by_length: dict[int, tuple[str, ...]]) -> list[str]:
-    """Words drawn uniformly among those that fit, totalling exactly `total` letters: a word
-    fits if it leaves nothing or at least the shortest word's length (the pool's lengths are
-    contiguous, so any remainder of that size can be completed)."""
-    shortest = min(by_length)
+    """Words drawn uniformly among those that can still be completed, totalling exactly `total`
+    letters: a word is chosen only if the remainder it leaves is 0 or a sum of the pool's word
+    lengths, so the draw never stalls and never overshoots."""
+    reachable = [True] + [False] * total
+    for left in range(1, total + 1):
+        reachable[left] = any(n <= left and reachable[left - n] for n in by_length)
+    if not reachable[total]:
+        raise NoPositionsDraw(f"no words of lengths {sorted(by_length)} total {total} letters")
     words: list[str] = []
     left = total
     while left:
-        fits = [w for n, ws in by_length.items() if n == left or shortest <= left - n for w in ws]
+        fits = [w for n, ws in by_length.items() if n <= left and reachable[left - n] for w in ws]
         word = rng.choice(fits)
         words.append(word)
         left -= len(word)

@@ -27,6 +27,7 @@ from denckring_bench.models import FakeModel, SamplingParams
 from denckring_bench.positions import (
     KINDS,
     LENGTHS,
+    MIN_TARGET_WORD,
     MIN_WORDS,
     POSITION,
     UNIT,
@@ -189,6 +190,7 @@ def test_the_target_is_pool_words_totalling_exactly_the_rung(length: int) -> Non
         words = draw_target_words(length, "en", seed)
         assert all(w in pool for w in words)
         assert sum(map(len, words)) == length
+        assert min(map(len, words)) >= MIN_TARGET_WORD
         assert draw_target(length, "en", seed) == "".join(words)
 
 
@@ -202,6 +204,7 @@ def test_the_pool_is_lexicon_words_of_shared_letters_with_contiguous_lengths() -
     pool = target_word_pool("en")
     letters = set(shared_letters("en"))
     assert pool and all(set(w) <= letters for w in pool)
+    assert set("".join(pool)) == letters and min(map(len, pool)) >= MIN_TARGET_WORD
     assert set(pool) <= set(lexicon("en")) and list(pool) == sorted(pool)
     lengths = sorted({len(w) for w in pool})
     assert lengths == list(range(lengths[0], lengths[-1] + 1))  # any remainder >= min is fillable
@@ -232,7 +235,7 @@ def test_a_shorter_rungs_target_and_witness_are_the_longers_prefix(kind: str) ->
         assert witness_words(long)[: LENGTHS[0]] == witness_words(short)
 
 
-def test_the_draw_varies_across_seeds_and_stays_in_the_shared_letters() -> None:
+def test_the_draw_varies_across_seeds() -> None:
     for kind in KINDS:
         targets = {mint_positions(kind, 60, "en", s).params["target"] for s in range(20)}
         assert len(targets) == 20, kind
@@ -348,7 +351,7 @@ def test_the_prompt_is_the_task_then_the_fence_instruction(kind: str, length: in
     assert render_prompt(instance) == f"{task}\n\n{_FENCE_INSTRUCTION['en']}"
     target = instance.params["target"]
     assert f"exactly {length} words" in task and "one word per letter" in task
-    assert task.endswith(f"Words: {words}\nLetters: {' '.join(target)}")
+    assert task.endswith(f"The letters spell these words: {words}\nLetters: {' '.join(target)}")
     assert ("first letters" in task) == (kind == "acrostic")
     assert ("last letters" in task) == (kind == "telestich")
 
@@ -395,7 +398,7 @@ def test_positions_text_and_draws_are_pinned_to_their_version() -> None:
     assert (POSITIONS_TEMPLATE_VERSION, show_spelled("abc"), _positions_digest()) == (
         "3",
         "a b c",
-        "668cb2845dee247024887e9629bb8aa682932c73e31c870a3b470b34702e229c",
+        "d49568398f67fee09c706c1bb1f75e59e1a06769fe3c7e0b1ff83078be64e955",
     ), "positions text or draws changed: bump POSITIONS_TEMPLATE_VERSION and update this pin"
 
 

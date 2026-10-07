@@ -1329,8 +1329,9 @@ last (telestich, `letter_index` −1) letter folded; too few or too many words f
 eligible letters (`eligible_letters`) are those with at least `MIN_WORDS` = 9 lexicon words in its
 position; the target is drawn from the letters eligible for both kinds (`shared_letters`, R132),
 letter by letter, uniformly, by `"{seed}:positions:{lang}"`, a key with neither the kind nor the
-length, so one seed gives both kinds the same target. (Since D13, R154, the target is drawn as real lexicon words, not letters: see D13.) The witness is one word per letter with that
-letter in the kind's position, chosen by a generator keyed on the instance and kind, checked by the
+length, so one seed gives both kinds the same target. (Since D13, R154, the target is drawn as real
+lexicon words, not letters: see D13.) The witness is one word per letter with that letter in the
+kind's position, chosen by a generator keyed on the instance and kind, checked by the
 checker at minting (`PositionsMismatch`, never a redraw; `NoPositionsDraw` if no letter is eligible
 for both kinds, the CLI ending before any call). Template, one per kind, differing only in
 "first"/"last" and "begins"/"ends": "Write a text of exactly {words} words whose last letters, read

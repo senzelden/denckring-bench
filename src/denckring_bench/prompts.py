@@ -177,6 +177,8 @@ TURN_PLACEHOLDER: dict[Lang, str] = {"en": "(No text.)"}
 #: pins it to them.
 #: "2": both kinds draw one target from their shared letters (ruling R132); the template says
 #: digits and periods split words, so numbers go in words and abbreviations are avoided.
+#: "3": the target is real lexicon words of shared letters, named and spelled (R154); not
+#: comparable with "2".
 POSITIONS_TEMPLATE_VERSION: str = "3"
 
 
