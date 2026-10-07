@@ -1574,6 +1574,23 @@ Maintainers re-check every published-not-promised and unstable item against each
 carries its own suite placeholders), so the bench's templates, its `admissible` bisection and its
 failure classes remain its own.
 
+**Validation, local on 0.4.0 (2026-10-07).** gemma4 e4b (think, Ollama, seed 1, the 0.3.1 runs'
+settings) reran every suite at 0.4.0. Seeded Ollama reproduces an answer byte for byte when its
+prompt is unchanged, except on some long transform outputs, so the two pins compare answer by
+answer. Single-row easy and hard (132 instances each): the only prompt that changed is
+eodermdrome's (R144), the only text that changed is its answer, and the only verdict that moved
+is that row's, fail to pass, at both levels (easy 0.573 to 0.580, hard 0.275 to 0.282). Length
+ladder, chronogram, vigilance, turns, compose 2 and 3, and the positions and lipogram instances
+shared with the earlier runs: identical texts, identical verdicts and scores. Transforms: pass@1
+0.444 to 0.556 easy, 0.333 to 0.333 hard; N+7's instances are new draws (no `ambiguous_nouns`,
+R137), and the three other verdict moves (slenderizing, column_reading, every_nth_word) are new
+model text, not the checker. Rechecking all 416 earlier answers with 0.4.0's checkers moves no
+verdict. On this model, 0.4.0's reading changes (syllable variants, snowball letters, alignment
+scoring, copy refusal) touch no drawn answer: the comparability note above is a caution about
+rows, not a measured shift. At the paid probes' sizes gemma4 scores lipograms 0 of 100 (22.9
+forbidden letters per 100 words against Sonnet's 1.76), positions 0.525 (acrostic 0.80,
+telestich 0.25, McNemar p 0.0034 over 20 pairs).
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
