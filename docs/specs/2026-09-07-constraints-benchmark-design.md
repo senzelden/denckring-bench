@@ -1596,6 +1596,21 @@ rows, not a measured shift. At the paid probes' sizes gemma4 scores lipograms 0 
 forbidden letters per 100 words against Sonnet's 1.76), positions 0.525 (acrostic 0.80,
 telestich 0.25, McNemar p 0.0034 over 20 pairs).
 
+**Validation, two more local models on 0.4.0 (2026-10-07).** Seed 1, Ollama, the paid probes'
+sizes. gpt-oss 20b (think, `num_ctx` 32768) is the first local model level with the paid ones:
+single-row easy 0.908 (strict 0.902, open 0.924, shaped 0.892); lipograms 0.545 (strict 0.48,
+against Sonnet's 0.194 and Opus's 0.564); length ladder 0.417 (strict 0.25; 8 of 20 answers
+truncated, the 600-word rung unscored); chronogram 0.571 (Sonnet 0.70); vigilance 0.667 (strict
+10 of 18, against Sonnet's 3 of 18; the letter rows leak no forbidden letter in 1,587 words);
+turns 0 of 5 conversations (answers 0.35); positions 0.825 with no refusal, acrostic 20 of 20
+against telestich 13 of 20 (McNemar p 0.0156 over 20 pairs), gemma4's tokenisation gap on a
+second model. Its lipograms invert the size ladder: by forbidden-set size 0 of 25, 0.50, 0.905,
+0.90. The one-letter answers meet the floor and slip 2 to 22 times each; Sonnet's sizes ran the
+same way (0.08 to 0.375), so on two models a single forbidden letter is the hardest set, not the
+easiest. Teuken 7b (`num_ctx` 4096, no think) sits at the floor: easy 0.116 (strict 0.061; open
+0.229, shaped 0) and 0 on every suite, with avoidance ratios near 0 (lipograms 0.002, vigilance
+letter rows -0.010): it writes forbidden letters at its ordinary rate, as if unconstrained.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
