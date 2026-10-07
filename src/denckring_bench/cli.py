@@ -1,5 +1,6 @@
 """Command-line interface."""
 
+import json
 import re
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,7 +10,7 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__
+from denckring_bench import __version__, pooling
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
@@ -39,6 +40,7 @@ from denckring_bench.models import (
     OllamaSetupError,
     SamplingParams,
 )
+from denckring_bench.pooling import PooledSuite
 from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
 from denckring_bench.positions import NoPositionsDraw, positions_rows
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
@@ -872,6 +874,27 @@ def _has_length_rule(manifest: Manifest) -> bool:
     )
 
 
+def _suite_summary(manifest: Manifest, agg: Aggregates) -> None:
+    """The suite's own lines (by `manifest.suite`) on `agg`, a run's or a pooled one's."""
+    if manifest.suite == "transforms":
+        _transform_summary(agg)
+    elif manifest.suite == "lipograms":
+        _lipogram_summary(agg)
+    elif manifest.suite == "chronogram":
+        _chronogram_summary(agg)
+    elif manifest.suite == "vigilance":
+        _vigilance_summary(agg)
+    elif manifest.suite == "turns":
+        _turns_summary(agg)
+    elif manifest.suite == "positions":
+        _positions_summary(agg)
+    else:
+        shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
+        typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
+        classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
+        typer.echo(f"failure classes: {classes or 'none'}")
+
+
 def _summary(result: RunResult, path: Path) -> None:
     agg = result.aggregates
     level = result.manifest.level
@@ -935,23 +958,7 @@ def _summary(result: RunResult, path: Path) -> None:
         )
         rows = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in parts.by_row.items())
         typer.echo(f"component pass@1 by row (scored/pass@1): {rows}")
-    if result.manifest.suite == "transforms":
-        _transform_summary(agg)
-    elif result.manifest.suite == "lipograms":
-        _lipogram_summary(agg)
-    elif result.manifest.suite == "chronogram":
-        _chronogram_summary(agg)
-    elif result.manifest.suite == "vigilance":
-        _vigilance_summary(agg)
-    elif result.manifest.suite == "turns":
-        _turns_summary(agg)
-    elif result.manifest.suite == "positions":
-        _positions_summary(agg)
-    else:
-        shapes = " ".join(f"{k}={b.scored}/{_pct(b.pass_at_1)}" for k, b in agg.by_shape.items())
-        typer.echo(f"pass@1 by shape (scored/pass@1): {shapes or 'n/a'}")
-        classes = " ".join(f"{k}={n}" for k, n in agg.failure_classes.items())
-        typer.echo(f"failure classes: {classes or 'none'}")
+    _suite_summary(result.manifest, agg)
     if result.manifest.repair_rounds:
         rates = " ".join(f"repair@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k))
         strict = " ".join(f"strict@{k}={_pct(v)}" for k, v in enumerate(agg.repair_at_k_strict))
@@ -963,3 +970,46 @@ def _summary(result: RunResult, path: Path) -> None:
             f"repair unscored={agg.repair_unscored} repair truncated={agg.repair_truncated}"
         )
     typer.echo(f"wrote {path}")
+
+
+def _pooled_line(pooled: PooledSuite) -> str:
+    """A pooled suite's headline line: the strict rate over every seed's units, its Wilson
+    interval and each seed's own (spec D13, R150)."""
+    agg = pooled.aggregates
+    per_seed = " ".join(f"{seed}={_pct(p)}" for seed, p in pooled.per_seed_strict.items())
+    return (
+        f"{pooled.label} seeds={','.join(map(str, pooled.seeds))} units={len(pooled.units)} "
+        f"strict={_pct(pooled.strict)} ({_pct(pooled.strict_low)}-{_pct(pooled.strict_high)}) "
+        f"per seed: {per_seed} refusal rate={_pct(agg.refusal_rate)} truncated={agg.truncated}"
+    )
+
+
+@app.command()
+def report(
+    paths: Annotated[list[Path], typer.Argument(help="Result JSON files, one run each.")],
+    out: Annotated[Path | None, typer.Option(help="Write the pooled suites here as JSON.")] = None,
+) -> None:
+    """Pool runs of one model and suite over seeds (spec D13, R150) and print each suite."""
+    if out is not None and out.exists():
+        typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
+        raise typer.Exit(2)
+    results = pooling.load(paths)
+    try:
+        pooled = pooling.pool(results)
+    except pooling.IncompatibleRuns as error:
+        typer.echo(f"error: {error}; nothing pooled", err=True)
+        raise typer.Exit(2) from error
+    manifests = {
+        (r.manifest.model_id, pooling.suite_label(r.manifest)): r.manifest for r in results
+    }
+    model_id = None
+    for suite in pooled:
+        if suite.model_id != model_id:
+            model_id = suite.model_id
+            typer.echo(f"model={model_id}")
+        typer.echo(_pooled_line(suite))
+        _suite_summary(manifests[(suite.model_id, suite.label)], suite.aggregates)
+    if out is not None:
+        data = {"pooled": [suite.model_dump(mode="json") for suite in pooled]}
+        out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        typer.echo(f"wrote {out}")

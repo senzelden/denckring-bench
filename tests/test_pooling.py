@@ -1,0 +1,233 @@
+"""Pooling runs over seeds (spec D13, ruling R150): `pooling` and the `report` command."""
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import pytest
+from typer.testing import CliRunner
+
+from denckring_bench.cli import app
+from denckring_bench.manifest import Aggregates, FirstAnswers, RunResult
+from denckring_bench.pooling import (
+    PER_RUN_FIELDS,
+    IncompatibleRuns,
+    PooledSuite,
+    load,
+    pool,
+    strict_units,
+    suite_label,
+)
+from denckring_bench.stats import wilson_interval
+
+
+def _fake_path(tmp_path: Path, seed: int, *args: str) -> Path:
+    """A real result file, written by `run --fake` with `args`."""
+    name = re.sub(r"[^A-Za-z0-9]+", "_", " ".join(args)) or "default"
+    out = tmp_path / f"{name}-seed{seed}.json"
+    if not out.exists():
+        argv = ["run", "--fake", "--seed", str(seed), *args, "--out", str(out)]
+        result = CliRunner().invoke(app, argv)
+        assert result.exit_code == 0, result.output
+    return out
+
+
+def _fake(tmp_path: Path, seed: int, *args: str) -> RunResult:
+    return RunResult.load(_fake_path(tmp_path, seed, *args))
+
+
+def _with_manifest(result: RunResult, **update: Any) -> RunResult:
+    return result.model_copy(update={"manifest": result.manifest.model_copy(update=update)})
+
+
+# --- strict units ---------------------------------------------------------------------------
+
+
+def test_strict_units_mean_is_the_runs_strict_pass_rate(tmp_path: Path) -> None:
+    for args in (["--suite", "vigilance"], ["--suite", "turns"], []):
+        result = _fake(tmp_path, 1, *args)
+        units = strict_units(result.records)
+        expected = (
+            result.aggregates.turns.conversations.pass_at_1_strict
+            if result.aggregates.turns is not None
+            else result.aggregates.pass_at_1_strict
+        )
+        assert result.manifest.suite != "turns" or result.aggregates.turns is not None
+        assert sum(units) / len(units) == expected
+
+
+def test_strict_units_count_a_turns_run_by_conversation(tmp_path: Path) -> None:
+    result = _fake(tmp_path, 1, "--suite", "turns")
+    assert result.aggregates.turns is not None
+    units = strict_units(result.records)
+    assert len(units) == result.aggregates.turns.conversations.conversations
+    assert len(units) < len(result.records)  # the controls are not units
+
+
+def test_an_unscored_unit_counts_as_failed(tmp_path: Path) -> None:
+    result = _fake(tmp_path, 1, "--suite", "vigilance")
+    passing = next(
+        r for r, unit in zip(result.records, strict_units(result.records), strict=True) if unit
+    )
+    unscored = passing.model_copy(update={"report": None, "extraction": None})
+    assert strict_units([passing, unscored]) == [True, False]
+
+
+# --- pooling --------------------------------------------------------------------------------
+
+
+def test_two_seeds_pool_into_one_suite_with_both_records(tmp_path: Path) -> None:
+    a, b = _fake(tmp_path, 1, "--suite", "vigilance"), _fake(tmp_path, 2, "--suite", "vigilance")
+    [pooled] = pool([a, b])
+    assert pooled.seeds == (1, 2)
+    assert pooled.aggregates == Aggregates.from_records([*a.records, *b.records])
+    assert set(pooled.per_seed_strict) == {1, 2}
+
+
+def test_the_pooled_strict_rate_is_over_every_seeds_units(tmp_path: Path) -> None:
+    a, b = _fake(tmp_path, 1, "--suite", "vigilance"), _fake(tmp_path, 2, "--suite", "vigilance")
+    [pooled] = pool([b, a])  # seeds sort, whatever order the runs came in
+    units = strict_units(a.records) + strict_units(b.records)
+    assert (pooled.model_id, pooled.label, pooled.seeds) == (
+        a.manifest.model_id,
+        "vigilance",
+        (1, 2),
+    )
+    assert pooled.units == units
+    assert pooled.strict == sum(units) / len(units)
+    assert (pooled.strict_low, pooled.strict_high) == wilson_interval(sum(units), len(units))
+    assert pooled.per_seed_strict == {
+        1: a.aggregates.pass_at_1_strict,
+        2: b.aggregates.pass_at_1_strict,
+    }
+
+
+def test_only_per_run_fields_differ_between_seeds(tmp_path: Path) -> None:
+    a, b = _fake(tmp_path, 1), _fake(tmp_path, 2)
+    diff = {k for k, v in a.manifest.model_dump().items() if b.manifest.model_dump()[k] != v}
+    assert diff <= PER_RUN_FIELDS
+
+
+def test_a_repeated_seed_is_refused(tmp_path: Path) -> None:  # Review Focus 2
+    a = _fake(tmp_path, 1)
+    with pytest.raises(IncompatibleRuns, match="seed 1"):
+        pool([a, a])
+
+
+def test_different_suites_and_levels_are_grouped_apart(tmp_path: Path) -> None:  # Focus 1
+    runs = [
+        _fake(tmp_path, 1),
+        _fake(tmp_path, 1, "--level", "hard"),
+        _fake(tmp_path, 1, "--suite", "vigilance"),
+    ]
+    assert sorted(p.label for p in pool(runs)) == [
+        "constraints-easy",
+        "constraints-hard",
+        "vigilance",
+    ]
+
+
+def test_different_models_are_grouped_apart(tmp_path: Path) -> None:
+    a, b = _fake(tmp_path, 1), _fake(tmp_path, 2)
+    other = _with_manifest(b, model_id="another-model")
+    assert sorted((p.model_id, p.seeds) for p in pool([a, other])) == [
+        ("another-model", (2,)),
+        (a.manifest.model_id, (1,)),
+    ]
+
+
+def test_a_different_size_in_one_group_is_refused(tmp_path: Path) -> None:
+    a, b = _fake(tmp_path, 1, "--n", "1"), _fake(tmp_path, 2, "--n", "2")
+    with pytest.raises(IncompatibleRuns, match="n"):
+        pool([a, b])
+
+
+def test_any_other_manifest_difference_is_refused(tmp_path: Path) -> None:
+    a, b = _fake(tmp_path, 1), _fake(tmp_path, 2)
+    with pytest.raises(IncompatibleRuns, match="python_version"):
+        pool([a, _with_manifest(b, python_version="3.0.0")])
+
+
+def test_a_replays_source_run_may_differ_but_not_its_model(tmp_path: Path) -> None:
+    # A replay of each seed names that seed's own source run: its time and records digest
+    # cannot match. The source's model and the dropped thinking must.
+    a, b = _fake(tmp_path, 1), _fake(tmp_path, 2)
+    source = FirstAnswers(model_id="m", started_at="t1", records_sha256="d1")
+    other = FirstAnswers(model_id="m", started_at="t2", records_sha256="d2")
+    a1 = _with_manifest(a, first_answers_from=source)
+    [pooled] = pool([a1, _with_manifest(b, first_answers_from=other)])
+    assert pooled.seeds == (1, 2)
+    moved = other.model_copy(update={"model_id": "another"})
+    with pytest.raises(IncompatibleRuns, match="first_answers_from"):
+        pool([a1, _with_manifest(b, first_answers_from=moved)])
+
+
+def test_suite_labels(tmp_path: Path) -> None:
+    m = _fake(tmp_path, 1).manifest
+    cases: list[tuple[dict[str, Any], str]] = [
+        ({}, "constraints-easy"),
+        ({"level": "hard"}, "constraints-hard"),
+        ({"compose": 2, "level": "hard"}, "compose2-hard"),
+        ({"suite": "transforms"}, "transforms-easy"),
+        ({"suite": "lipograms"}, "lipograms"),
+        ({"suite": "lipograms", "ladder": "size"}, "lipograms"),
+        ({"suite": "lipograms", "ladder": "length"}, "lipograms-length"),
+        ({"suite": "chronogram"}, "chronogram"),
+        ({"suite": "vigilance"}, "vigilance"),
+        ({"suite": "turns"}, "turns"),
+        ({"suite": "positions"}, "positions"),
+    ]
+    for update, label in cases:
+        assert suite_label(m.model_copy(update=update)) == label, update
+
+
+def test_load_reads_each_path(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
+    assert [r.manifest.seed for r in load(paths)] == [1, 2]
+
+
+# --- the report command ---------------------------------------------------------------------
+
+
+def test_report_prints_each_suite_and_the_seed_spread(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    assert out.exit_code == 0
+    assert "vigilance" in out.output and "seeds=1,2" in out.output
+
+
+def test_report_prints_the_pooled_line_and_the_suites_summary(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
+    [pooled] = pool(load(paths))
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    lines = out.output.splitlines()
+    assert lines[0] == f"model={pooled.model_id}"
+    assert lines[1].startswith(f"vigilance seeds=1,2 units={len(pooled.units)} strict=")
+    assert "per seed: 1=" in lines[1] and "refusal rate=" in lines[1]
+    assert "truncated=" in lines[1]
+    assert any(line.startswith("pass@1 95% Wilson interval=") for line in lines[2:])
+
+
+def test_report_refuses_incompatible_runs_with_exit_2(tmp_path: Path) -> None:
+    path = _fake_path(tmp_path, 1)
+    out = CliRunner().invoke(app, ["report", str(path), str(path)])
+    assert out.exit_code == 2 and "seed 1" in out.output
+
+
+def test_report_writes_the_pooled_suites(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
+    target = tmp_path / "pooled.json"
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
+    assert out.exit_code == 0, out.output
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert [PooledSuite.model_validate(p) for p in data["pooled"]] == pool(load(paths))
+
+
+def test_report_will_not_overwrite(tmp_path: Path) -> None:
+    path = _fake_path(tmp_path, 1)
+    target = tmp_path / "pooled.json"
+    target.write_text("{}", encoding="utf-8")
+    out = CliRunner().invoke(app, ["report", str(path), "--out", str(target)])
+    assert out.exit_code == 2 and "exists" in out.output
+    assert target.read_text(encoding="utf-8") == "{}"

@@ -1095,6 +1095,15 @@ def _retention(records: list["InstanceRecord"]) -> tuple[LetterAvoidance, Letter
     return LetterAvoidance.from_answers(earlier), LetterAvoidance.from_answers(newest)
 
 
+def conversation_passed(record: InstanceRecord) -> bool:
+    """A conversation's strict verdict (spec D11 §5): every turn asked and scored, and each
+    passed by the bench. One ended by a failed call, or with a turn unscored, fails."""
+    instance = record.instance
+    assert isinstance(instance, Instance) and instance.turns is not None  # a conversation
+    answers = _turn_records(record)
+    return len(answers) == instance.turns and all(passed(a.reports, a.length) for a in answers)
+
+
 class Conversations(BaseModel):
     """The turns suite's headline (spec D11 §5): a conversation passes when every one of its
     turns does. It is scored when every turn was asked and scored; one ended by a failed call,
@@ -1134,7 +1143,7 @@ class Conversations(BaseModel):
             pass_at_1_low=None if wilson is None else wilson[0],
             pass_at_1_high=None if wilson is None else wilson[1],
             score_at_1=_rate(math.fsum(scores), len(scored)),
-            pass_at_1_strict=_rate(sum(verdicts), len(records)),
+            pass_at_1_strict=_rate(sum(map(conversation_passed, records)), len(records)),
         )
 
 
