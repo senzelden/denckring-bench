@@ -56,8 +56,9 @@ parameters).
 
 The positions suite (spec D11 §6) has one template per kind, `data/positions.<lang>.toml`, for
 its rows `telestich` and `acrostic` (unit `word`). Its `{words}` is a suite placeholder, the
-target's length; its target is shown letter by letter, space-separated (`show_spelled`,
-`SUITE_SHOW`), so reading the target off a run of letters is no part of the task; its
+target's length, and so is `{target_words}`, the real words the target spells; its target is
+shown letter by letter, space-separated (`show_spelled`, `SUITE_SHOW`), so reading the
+target off a run of letters is no part of the task; its
 omissions are `[positions.<procedure_id>]` (none needed).
 """
 
@@ -90,7 +91,7 @@ SUITE_PLACEHOLDERS: dict[Suite, frozenset[str]] = {
     "chronogram": frozenset({"words"}),
     "vigilance": frozenset(),
     "turns": frozenset({"words", "ceiling"}),
-    "positions": frozenset({"words"}),
+    "positions": frozenset({"words", "target_words"}),
 }
 
 #: The turns suite's templates (spec D11 §5): a conversation's first turn, each later turn, and

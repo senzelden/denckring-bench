@@ -88,6 +88,7 @@ from denckring_bench.extract import ExtractionStatus
 from denckring_bench.levels import ABOVE_WORD_CEILING, BELOW_WORD_FLOOR, LengthVerdict
 from denckring_bench.lipograms import ceiling_words, floor_words, ladder_of
 from denckring_bench.mint import Instance
+from denckring_bench.positions import LENGTHS, draw_target_words
 from denckring_bench.templates import render_hint
 from denckring_bench.turns import ceiling_words as turn_ceiling
 from denckring_bench.turns import floor_words as turn_floor
@@ -176,7 +177,7 @@ TURN_PLACEHOLDER: dict[Lang, str] = {"en": "(No text.)"}
 #: pins it to them.
 #: "2": both kinds draw one target from their shared letters (ruling R132); the template says
 #: digits and periods split words, so numbers go in words and abbreviations are avoided.
-POSITIONS_TEMPLATE_VERSION: str = "2"
+POSITIONS_TEMPLATE_VERSION: str = "3"
 
 
 def turn_placeholder(lang: Lang) -> str:
@@ -389,14 +390,32 @@ def _render_turn(instance: Instance) -> str:
     return f"{task}\n\n{_fence_instruction(instance.lang)}"
 
 
+def _target_words(instance: Instance) -> tuple[str, ...]:
+    """The words a positions instance's target spells: its draw redrawn from its seed and rung;
+    `ValueError` if they do not spell the target (a fixture or edited instance has none)."""
+    target = str(instance.params["target"])
+    words = (
+        draw_target_words(len(target), instance.lang, instance.seed)
+        if instance.seed is not None and len(target) in LENGTHS
+        else ()
+    )
+    if "".join(words) != target:
+        raise ValueError(f"{instance.procedure_id}: the target {target!r} is not the drawn words")
+    return words
+
+
 def _render_positions(instance: Instance) -> str:
-    """The kind's template stating the target, letter by letter, and its length (spec D11 §6)."""
+    """The kind's template stating the target's words and letters (letter by letter) and its
+    length (spec D11 §6; the words, spec D13, R154)."""
     task = render_hint(
         instance.procedure_id,
         instance.lang,
         instance.params,
         suite="positions",
-        stated={"words": len(str(instance.params["target"]))},
+        stated={
+            "words": len(str(instance.params["target"])),
+            "target_words": " ".join(_target_words(instance)),
+        },
     )
     return f"{task}\n\n{_fence_instruction(instance.lang)}"
 

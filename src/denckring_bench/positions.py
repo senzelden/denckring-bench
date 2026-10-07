@@ -9,13 +9,15 @@ other mark end it. Case and accents are folded. Too few or too many words fail
 (`missing_unit`, `extra_unit`), and so does a wrong letter (`wrong_letter`).
 
 **The draw.** A kind's letters are those with at least `MIN_WORDS` = 9 everyday lexicon words
-ending (telestich) or beginning (acrostic) with them (`eligible_letters`); a target is drawn
-from the letters eligible for both kinds (`shared_letters`, ruling R132), letter by letter,
-uniformly, from the suite's own generator (`positions_key`), keyed by seed and language but
-neither by kind nor by length. So one seed gives both kinds the same target, and the gap
-between them is the position's alone; and a 60-letter target is drawn and a rung takes its
-prefix, so the i-th 40-letter target is the first 40 letters of the i-th 60-letter one (paired
-rungs, as R95).
+ending (telestich) or beginning (acrostic) with them (`eligible_letters`); the letters eligible
+for both kinds are `shared_letters` (ruling R132). A target is a sequence of real words (spec
+D13, R154): the lexicon words spelled only with shared letters (`target_word_pool`), drawn
+uniformly among those that still fit, from the suite's own generator (`positions_key`), until
+their letters total exactly the rung. The checker's `target` is those words' letters joined; the
+prompt also shows the words (`{target_words}`). The generator is keyed by seed and language but
+neither by kind nor by length, so one seed gives both kinds the same target, and the gap
+between them is the position's alone; the words of the 40-letter target are the first words of
+the 60-letter one (paired rungs, as R95).
 
 **Proof (D4).** A construction (`witness`): one eligible word per target letter, each chosen by
 a generator keyed on the instance among the lexicon words with that letter in the kind's
@@ -96,7 +98,9 @@ def constants() -> dict[str, Any]:
         "lengths": list(LENGTHS),
         "unit": UNIT,
         "min_words": MIN_WORDS,
-        "draw": "letters eligible for every kind, uniformly, one generator per seed",
+        "draw": "lexicon words spelled with shared letters, uniformly among those that fit, to "
+        "exactly each rung, one generator per seed",
+        "pool_size": {"en": len(target_word_pool("en"))},
         "letters": {"en": "".join(shared_letters("en"))},
         "position": POSITION,
         "word_band": WORD_BAND,
@@ -147,14 +151,54 @@ def witness_key(seed: int, kind: str, lang: Lang) -> str:
     return f"{seed}:positions:{kind}:{lang}:witness"
 
 
-def draw_target(length: int, lang: Lang, seed: int) -> str:
-    """The first `length` letters of a `max(LENGTHS)`-letter target, each drawn uniformly from
-    `shared_letters` by the suite's generator; `NoPositionsDraw` if there are none."""
-    letters = shared_letters(lang)
-    if not letters:
-        raise NoPositionsDraw(f"no {lang} letter has {MIN_WORDS} words for every kind")
+def target_word_pool(lang: Lang) -> tuple[str, ...]:
+    """The everyday lexicon's words spelled only with `shared_letters`, sorted: what a target is
+    drawn from (spec D13, R154)."""
+    letters = set(shared_letters(lang))
+    return tuple(sorted(w for w in lexicon(lang) if set(w) <= letters))
+
+
+def _fill(rng: random.Random, total: int, by_length: dict[int, tuple[str, ...]]) -> list[str]:
+    """Words drawn uniformly among those that fit, totalling exactly `total` letters: a word
+    fits if it leaves nothing or at least the shortest word's length (the pool's lengths are
+    contiguous, so any remainder of that size can be completed)."""
+    shortest = min(by_length)
+    words: list[str] = []
+    left = total
+    while left:
+        fits = [w for n, ws in by_length.items() if n == left or shortest <= left - n for w in ws]
+        word = rng.choice(fits)
+        words.append(word)
+        left -= len(word)
+    return words
+
+
+def draw_target_words(length: int, lang: Lang, seed: int) -> tuple[str, ...]:
+    """The target's words at the rung `length`: words totalling exactly `min(LENGTHS)` letters,
+    then words totalling the next rung's remainder, so a shorter rung's words are the longer
+    rung's prefix; `NoPositionsDraw` if the pool is empty."""
+    if length not in LENGTHS:
+        raise ValueError(f"a positions rung is one of {LENGTHS} letters, not {length}")
+    pool = target_word_pool(lang)
+    if not pool:
+        raise NoPositionsDraw(f"no {lang} lexicon word is spelled with shared letters only")
+    by_length: dict[int, tuple[str, ...]] = {}
+    for word in pool:
+        by_length[len(word)] = (*by_length.get(len(word), ()), word)
     rng = random.Random(positions_key(seed, lang))
-    return "".join(rng.choice(letters) for _ in range(max(LENGTHS)))[:length]
+    words: list[str] = []
+    done = 0
+    for rung in sorted(LENGTHS):
+        words += _fill(rng, rung - done, by_length)
+        done = rung
+        if rung == length:
+            break
+    return tuple(words)
+
+
+def draw_target(length: int, lang: Lang, seed: int) -> str:
+    """The target's letters: `draw_target_words` joined; `NoPositionsDraw` if there are none."""
+    return "".join(draw_target_words(length, lang, seed))
 
 
 def mint_positions(kind: str, length: int, lang: Lang, seed: int) -> Instance:

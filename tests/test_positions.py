@@ -5,7 +5,6 @@ guards are in `test_templates.py`. No network."""
 
 import hashlib
 import json
-import random
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -34,6 +33,8 @@ from denckring_bench.positions import (
     NoPositionsDraw,
     PositionsMismatch,
     constants,
+    draw_target,
+    draw_target_words,
     eligible_letters,
     mint_positions,
     misplaced,
@@ -41,6 +42,7 @@ from denckring_bench.positions import (
     positions_key,
     positions_rows,
     shared_letters,
+    target_word_pool,
     witness,
     witness_key,
     witness_words,
@@ -180,13 +182,45 @@ def test_one_seed_gives_both_kinds_the_same_target_and_their_own_words(length: i
         assert witness_words(telestich) != witness_words(acrostic)
 
 
-@pytest.mark.parametrize("kind", KINDS)
-def test_the_target_is_drawn_letter_by_letter_from_the_suites_generator(kind: str) -> None:
-    letters = shared_letters("en")
-    for seed in range(5):
-        rng = random.Random(positions_key(seed, "en"))
-        drawn = "".join(rng.choice(letters) for _ in range(max(LENGTHS)))
-        assert mint_positions(kind, 60, "en", seed).params["target"] == drawn
+@pytest.mark.parametrize("length", LENGTHS)
+def test_the_target_is_pool_words_totalling_exactly_the_rung(length: int) -> None:
+    pool = set(target_word_pool("en"))
+    for seed in range(200):  # never stuck, never over
+        words = draw_target_words(length, "en", seed)
+        assert all(w in pool for w in words)
+        assert sum(map(len, words)) == length
+        assert draw_target(length, "en", seed) == "".join(words)
+
+
+def test_the_40_rungs_words_are_the_60_rungs_prefix() -> None:
+    for seed in range(50):
+        short, long = draw_target_words(40, "en", seed), draw_target_words(60, "en", seed)
+        assert long[: len(short)] == short
+
+
+def test_the_pool_is_lexicon_words_of_shared_letters_with_contiguous_lengths() -> None:
+    pool = target_word_pool("en")
+    letters = set(shared_letters("en"))
+    assert pool and all(set(w) <= letters for w in pool)
+    assert set(pool) <= set(lexicon("en")) and list(pool) == sorted(pool)
+    lengths = sorted({len(w) for w in pool})
+    assert lengths == list(range(lengths[0], lengths[-1] + 1))  # any remainder >= min is fillable
+    assert constants()["pool_size"] == {"en": len(pool)}
+
+
+def test_the_prompt_names_the_words_and_spells_the_letters() -> None:
+    instance = mint_positions("acrostic", 40, "en", 1)
+    prompt = render_prompt(instance)
+    words = draw_target_words(40, "en", 1)
+    assert " ".join(words) in prompt
+    assert show_spelled(str(instance.params["target"])) in prompt
+
+
+def test_an_instance_whose_target_is_not_the_drawn_words_is_refused() -> None:
+    instance = mint_positions("acrostic", 40, "en", 1)
+    edited = instance.model_copy(update={"params": {**instance.params, "target": "abc"}})
+    with pytest.raises(ValueError):
+        render_prompt(edited)
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -198,10 +232,10 @@ def test_a_shorter_rungs_target_and_witness_are_the_longers_prefix(kind: str) ->
         assert witness_words(long)[: LENGTHS[0]] == witness_words(short)
 
 
-def test_the_draw_covers_the_shared_letters_and_varies_across_seeds() -> None:
+def test_the_draw_varies_across_seeds_and_stays_in_the_shared_letters() -> None:
     for kind in KINDS:
-        seen = "".join(mint_positions(kind, 60, "en", s).params["target"] for s in range(20))
-        assert set(seen) == set(shared_letters("en")), kind
+        targets = {mint_positions(kind, 60, "en", s).params["target"] for s in range(20)}
+        assert len(targets) == 20, kind
     assert mint_positions("acrostic", 40, "en", 3) == mint_positions("acrostic", 40, "en", 3)
 
 
@@ -308,11 +342,13 @@ def test_a_positions_instance_is_a_word_telestich_or_acrostic_at_easy(
 @pytest.mark.parametrize("length", LENGTHS)
 def test_the_prompt_is_the_task_then_the_fence_instruction(kind: str, length: int) -> None:
     instance = mint_positions(kind, length, "en", 3)
-    task = render_hint(kind, "en", instance.params, suite="positions", stated={"words": length})
+    words = " ".join(draw_target_words(length, "en", 3))
+    stated = {"words": length, "target_words": words}
+    task = render_hint(kind, "en", instance.params, suite="positions", stated=stated)
     assert render_prompt(instance) == f"{task}\n\n{_FENCE_INSTRUCTION['en']}"
     target = instance.params["target"]
     assert f"exactly {length} words" in task and "one word per letter" in task
-    assert task.endswith(f"Letters: {' '.join(target)}")
+    assert task.endswith(f"Words: {words}\nLetters: {' '.join(target)}")
     assert ("first letters" in task) == (kind == "acrostic")
     assert ("last letters" in task) == (kind == "telestich")
 
@@ -357,9 +393,9 @@ def test_positions_text_and_draws_are_pinned_to_their_version() -> None:
     """The version covers the template file, the drawing constants and the target's
     rendering; the draw and witness code are covered by the snapshot below."""
     assert (POSITIONS_TEMPLATE_VERSION, show_spelled("abc"), _positions_digest()) == (
-        "2",
+        "3",
         "a b c",
-        "6284df1d176be2f19ff6f1f056ef01ddf12f2e7d70c8ab31c70c4377eaee0e03",
+        "668cb2845dee247024887e9629bb8aa682932c73e31c870a3b470b34702e229c",
     ), "positions text or draws changed: bump POSITIONS_TEMPLATE_VERSION and update this pin"
 
 
