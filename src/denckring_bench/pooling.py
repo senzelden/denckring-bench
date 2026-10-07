@@ -10,7 +10,6 @@ the spread across seeds.
 """
 
 from collections.abc import Iterable
-from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -160,8 +159,3 @@ def pool(results: list[RunResult]) -> list[PooledSuite]:
     for (model_id, label), runs in groups.items():
         _check(model_id, label, runs)
     return [_pool_group(model_id, label, runs) for (model_id, label), runs in groups.items()]
-
-
-def load(paths: list[Path]) -> list[RunResult]:
-    """The saved runs at `paths`, in order."""
-    return [RunResult.load(path) for path in paths]

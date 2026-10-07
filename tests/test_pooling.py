@@ -14,7 +14,6 @@ from denckring_bench.pooling import (
     PER_RUN_FIELDS,
     IncompatibleRuns,
     PooledSuite,
-    load,
     pool,
     strict_units,
     suite_label,
@@ -182,11 +181,6 @@ def test_suite_labels(tmp_path: Path) -> None:
         assert suite_label(m.model_copy(update=update)) == label, update
 
 
-def test_load_reads_each_path(tmp_path: Path) -> None:
-    paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
-    assert [r.manifest.seed for r in load(paths)] == [1, 2]
-
-
 # --- the report command ---------------------------------------------------------------------
 
 
@@ -199,7 +193,7 @@ def test_report_prints_each_suite_and_the_seed_spread(tmp_path: Path) -> None:
 
 def test_report_prints_the_pooled_line_and_the_suites_summary(tmp_path: Path) -> None:
     paths = [_fake_path(tmp_path, s, "--suite", "vigilance") for s in (1, 2)]
-    [pooled] = pool(load(paths))
+    [pooled] = pool([RunResult.load(p) for p in paths])
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     lines = out.output.splitlines()
     assert lines[0] == f"model={pooled.model_id}"
@@ -221,7 +215,9 @@ def test_report_writes_the_pooled_suites(tmp_path: Path) -> None:
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
     assert out.exit_code == 0, out.output
     data = json.loads(target.read_text(encoding="utf-8"))
-    assert [PooledSuite.model_validate(p) for p in data["pooled"]] == pool(load(paths))
+    assert [PooledSuite.model_validate(p) for p in data["pooled"]] == pool(
+        [RunResult.load(p) for p in paths]
+    )
 
 
 def test_report_will_not_overwrite(tmp_path: Path) -> None:

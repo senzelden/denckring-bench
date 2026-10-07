@@ -25,6 +25,11 @@ def _z(confidence: float) -> float:
     return NormalDist().inv_cdf(1 - (1 - confidence) / 2)
 
 
+def _check_confidence(confidence: float) -> None:
+    """Refuse a confidence outside (0, 1) where no z is needed."""
+    _z(confidence)
+
+
 def wilson_interval(
     successes: int, trials: int, confidence: float = CONFIDENCE
 ) -> tuple[float, float] | None:
@@ -83,7 +88,7 @@ def bootstrap_mean_interval(
     """
     if resamples < 1:
         raise ValueError(f"resamples must be at least 1, not {resamples}")
-    _z(confidence)
+    _check_confidence(confidence)
     groups = [list(group) for group in units.values()]
     if not groups or not all(groups):
         return None
@@ -127,7 +132,7 @@ def poisson_interval(count: int, confidence: float = CONFIDENCE) -> tuple[float,
     """
     if count < 0:
         raise ValueError(f"a count is at least 0, not {count}")
-    _z(confidence)
+    _check_confidence(confidence)
     tail = (1 - confidence) / 2
     high_bound = count + 20 * math.sqrt(count + 1) + 20
     # The upper limit: the mean at which P(X <= count) falls to the tail.

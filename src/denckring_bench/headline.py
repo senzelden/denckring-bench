@@ -8,7 +8,8 @@ without a pooled result for every set suite gets no number, only the suites it i
 The set is chosen by `criterion` on the reference models' pooled runs, never by hand (R157): a
 suite enters if no reference model refuses more than `MAX_REFUSAL` of it, the best scores at
 most `HEADROOM`, some model reaches `FLOOR`, and two models' 95% Wilson intervals do not
-overlap. A new set is a new version; a version's suites never change (R158).
+overlap. Transforms keep their own headline and never enter this one (R155): `never_headline`.
+A new set is a new version; a version's suites never change (R158).
 """
 
 import tomllib
@@ -32,6 +33,15 @@ MAX_REFUSAL = 0.10
 HEADROOM = 0.85
 FLOOR = 0.15
 
+#: Why `never_headline` labels get no verdict (R155).
+NEVER_HEADLINE_REASON = "never a headline suite (R155)"
+
+
+def never_headline(label: str) -> bool:
+    """Whether the suite labelled `label` may never enter the headline: the transforms suites
+    (`transforms-easy`, `transforms-hard`), which keep their own headline (spec D13, R155)."""
+    return label.startswith("transforms-")
+
 
 class HeadlineSet(BaseModel):
     """One version of the headline set."""
@@ -52,6 +62,9 @@ class HeadlineSet(BaseModel):
             raise ValueError(f'version "{UNCHOSEN}" and only it has no suites')
         if len(set(self.suites)) != len(self.suites):
             raise ValueError("a headline suite is listed more than once")
+        excluded = [label for label in self.suites if never_headline(label)]
+        if excluded:
+            raise ValueError(f"{', '.join(excluded)}: {NEVER_HEADLINE_REASON}")
         return self
 
 
@@ -148,19 +161,27 @@ def _verdict(label: str, suites: list[PooledSuite]) -> Verdict:
 
 
 def criterion(pooled: list[PooledSuite]) -> list[Verdict]:
-    """One verdict per label pooled for at least two models, in label order; each model is a
-    reference model (pass only theirs)."""
+    """One verdict per label pooled for at least two models and not `never_headline`, in label
+    order; each model is a reference model (pass only theirs)."""
+    skipped = unjudged(pooled)
     return [
         _verdict(label, suites)
         for label, suites in _by_label(pooled).items()
-        if len({s.model_id for s in suites}) >= 2
+        if label not in skipped
     ]
 
 
-def unjudged(pooled: list[PooledSuite]) -> dict[str, tuple[str, ...]]:
-    """The labels `criterion` gives no verdict, each with the one model it was pooled for."""
-    return {
-        label: tuple(sorted({s.model_id for s in suites}))
-        for label, suites in _by_label(pooled).items()
-        if len({s.model_id for s in suites}) < 2
-    }
+def unjudged(pooled: list[PooledSuite]) -> dict[str, str]:
+    """The labels `criterion` gives no verdict, each with why: never a headline suite (R155),
+    or pooled for one model only."""
+    reasons: dict[str, str] = {}
+    for label, suites in _by_label(pooled).items():
+        models = sorted({s.model_id for s in suites})
+        if never_headline(label):
+            reasons[label] = NEVER_HEADLINE_REASON
+        elif len(models) < 2:
+            reasons[label] = (
+                f"pooled for {len(models)} model ({', '.join(models)}); "
+                "the criterion needs at least 2"
+            )
+    return reasons

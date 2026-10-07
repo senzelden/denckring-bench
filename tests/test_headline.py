@@ -178,7 +178,32 @@ def test_an_unknown_refusal_rate_counts_as_none() -> None:
 def test_a_label_pooled_for_one_model_gets_no_verdict() -> None:
     pooled = [_pooled("a", "s", 0.6), _pooled("b", "s", 0.1), _pooled("a", "t", 0.5)]
     assert [v.label for v in criterion(pooled)] == ["s"]
-    assert unjudged(pooled) == {"t": ("a",)}
+    assert unjudged(pooled) == {"t": "pooled for 1 model (a); the criterion needs at least 2"}
+
+
+def test_touching_intervals_do_not_separate() -> None:
+    low = _pooled("a", "s", 0.3).model_copy(update={"strict_low": 0.2, "strict_high": 0.4})
+    high = _pooled("b", "s", 0.6).model_copy(update={"strict_low": 0.4, "strict_high": 0.7})
+    assert not criterion([low, high])[0].separates
+    apart = high.model_copy(update={"strict_low": 0.41})
+    assert criterion([low, apart])[0].separates
+
+
+@pytest.mark.parametrize("label", ["transforms-easy", "transforms-hard"])
+def test_transforms_never_get_a_verdict(label: str) -> None:  # R155
+    pooled = [_pooled("a", label, 0.6), _pooled("b", label, 0.1)]
+    assert criterion(pooled) == []
+    assert unjudged(pooled) == {label: "never a headline suite (R155)"}
+
+
+def test_a_set_naming_a_transforms_suite_is_refused() -> None:  # R155
+    with pytest.raises(ValueError, match="R155"):
+        HeadlineSet(
+            version="1",
+            provisional=True,
+            suites=("vigilance", "transforms-easy"),
+            reference_models=(),
+        )
 
 
 # --- the report command ---------------------------------------------------------------------

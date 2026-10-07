@@ -1011,11 +1011,8 @@ def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
             f"floor={ok(v.floor_ok)} separates={ok(v.separates)} -> "
             f"{'enters' if v.enters else 'stays out'}"
         )
-    for label, models in headline.unjudged(pooled).items():
-        lines.append(
-            f"{label} skipped: pooled for {len(models)} model ({', '.join(models)}); "
-            "the criterion needs at least 2"
-        )
+    for label, reason in headline.unjudged(pooled).items():
+        lines.append(f"{label} skipped: {reason}")
     return lines
 
 
