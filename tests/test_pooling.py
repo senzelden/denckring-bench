@@ -300,3 +300,10 @@ def test_every_label_is_in_the_vocabulary(tmp_path: Path) -> None:
     )
     assert {"vigilance", "turns", "positions", "chronogram", "lipograms"} <= SUITE_LABELS
     assert "transforms" not in SUITE_LABELS
+
+
+def test_a_pooled_suite_carries_its_backend_and_protocol_departures(tmp_path: Path) -> None:
+    [complying] = pool([_fake(tmp_path, 1, "--suite", "vigilance")])
+    assert complying.backend == "fake" and complying.departures == ()
+    [departing] = pool([_fake(tmp_path, 1, "--suite", "vigilance", "--max-tokens", "16000")])
+    assert departing.departures == ("max_tokens 16000, not 32000",)

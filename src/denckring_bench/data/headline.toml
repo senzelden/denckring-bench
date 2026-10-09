@@ -6,6 +6,7 @@
 # printed for it: the suite's definition, its manifest less the model's and the per-run fields.
 # A model's result counts toward the headline only under that definition. Version "0" has no
 # suites and no reference models; every later version names at least two reference models.
+# From version 3, `protocol` names the run protocol (spec D14, R161) every headline run must comply with.
 version = "2"
 provisional = false
 reference_models = ["claude-sonnet-5-5", "gemma4:e4b-it-q4_K_M", "gpt-oss:20b"]

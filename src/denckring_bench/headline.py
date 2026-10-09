@@ -5,7 +5,8 @@ averages, equally weighted, over a model's suites pooled over seeds (`pooling.po
 conversation). Its interval is `stats.bootstrap_mean_interval` over each suite's units. The set
 records each suite's definition, its `pooling.fingerprint`, and a model's result counts only
 under that definition. A model without a pooled result for every set suite, or with one under
-another definition, gets no number, only the suites it is missing and the mismatched ones.
+another definition, or whose runs of a suite depart from the set's run protocol (from version
+"3", R161), gets no number, only the suites it is missing, the mismatched and the off-protocol.
 
 The set is chosen by `criterion` on the reference models' pooled runs, never by hand (R157): a
 suite enters if no reference model refuses more than `MAX_REFUSAL` of it, the best scores at
@@ -22,6 +23,7 @@ from collections.abc import Iterable
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.pooling import SUITE_LABELS, PooledSuite
+from denckring_bench.protocol import PROTOCOL_VERSION
 from denckring_bench.stats import bootstrap_mean_interval
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
@@ -63,6 +65,9 @@ class HeadlineSet(BaseModel):
     suites: dict[str, str]
     #: The models whose pooled runs the criterion chose the suites on.
     reference_models: tuple[str, ...]
+    #: The run protocol a model's runs of every headline suite must comply with (R161); versions
+    #: before "3" have none.
+    protocol: str | None = None
 
     @model_validator(mode="after")
     def _a_chosen_set(self) -> "HeadlineSet":
@@ -70,6 +75,10 @@ class HeadlineSet(BaseModel):
             if self.suites or self.reference_models:
                 raise ValueError(f'version "{UNCHOSEN}" has no suites and no reference models')
             return self
+        if int(self.version) >= 3 and self.protocol != PROTOCOL_VERSION:
+            raise ValueError(f'version "{self.version}" names protocol "{PROTOCOL_VERSION}" (R161)')
+        if int(self.version) < 3 and self.protocol is not None:
+            raise ValueError("versions before 3 have no protocol")
         if not self.suites:
             raise ValueError(f'only version "{UNCHOSEN}" has no suites')
         if len(set(self.reference_models)) < 2:
@@ -113,6 +122,9 @@ class Headline(BaseModel):
     #: Headline suites this model ran under another definition than the set records (its
     #: pooled `fingerprint` differs), in set order: not comparable, so not scored.
     mismatched: tuple[str, ...] = ()
+    #: Headline suites whose runs depart from the set's run protocol (R161), in set order:
+    #: not comparable, so not scored. Empty under a set with no protocol.
+    off_protocol: tuple[str, ...] = ()
 
 
 def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> Headline:
@@ -124,8 +136,16 @@ def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> H
         for label, recorded in chosen.suites.items()
         if label not in missing and own[label].fingerprint != recorded
     )
+    off_protocol = tuple(
+        label
+        for label in chosen.suites
+        if chosen.protocol is not None
+        and label not in missing
+        and label not in mismatched
+        and own[label].departures
+    )
     mean = low = high = None
-    if not missing and not mismatched:
+    if not missing and not mismatched and not off_protocol:
         units = {label: own[label].units for label in chosen.suites}
         mean = sum(sum(u) / len(u) for u in units.values()) / len(units)
         interval = bootstrap_mean_interval(units)
@@ -140,6 +160,7 @@ def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> H
         high=high,
         missing=missing,
         mismatched=mismatched,
+        off_protocol=off_protocol,
     )
 
 

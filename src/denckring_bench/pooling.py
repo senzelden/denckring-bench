@@ -32,6 +32,7 @@ from denckring_bench.manifest import (
     passed,
 )
 from denckring_bench.mint import Instance
+from denckring_bench.protocol import departures
 from denckring_bench.stats import wilson_interval
 from denckring_bench.turns import is_control, is_conversation
 
@@ -142,6 +143,12 @@ class PooledSuite(BaseModel):
     #: `fingerprint` of the runs' manifests: equal across models exactly when they ran the
     #: same suite definition.
     fingerprint: str
+    #: The runs' `backend.name` (`unknown` for a run that recorded none).
+    backend: str
+    #: How the first run's recorded settings differ from the run protocol
+    #: (`protocol.departures`, R160); empty when it complies. Seeds share sampling and backend
+    #: (`_check`), so the first run speaks for all.
+    departures: tuple[str, ...]
 
 
 def _mean(units: list[bool]) -> float | None:
@@ -203,6 +210,8 @@ def _pool_group(model_id: str, label: str, runs: list[RunResult]) -> PooledSuite
         strict_high=None if wilson is None else wilson[1],
         per_seed_strict={r.manifest.seed: _mean(strict_units(r.records)) for r in runs},
         fingerprint=fingerprint(runs[0].manifest),
+        backend=backend.name if (backend := runs[0].manifest.backend) else "unknown",
+        departures=departures(runs[0].manifest),
     )
 
 

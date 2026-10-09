@@ -44,7 +44,7 @@ from denckring_bench.pooling import PooledSuite
 from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
 from denckring_bench.positions import NoPositionsDraw, positions_rows
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
-from denckring_bench.protocol import PROMPT_RESERVE
+from denckring_bench.protocol import PROMPT_RESERVE, PROTOCOL_VERSION
 from denckring_bench.protocol import load as load_protocol
 from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
@@ -983,12 +983,18 @@ def _pooled_line(pooled: PooledSuite) -> str:
     interval and each seed's own (spec D13, R150)."""
     agg = pooled.aggregates
     per_seed = " ".join(f"{seed}={_pct(p)}" for seed, p in pooled.per_seed_strict.items())
+    protocol = (
+        f" protocol {PROTOCOL_VERSION}"
+        if not pooled.departures
+        else f" off protocol {PROTOCOL_VERSION}: {'; '.join(pooled.departures)}"
+    )
     return (
         f"{pooled.label} seeds={','.join(map(str, pooled.seeds))} units={len(pooled.units)} "
         f"strict={_pct(pooled.strict)} ({_pct(pooled.strict_low)}-{_pct(pooled.strict_high)}) "
         f"per seed: {per_seed} refusal rate={_pct(agg.refusal_rate)} "
         f"truncated={agg.truncated}/{agg.instances} "
         f"({_pct(agg.truncated / agg.instances if agg.instances else None)})"
+        f"{protocol}"
     )
 
 
@@ -1000,7 +1006,11 @@ def _headline_line(scored: headline.Headline | None) -> str:
     if scored.mean is None:
         why = [
             f"{kind}: {', '.join(labels)}"
-            for kind, labels in (("missing", scored.missing), ("mismatched", scored.mismatched))
+            for kind, labels in (
+                ("missing", scored.missing),
+                ("mismatched", scored.mismatched),
+                ("off protocol", scored.off_protocol),
+            )
             if labels
         ]
         return f"headline v{scored.version}: none ({'; '.join(why)})"

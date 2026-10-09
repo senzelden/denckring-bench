@@ -91,6 +91,8 @@ def _pooled(
         strict_high=None if wilson is None else wilson[1],
         per_seed_strict={1: hits / n if n else None},
         fingerprint=fp,
+        backend="fake",
+        departures=(),
     )
 
 
@@ -439,3 +441,65 @@ def test_report_names_an_unreadable_input_and_exits_2(tmp_path: Path, content: s
     assert out.exit_code == 2, out.output
     assert f"cannot load {path}:" in out.output
     assert out.exception is None or isinstance(out.exception, SystemExit)
+
+
+def test_versions_before_3_are_unbound_and_3_needs_a_protocol() -> None:
+    for version in ("0", "1", "2"):
+        assert HeadlineSet.model_validate(HISTORY[version]).protocol is None
+    with pytest.raises(ValueError, match="protocol"):
+        HeadlineSet(
+            version="3", provisional=False, suites={"vigilance": FP}, reference_models=("a", "b")
+        )
+    with pytest.raises(ValueError, match="protocol"):
+        HeadlineSet(
+            version="3",
+            provisional=False,
+            suites={"vigilance": FP},
+            reference_models=("a", "b"),
+            protocol="9",
+        )
+    with pytest.raises(ValueError, match="no protocol"):
+        HeadlineSet.model_validate({**HISTORY["2"], "protocol": "1"})
+
+
+def test_an_off_protocol_suite_gets_no_headline() -> None:
+    chosen = _set("vigilance").model_copy(update={"protocol": "1"})
+    off = _pooled("m", "vigilance", 0.5).model_copy(
+        update={"departures": ("max_tokens 16000, not 32000",)}
+    )
+    h = headline("m", [off], chosen)
+    assert h.mean is None and h.off_protocol == ("vigilance",)
+
+
+def test_an_unbound_set_ignores_departures() -> None:
+    off = _pooled("m", "vigilance", 0.5).model_copy(
+        update={"departures": ("max_tokens 16000, not 32000",)}
+    )
+    assert headline("m", [off], _set("vigilance")).mean == pytest.approx(0.5)
+
+
+def test_report_prints_each_suites_protocol(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    assert re.search(r"^vigilance seeds=1 .* protocol 1$", out.output, re.MULTILINE)
+
+
+def test_report_names_an_off_protocol_headline_suite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance", "--max-tokens", "16000")]
+    [pooled] = pool([RunResult.load(p) for p in paths])
+    chosen = HeadlineSet(
+        version="3",
+        provisional=False,
+        suites={"vigilance": pooled.fingerprint},
+        reference_models=("a", "b"),
+        protocol="1",
+    )
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    assert out.exit_code == 0, out.output
+    assert "headline v3: none (off protocol: vigilance)" in out.output.splitlines()
+    assert re.search(
+        r"^vigilance .* off protocol 1: max_tokens 16000, not 32000$", out.output, re.MULTILINE
+    )
