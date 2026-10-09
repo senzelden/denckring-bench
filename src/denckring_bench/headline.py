@@ -22,6 +22,7 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from denckring_bench import exclusions
 from denckring_bench.pooling import SUITE_LABELS, PooledSuite
 from denckring_bench.protocol import PROTOCOL_VERSION
 from denckring_bench.stats import bootstrap_mean_interval
@@ -89,6 +90,10 @@ class HeadlineSet(BaseModel):
         excluded = [label for label in self.suites if never_headline(label)]
         if excluded:
             raise ValueError(f"{', '.join(excluded)}: {NEVER_HEADLINE_REASON}")
+        for label in self.suites:
+            for backend in exclusions.load():
+                if exclusions.reason(backend, label) is not None:
+                    raise ValueError(f"{label}: excluded on {backend} (R164)")
         bad = [label for label, f in self.suites.items() if not _FINGERPRINT.fullmatch(f)]
         if bad:
             raise ValueError(f"{', '.join(bad)}: a fingerprint is 16 lower-case hex digits")

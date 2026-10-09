@@ -91,18 +91,22 @@ SUITE_LABELS: frozenset[str] = frozenset(
 )
 
 
+def label_of(suite: str | None, level: str, compose: int | None, ladder: str | None) -> str:
+    """The label of a suite given as plain values (a manifest's, or `run`'s options)."""
+    if suite in (None, "constraints"):
+        kind = "constraints" if compose is None else f"compose{compose}"
+        return f"{kind}-{level}"
+    if suite == "transforms":
+        return f"transforms-{level}"
+    if suite == "lipograms" and ladder == "length":
+        return "lipograms-length"
+    return suite
+
+
 def suite_label(manifest: Manifest) -> str:
     """`constraints-easy`, `compose2-hard`, `transforms-easy`, `lipograms`,
     `lipograms-length`, `chronogram`, `vigilance`, `turns`, `positions`."""
-    suite = manifest.suite
-    if suite in (None, "constraints"):
-        kind = "constraints" if manifest.compose is None else f"compose{manifest.compose}"
-        return f"{kind}-{manifest.level}"
-    if suite == "transforms":
-        return f"transforms-{manifest.level}"
-    if suite == "lipograms" and manifest.lipogram_ladder == "length":
-        return "lipograms-length"
-    return suite
+    return label_of(manifest.suite, manifest.level, manifest.compose, manifest.lipogram_ladder)
 
 
 def strict_units(records: list[InstanceRecord]) -> list[bool]:

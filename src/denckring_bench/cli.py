@@ -10,7 +10,7 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__, headline, pooling
+from denckring_bench import __version__, exclusions, headline, pooling
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
@@ -312,6 +312,10 @@ def run_command(
             + " words, the same sets at every length; --n instances per length)."
         ),
     ] = "size",
+    allow_excluded: Annotated[
+        bool,
+        typer.Option(help="Run a suite excluded on this backend (spec D14, R164), as a probe."),
+    ] = False,
     allow_unreleased_upstream: Annotated[
         bool,
         typer.Option(
@@ -436,6 +440,16 @@ def run_command(
     if fixture_params and checked_level != "easy":
         # A fixture instance is its golden case's own task, which has no floor.
         raise typer.BadParameter("a fixture run is easy only", param_hint="--level")
+    if not fake and not allow_excluded:
+        # Spec D14, R164: refused before any model or client is built.
+        label = pooling.label_of(
+            checked_suite, checked_level, None if compose == 1 else compose, checked_ladder
+        )
+        if (why := exclusions.reason(backend, label)) is not None:
+            raise typer.BadParameter(
+                f"{label} is excluded on {backend}: {why}; --allow-excluded runs it as a probe",
+                param_hint="--suite",
+            )
     params = SamplingParams(
         max_tokens=max_tokens, effort=None if local else _effort(effort or "high")
     )
@@ -1039,6 +1053,17 @@ def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
     return lines
 
 
+def _not_run_lines(own: list[PooledSuite]) -> list[str]:
+    """The suites a model's backends exclude (R164) that it has no pooled result for."""
+    ran = {suite.label for suite in own}
+    lines: list[str] = []
+    for backend in dict.fromkeys(suite.backend for suite in own):
+        for label, why in exclusions.load().get(backend, {}).items():
+            if label not in ran:
+                lines.append(f"{label}: not run on {backend}, {why}")
+    return lines
+
+
 @app.command()
 def report(
     paths: Annotated[list[Path], typer.Argument(help="Result JSON files, one run each.")],
@@ -1089,6 +1114,8 @@ def report(
             if suite.model_id == model_id:
                 typer.echo(_pooled_line(suite))
                 _suite_summary(manifests[(suite.model_id, suite.label)], suite.aggregates)
+        for line in _not_run_lines([s for s in pooled if s.model_id == model_id]):
+            typer.echo(line)
         typer.echo(_headline_line(scored.get(model_id)))
     if criterion:
         for line in _criterion_lines(pooled):

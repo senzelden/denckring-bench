@@ -1,0 +1,7 @@
+# Suites a provider refuses, per backend (spec D14, R164): `run` refuses them on that backend
+# without --allow-excluded, `report` says they were not run, and no headline set holds one.
+# Each value is the reason `report` prints.
+[anthropic]
+positions = "refused by the provider's classifier (D13: 27 of 40 on the v2 targets, 4 of 12 on v3)"
+transforms-easy = "refused by the provider's classifier (D9, R155)"
+transforms-hard = "refused by the provider's classifier (D9, R155)"
