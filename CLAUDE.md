@@ -69,6 +69,14 @@ The headline set (spec D13, R156-R158) is `src/denckring_bench/data/headline.tom
 (bump `headline.HEADLINE_VERSION` and append to `tests/test_headline.py`'s `HISTORY`); never
 edit a version's suites.
 
+The run protocol (spec D14, R159-R161) is `src/denckring_bench/data/protocol.toml`
+(`protocol.PROTOCOL_VERSION`): the run defaults are its values, and `protocol.departures` reads a
+run's compliance from its manifest. From headline version "3" a set names its protocol, and a
+model's headline needs compliant runs; `--criterion` skips labels with off-protocol runs. A new
+rule is a new protocol version; never edit a version's values. Suites a provider refuses are in
+`src/denckring_bench/data/exclusions.toml` (R164): `run` refuses them without
+`--allow-excluded`, and no headline set may hold one. Ollama replies are streamed (R162).
+
 Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
 moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
 reporting across the pin.
