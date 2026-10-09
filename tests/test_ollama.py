@@ -651,7 +651,7 @@ def test_a_local_run_needs_no_upstream_flag_and_says_local_calls(
     assert manifest.sampling.effort is None and manifest.call_seed_rule == CALL_SEED_RULE
     assert manifest.upstream_source == _PATH_INSTALL
     assert local_server.urls == ["http://localhost:11434"]
-    assert all(b["options"]["num_predict"] == 16000 for b in local_server.chats)
+    assert all(b["options"]["num_predict"] == 32000 for b in local_server.chats)
     assert info.num_gpu is None and info.parameters == GEMMA_PARAMETERS
     assert all("num_gpu" not in b["options"] for b in local_server.chats)
 
@@ -733,3 +733,16 @@ def test_a_turn_is_opaque_outside_its_model() -> None:
         _model(Server()).converse(
             [Turn(turn.prompt, turn.completion, replay=[])], "q", params=PARAMS
         )
+
+
+def test_think_defaults_to_on_for_a_thinking_model() -> None:
+    server = Server()
+    model = OllamaModel.connect(THINKER, client=server.client(), num_ctx=4096)
+    assert model.info.think is True
+
+
+def test_think_defaults_to_unsent_for_a_model_that_cannot_think() -> None:
+    server = Server([_chat()])
+    model = OllamaModel.connect(PLAIN, client=server.client(), num_ctx=4096)
+    model.complete("p", params=PARAMS, seed=1)
+    assert model.info.think is None and "think" not in server.chats[-1]

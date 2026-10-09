@@ -1,0 +1,9 @@
+# The run protocol (spec D14, R159): what every model is run at, so results compare. A new
+# rule (a new provider's, a new budget) is a new version; never edit a version's values.
+version = "1"
+# Thinking and answer together, on every backend.
+max_tokens = 32000
+# Anthropic's effort.
+anthropic_effort = "high"
+# Ollama: think on for a model that reports the thinking capability.
+ollama_think = true

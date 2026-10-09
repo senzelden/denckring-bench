@@ -44,6 +44,8 @@ from denckring_bench.pooling import PooledSuite
 from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
 from denckring_bench.positions import NoPositionsDraw, positions_rows
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
+from denckring_bench.protocol import PROMPT_RESERVE
+from denckring_bench.protocol import load as load_protocol
 from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
@@ -51,9 +53,8 @@ from denckring_bench.turns import CONTROL_WORDS, TURN_CEILING, TURN_WORDS, TURNS
 from denckring_bench.upstream import upstream_source
 from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw, vigilance_rows
 
-#: Tokens `--num-ctx` must hold beyond `--max-tokens`: the prompt, and a repair chain's earlier
-#: turns and feedback. A context that could fill anyway fails that call (`OllamaModel`).
-PROMPT_RESERVE = 1024
+#: The run protocol's token budget, the `--max-tokens` default (spec D14, R159).
+PROTOCOL_MAX_TOKENS = load_protocol().max_tokens
 
 BACKENDS = ("anthropic", "ollama")
 
@@ -175,11 +176,13 @@ def run_command(
         str | None, typer.Option(help=f"Ollama server URL (default {DEFAULT_OLLAMA_URL}).")
     ] = None,
     think: Annotated[
-        bool,
+        bool | None,
         typer.Option(
-            help="Ollama only: send think=true; the model must report the thinking capability."
+            "--think/--no-think",
+            help="Ollama only: on by default for a model with the thinking capability "
+            "(protocol 1); --no-think turns it off.",
         ),
-    ] = False,
+    ] = None,
     num_ctx: Annotated[
         int | None,
         typer.Option(
@@ -224,7 +227,10 @@ def run_command(
         str | None,
         typer.Option(help="Anthropic only: low, medium, high (default), xhigh or max."),
     ] = None,
-    max_tokens: Annotated[int, typer.Option(min=1)] = 16000,
+    max_tokens: Annotated[
+        int,
+        typer.Option(min=1, help="Thinking and answer together (default: protocol 1's 32000)."),
+    ] = PROTOCOL_MAX_TOKENS,
     level: Annotated[
         str,
         typer.Option(
@@ -348,7 +354,7 @@ def run_command(
     if not local:
         for given, hint in (
             (ollama_url is not None, "--ollama-url"),
-            (think, "--think"),
+            (think is not None, "--think"),
             (num_ctx is not None, "--num-ctx"),
             (num_gpu is not None, "--num-gpu"),
         ):
@@ -599,7 +605,7 @@ def run_command(
 
 
 def _connect_ollama(
-    model: str, url: str, think: bool, num_ctx: int, num_gpu: int | None
+    model: str, url: str, think: bool | None, num_ctx: int, num_gpu: int | None
 ) -> OllamaModel:
     """The Ollama model, checked against the server before any instance runs."""
     try:

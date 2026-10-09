@@ -255,10 +255,10 @@ DEFAULT_OLLAMA_URL = "http://localhost:11434"
 
 #: `options.num_ctx` unless `--num-ctx` says otherwise. Ollama's own default context (a few
 #: thousand tokens) would silently drop the start of a long conversation or cut a long answer,
-#: so every request sets it: room for `--max-tokens` 16000 (thinking and answer together), the
-#: prompt and a repair chain's earlier turns. It must not exceed the model's trained context
-#: length (`connect` refuses that); both models of the local runs report at least 65536.
-DEFAULT_NUM_CTX = 32768
+#: so every request sets it: room for protocol "1"'s 32000 `max_tokens` (thinking and answer
+#: together), the prompt and a turns conversation's history; it fits gpt-oss 20b on a 16 GB GPU
+#: (spec D14). It must not exceed the model's trained context length (`connect` refuses that).
+DEFAULT_NUM_CTX = 40960
 
 #: Per-request timeouts. A streamed answer's read timeout is the longest silence between chunks
 #: (not the whole generation); ten minutes without a chunk is a hung server and becomes a
@@ -453,14 +453,14 @@ class OllamaModel:
         model_id: str,
         *,
         client: OllamaClient,
-        think: bool = False,
+        think: bool | None = None,
         num_ctx: int = DEFAULT_NUM_CTX,
         num_gpu: int | None = None,
     ) -> OllamaModel:
         """Ask the server what `model_id` is and check it can serve the run as asked.
 
         Raises `ModelCallError` if the server cannot be asked (or does not know the model), and
-        `OllamaSetupError` for `think` without the `thinking` capability or a `num_ctx` beyond
+        `OllamaSetupError` for `think=True` without the `thinking` capability, or a `num_ctx` beyond
         the model's context length.
         """
         version = _parse(_Version, client.get("/api/version"), "/api/version")
@@ -500,7 +500,7 @@ class OllamaModel:
             quantization_level=tag.details.quantization_level,
             context_length=context_length,
             capabilities=show.capabilities,
-            think=think if thinks else None,
+            think=(thinks if think is None else think) if thinks else None,
             num_ctx=num_ctx,
             num_gpu=num_gpu,
             parameters=show.parameters,
