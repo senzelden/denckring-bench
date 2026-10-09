@@ -1735,6 +1735,15 @@ What the runs say, beside the criterion:
 - Turns: no conversation passes, but gpt-oss's later turns still avoid the newest letter better
   than the earlier ones (avoidance ratio 0.841 against 0.737, turns 2-4 pooled).
 
+**Validation, Sonnet positions v3 probe (2026-10-09).** Sonnet 5.5 (effort high,
+`--max-tokens 32000`), `--suite positions --n 3 --seed 1`, bench `6927798`: 12 calls. 4 were
+refused (refusal rate 0.333, category `bio`, against 27 of 40 on the v2 targets), all 4 at 60
+letters (acrostic 3 of 3, telestich 1 of 3); none of the 6 at 40 letters. All 8 answered passed
+(strict 0.667). Real-word targets halve the refusals but do not end them, so positions still
+fails R157's refusal clause on the Anthropic API, besides lacking headroom on the local models;
+it stays out of the Sonnet batch. A 40-letter-only variant might clear the classifier; it is not
+built.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
