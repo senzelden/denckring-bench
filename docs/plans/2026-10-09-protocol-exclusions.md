@@ -74,13 +74,23 @@ def _ndjson(chat: dict[str, Any], pieces: int = 3) -> httpx.Response:
     lines: list[dict[str, Any]] = []
     base = {"model": chat.get("model"), "created_at": chat.get("created_at")}
     if message.get("thinking"):
-        lines.append({**base, "message": {"role": "assistant", "content": "",
-                                          "thinking": message["thinking"]}, "done": False})
+        lines.append(
+            {
+                **base,
+                "message": {"role": "assistant", "content": "", "thinking": message["thinking"]},
+                "done": False,
+            }
+        )
     content = message.get("content", "")
     step = max(1, -(-len(content) // pieces))
     for i in range(0, len(content), step):
-        lines.append({**base, "message": {"role": "assistant", "content": content[i:i + step]},
-                      "done": False})
+        lines.append(
+            {
+                **base,
+                "message": {"role": "assistant", "content": content[i : i + step]},
+                "done": False,
+            }
+        )
     if chat.get("done", True):
         final = {k: v for k, v in chat.items() if k != "message"}
         final["message"] = {"role": "assistant", "content": ""}
@@ -112,8 +122,14 @@ def test_a_stream_without_its_final_chunk_is_a_model_call_error() -> None:
 
 def test_an_error_line_in_the_stream_is_a_model_call_error() -> None:
     def broken(body: dict[str, Any]) -> httpx.Response:
-        text = json.dumps({"model": THINKER, "message": {"role": "assistant", "content": "a"},
-                           "done": False}) + "\n" + json.dumps({"error": "runner died"}) + "\n"
+        text = (
+            json.dumps(
+                {"model": THINKER, "message": {"role": "assistant", "content": "a"}, "done": False}
+            )
+            + "\n"
+            + json.dumps({"error": "runner died"})
+            + "\n"
+        )
         return httpx.Response(200, text=text)
 
     with pytest.raises(ModelCallError, match="runner died"):
@@ -216,43 +232,72 @@ ollama_think = true
 ```python
 def test_the_shipped_protocol_is_version_1() -> None:
     p = load()
-    assert (p.version, p.max_tokens, p.anthropic_effort, p.ollama_think) == ("1", 32000, "high", True)
+    assert (p.version, p.max_tokens, p.anthropic_effort, p.ollama_think) == (
+        "1",
+        32000,
+        "high",
+        True,
+    )
     assert PROTOCOL_VERSION == p.version
 
 
 def test_a_sonnet_run_at_32000_and_high_complies(manifest: Manifest) -> None:
-    m = manifest.model_copy(update={"backend": ANTHROPIC_BACKEND,
-                                    "sampling": SamplingParams(max_tokens=32000, effort="high")})
+    m = manifest.model_copy(
+        update={
+            "backend": ANTHROPIC_BACKEND,
+            "sampling": SamplingParams(max_tokens=32000, effort="high"),
+        }
+    )
     assert departures(m) == ()
 
 
 def test_a_local_run_at_16000_departs(manifest: Manifest) -> None:
-    m = manifest.model_copy(update={"backend": _ollama(think=True, caps=["thinking"]),
-                                    "sampling": SamplingParams(max_tokens=16000)})
+    m = manifest.model_copy(
+        update={
+            "backend": _ollama(think=True, caps=["thinking"]),
+            "sampling": SamplingParams(max_tokens=16000),
+        }
+    )
     assert departures(m) == ("max_tokens 16000, not 32000",)
 
 
 def test_think_off_on_a_thinking_model_departs(manifest: Manifest) -> None:
-    m = manifest.model_copy(update={"backend": _ollama(think=False, caps=["thinking"]),
-                                    "sampling": SamplingParams(max_tokens=32000)})
+    m = manifest.model_copy(
+        update={
+            "backend": _ollama(think=False, caps=["thinking"]),
+            "sampling": SamplingParams(max_tokens=32000),
+        }
+    )
     assert departures(m) == ("think off, not on",)
 
 
 def test_a_model_that_cannot_think_complies_without_think(manifest: Manifest) -> None:
-    m = manifest.model_copy(update={"backend": _ollama(think=None, caps=["completion"]),
-                                    "sampling": SamplingParams(max_tokens=32000)})
+    m = manifest.model_copy(
+        update={
+            "backend": _ollama(think=None, caps=["completion"]),
+            "sampling": SamplingParams(max_tokens=32000),
+        }
+    )
     assert departures(m) == ()
 
 
 def test_another_effort_departs(manifest: Manifest) -> None:
-    m = manifest.model_copy(update={"backend": ANTHROPIC_BACKEND,
-                                    "sampling": SamplingParams(max_tokens=32000, effort="max")})
+    m = manifest.model_copy(
+        update={
+            "backend": ANTHROPIC_BACKEND,
+            "sampling": SamplingParams(max_tokens=32000, effort="max"),
+        }
+    )
     assert departures(m) == ("effort max, not high",)
 
 
 def test_a_context_that_can_fill_departs(manifest: Manifest) -> None:
-    m = manifest.model_copy(update={"backend": _ollama(think=True, caps=["thinking"], num_ctx=32768),
-                                    "sampling": SamplingParams(max_tokens=32000)})
+    m = manifest.model_copy(
+        update={
+            "backend": _ollama(think=True, caps=["thinking"], num_ctx=32768),
+            "sampling": SamplingParams(max_tokens=32000),
+        }
+    )
     assert departures(m) == ("num_ctx 32768, below 33024",)
 ```
 
@@ -357,24 +402,32 @@ def test_versions_before_3_are_unbound_and_3_needs_a_protocol() -> None:
     for version in ("0", "1", "2"):
         assert HeadlineSet.model_validate(HISTORY[version]).protocol is None
     with pytest.raises(ValueError, match="protocol"):
-        HeadlineSet(version="3", provisional=False, suites={"vigilance": FP},
-                    reference_models=("a", "b"))
+        HeadlineSet(
+            version="3", provisional=False, suites={"vigilance": FP}, reference_models=("a", "b")
+        )
     with pytest.raises(ValueError, match="protocol"):
-        HeadlineSet(version="3", provisional=False, suites={"vigilance": FP},
-                    reference_models=("a", "b"), protocol="9")
+        HeadlineSet(
+            version="3",
+            provisional=False,
+            suites={"vigilance": FP},
+            reference_models=("a", "b"),
+            protocol="9",
+        )
 
 
 def test_an_off_protocol_suite_gets_no_headline() -> None:
     chosen = _set("vigilance").model_copy(update={"protocol": "1"})
     off = _pooled("m", "vigilance", 0.5).model_copy(
-        update={"departures": ("max_tokens 16000, not 32000",)})
+        update={"departures": ("max_tokens 16000, not 32000",)}
+    )
     h = headline("m", [off], chosen)
     assert h.mean is None and h.off_protocol == ("vigilance",)
 
 
 def test_an_unbound_set_ignores_departures() -> None:
     off = _pooled("m", "vigilance", 0.5).model_copy(
-        update={"departures": ("max_tokens 16000, not 32000",)})
+        update={"departures": ("max_tokens 16000, not 32000",)}
+    )
     assert headline("m", [off], _set("vigilance")).mean == pytest.approx(0.5)
 
 
@@ -465,28 +518,36 @@ def test_every_excluded_label_and_backend_is_known() -> None:
 
 def test_run_refuses_an_excluded_suite_on_its_backend(tmp_path: Path) -> None:
     out = tmp_path / "r.json"
-    result = CliRunner().invoke(app, ["run", "--seed", "1", "--suite", "positions", "--n", "1",
-                                      "--out", str(out)])
+    result = CliRunner().invoke(
+        app, ["run", "--seed", "1", "--suite", "positions", "--n", "1", "--out", str(out)]
+    )
     assert result.exit_code == 2 and "excluded on anthropic" in result.output
     assert not out.exists()
 
 
 def test_a_headline_set_cannot_hold_an_excluded_suite() -> None:
     with pytest.raises(ValueError, match="excluded"):
-        HeadlineSet(version="3", provisional=False, suites={"positions": "0123456789abcdef"},
-                    reference_models=("a", "b"), protocol="1")
+        HeadlineSet(
+            version="3",
+            provisional=False,
+            suites={"positions": "0123456789abcdef"},
+            reference_models=("a", "b"),
+            protocol="1",
+        )
 
 
 def _run_file(tmp_path: Path, model: str, backend: Backend, *args: str) -> Path:
     """A fake run of `args`, its manifest rewritten to `model` on `backend`."""
     out = tmp_path / f"{model}-{'-'.join(args)}.json"
-    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", *args, "--n", "1",
-                                      "--out", str(out)])
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", *args, "--n", "1", "--out", str(out)]
+    )
     assert result.exit_code == 0, result.output
     loaded = RunResult.load(out)
     manifest = loaded.manifest.model_copy(update={"model_id": model, "backend": backend})
-    out.write_text(loaded.model_copy(update={"manifest": manifest}).model_dump_json(),
-                   encoding="utf-8")
+    out.write_text(
+        loaded.model_copy(update={"manifest": manifest}).model_dump_json(), encoding="utf-8"
+    )
     return out
 
 
@@ -495,10 +556,14 @@ def test_report_names_excluded_suites_a_model_has_no_result_for(tmp_path: Path) 
     out = CliRunner().invoke(app, ["report", str(path)])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()
-    assert ("positions: not run on anthropic, refused by the provider's classifier "
-            "(D13: 27 of 40 on the v2 targets, 4 of 12 on v3)") in lines
-    assert "transforms-easy: not run on anthropic, refused by the provider's classifier " \
+    assert (
+        "positions: not run on anthropic, refused by the provider's classifier "
+        "(D13: 27 of 40 on the v2 targets, 4 of 12 on v3)"
+    ) in lines
+    assert (
+        "transforms-easy: not run on anthropic, refused by the provider's classifier "
         "(D9, R155)" in lines
+    )
 
 
 def test_a_fake_backend_has_no_not_run_lines(tmp_path: Path) -> None:
