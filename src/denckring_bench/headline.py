@@ -230,12 +230,19 @@ def criterion(pooled: list[PooledSuite]) -> list[Verdict]:
 
 def unjudged(pooled: list[PooledSuite]) -> dict[str, str]:
     """The labels `criterion` gives no verdict, each with why: never a headline suite (R155),
-    pooled for one model only, or run under different definitions by different models."""
+    excluded for a provider (R164), run off the protocol (R165), pooled for one model only, or
+    run under different definitions by different models."""
     reasons: dict[str, str] = {}
     for label, suites in _by_label(pooled).items():
         models = sorted({s.model_id for s in suites})
         if never_headline(label):
             reasons[label] = NEVER_HEADLINE_REASON
+        elif backend := next(
+            (b for b in exclusions.load() if exclusions.reason(b, label) is not None), None
+        ):
+            reasons[label] = f"excluded on {backend} (R164)"
+        elif off := sorted({s.model_id for s in suites if s.departures}):
+            reasons[label] = f"run off protocol {PROTOCOL_VERSION} by {', '.join(off)}"
         elif len(models) < 2:
             reasons[label] = (
                 f"pooled for {len(models)} model ({', '.join(models)}); "

@@ -83,13 +83,19 @@ given.
 
 `--backend ollama` runs a model served by a local Ollama server (`--ollama-url`, default
 `http://localhost:11434`) instead: each model's own sampling defaults, the instance's seed as
-`options.seed`, `--max-tokens` as `num_predict` (thinking included) and `--num-ctx` (default
-32768, at least `--max-tokens` + 1024 and at most the model's context length). `--think` turns
-thinking on for a model that reports the capability. `--num-gpu N` sets the layers offloaded to
+`options.seed`, `--max-tokens` as `num_predict` (thinking included; default 32000, run protocol
+1) and `--num-ctx` (default 40960, at least `--max-tokens` + 1024 and at most the model's context
+length). Thinking is on by default for a model that reports the capability; `--no-think` turns it
+off. Replies are streamed. `--num-gpu N` sets the layers offloaded to
 the GPU (unset: the model's own setting; apertus-8b's is 0, CPU only, so pass e.g. `--num-gpu
 99`). `--effort` is Anthropic's only. The manifest records the server version, the model's
 digest, family, size, quantisation and Modelfile `parameters` (its sampling defaults); check that
 nothing else is loaded (`ollama ps`) before a run you mean to time.
+
+`report` prints `protocol 1` for a model whose runs follow the run protocol and `off protocol 1:
+...` with the departures otherwise; from headline version 3 a model's headline needs compliant
+runs. `run` refuses a suite excluded for its provider (`data/exclusions.toml`) unless
+`--allow-excluded` is given, and `report` names the excluded suites a model has no result for.
 
 `--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a
 format message for an answer with no text to check, up to K times, and reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live

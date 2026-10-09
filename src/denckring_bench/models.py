@@ -65,6 +65,7 @@ class SamplingParams(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    #: Not a run's budget: that comes from the protocol (`protocol.toml`, R159) via the CLI.
     max_tokens: int = 16000
     effort: Effort | None = None
 
@@ -259,6 +260,16 @@ DEFAULT_OLLAMA_URL = "http://localhost:11434"
 #: together), the prompt and a turns conversation's history; it fits gpt-oss 20b on a 16 GB GPU
 #: (spec D14). It must not exceed the model's trained context length (`connect` refuses that).
 DEFAULT_NUM_CTX = 40960
+
+
+def _chunk_content(chunk: dict[str, Any]) -> str:
+    """The text one streamed chunk carries (absent: none); anything else is a malformed body."""
+    message = chunk.get("message", {})
+    content = message.get("content", "") if isinstance(message, dict) else None
+    if not isinstance(content, str):
+        raise ModelCallError("malformed body from Ollama /api/chat: chunk message content")
+    return content
+
 
 #: Per-request timeouts. A streamed answer's read timeout is the longest silence between chunks
 #: (not the whole generation); ten minutes without a chunk is a hung server and becomes a
@@ -548,7 +559,7 @@ class OllamaModel:
             raise ModelCallError(
                 "Ollama answer not finished normally (the stream ended without its final chunk)"
             )
-        text = "".join(chunk.get("message", {}).get("content", "") for chunk in chunks)
+        text = "".join(_chunk_content(chunk) for chunk in chunks)
         response = _parse(
             _ChatResponse,
             {**final, "message": {"role": "assistant", "content": text}},

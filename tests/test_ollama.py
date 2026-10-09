@@ -2,7 +2,7 @@
 
 import json
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -487,6 +487,37 @@ def test_a_malformed_stream_line_is_a_model_call_error() -> None:
 
     with pytest.raises(ModelCallError, match="malformed"):
         _model(Server(broken)).complete("p", params=PARAMS, seed=1)
+
+
+@pytest.mark.parametrize(
+    "message", [{"role": "assistant", "content": None}, "oops", ["x"], {"content": 5}]
+)
+def test_a_stream_chunk_with_a_malformed_message_is_a_model_call_error(message: object) -> None:
+    def broken(body: dict[str, Any]) -> httpx.Response:
+        lines = [
+            {"model": THINKER, "message": message, "done": False},
+            {"model": THINKER, "done": True, "done_reason": "stop"},
+        ]
+        return httpx.Response(200, text="".join(json.dumps(line) + "\n" for line in lines))
+
+    with pytest.raises(ModelCallError, match="malformed body from Ollama /api/chat"):
+        _model(Server(broken)).complete("p", params=PARAMS, seed=1)
+
+
+class _StallingStream(httpx.SyncByteStream):
+    """One chunk, then the read timeout that a stalled server would end in."""
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield b'{"message": {"role": "assistant", "content": "a"}, "done": false}\n'
+        raise httpx.ReadTimeout("stalled")
+
+
+def test_a_stalled_stream_is_a_model_call_error() -> None:  # R162
+    def stall(body: dict[str, Any]) -> httpx.Response:
+        return httpx.Response(200, stream=_StallingStream())
+
+    with pytest.raises(ModelCallError, match="ReadTimeout"):
+        _model(Server(stall)).complete("p", params=PARAMS, seed=1)
 
 
 def test_the_stream_waits_at_most_600_seconds_between_chunks() -> None:

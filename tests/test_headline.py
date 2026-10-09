@@ -256,6 +256,25 @@ def test_a_label_pooled_for_one_model_gets_no_verdict() -> None:
     assert unjudged(pooled) == {"t": "pooled for 1 model (a); the criterion needs at least 2"}
 
 
+def test_a_label_with_a_run_off_the_protocol_gets_no_verdict() -> None:  # R165
+    off = _pooled("b", "s", 0.1).model_copy(update={"departures": ("max_tokens 16000, not 32000",)})
+    pooled = [_pooled("a", "s", 0.6), off]
+    assert criterion(pooled) == []
+    assert unjudged(pooled) == {"s": "run off protocol 1 by b"}
+
+
+def test_the_off_protocol_reason_names_every_such_model() -> None:
+    departed = {"departures": ("think off, not on",)}
+    pooled = [_pooled(m, "s", 0.5).model_copy(update=departed) for m in ("b", "a", "b")]
+    assert unjudged(pooled) == {"s": "run off protocol 1 by a, b"}
+
+
+def test_a_label_excluded_on_a_backend_gets_no_verdict() -> None:  # R164
+    pooled = [_pooled("a", "positions", 0.6), _pooled("b", "positions", 0.1)]
+    assert criterion(pooled) == []
+    assert unjudged(pooled) == {"positions": "excluded on anthropic (R164)"}
+
+
 def test_a_label_run_under_different_definitions_gets_no_verdict() -> None:
     other = "fedcba9876543210"
     pooled = [_pooled("a", "s", 0.6), _pooled("b", "s", 0.1, fp=other)]
@@ -370,6 +389,17 @@ def test_report_criterion_prints_one_line_per_label_and_the_skipped(tmp_path: Pa
         re.MULTILINE,
     )
     assert "turns skipped: pooled for 1 model (a); the criterion needs at least 2" in out.output
+
+
+def test_report_criterion_skips_a_suite_run_off_the_protocol(tmp_path: Path) -> None:
+    paths = [
+        _fake_path(tmp_path, 1, "a", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "b", "--suite", "vigilance", "--max-tokens", "16000"),
+    ]
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--criterion"])
+    assert out.exit_code == 0, out.output
+    assert "vigilance skipped: run off protocol 1 by b" in out.output
+    assert "vigilance fingerprint=" not in out.output
 
 
 def test_report_writes_the_headline_beside_the_pooled_suites(tmp_path: Path) -> None:
