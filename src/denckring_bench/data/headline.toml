@@ -6,8 +6,15 @@
 # printed for it: the suite's definition, its manifest less the model's and the per-run fields.
 # A model's result counts toward the headline only under that definition. Version "0" has no
 # suites and no reference models; every later version names at least two reference models.
-version = "0"
+version = "1"
 provisional = true
-reference_models = []
+reference_models = ["gemma4:e4b-it-q4_K_M", "gpt-oss:20b"]
 
+# Version "1" (2026-10-09, R158): the local power runs (seeds 1-3, bench 585b699, denckring
+# 0.4.0); spec D13, "Validation, local power runs".
 [suites]
+chronogram = "f90e96f0688f4981"
+constraints-hard = "5054e8d01e4b4648"
+lipograms = "5a2d59a274708ab9"
+lipograms-length = "9418791c6f7b31dc"
+vigilance = "cf3a5670e0900f66"

@@ -27,7 +27,22 @@ from denckring_bench.upstream import BenchSource
 #: suites never change (spec D13, R158). Append; never rewrite.
 HISTORY: dict[str, dict[str, Any]] = {
     "0": {"version": "0", "provisional": True, "suites": {}, "reference_models": []},
+    "1": {
+        "version": "1",
+        "provisional": True,
+        "suites": {
+            "chronogram": "f90e96f0688f4981",
+            "constraints-hard": "5054e8d01e4b4648",
+            "lipograms": "5a2d59a274708ab9",
+            "lipograms-length": "9418791c6f7b31dc",
+            "vigilance": "cf3a5670e0900f66",
+        },
+        "reference_models": ["gemma4:e4b-it-q4_K_M", "gpt-oss:20b"],
+    },
 }
+
+#: Version "0": chosen nothing, so `report` scores nobody.
+UNCHOSEN_SET = HeadlineSet.model_validate(HISTORY["0"])
 
 #: A suite definition's fingerprint, for pooled suites built by hand.
 FP = "0123456789abcdef"
@@ -105,7 +120,7 @@ def test_bootstrap_depends_on_its_seed_and_refuses_no_resamples() -> None:
 
 
 def test_version_0_has_no_headline() -> None:
-    assert load_set().suites == {}
+    assert UNCHOSEN_SET.suites == {} and UNCHOSEN_SET.reference_models == ()
 
 
 def test_the_shipped_set_is_its_versions_recorded_set() -> None:
@@ -285,7 +300,10 @@ def _fake_path(
     return out
 
 
-def test_report_says_the_headline_is_not_yet_chosen(tmp_path: Path) -> None:
+def test_report_says_the_headline_is_not_yet_chosen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: UNCHOSEN_SET)
     paths = [_fake_path(tmp_path, s, "m", "--suite", "vigilance") for s in (1, 2)]
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
@@ -347,7 +365,19 @@ def test_report_writes_the_headline_beside_the_pooled_suites(tmp_path: Path) -> 
     assert out.exit_code == 0, out.output
     data = json.loads(target.read_text(encoding="utf-8"))
     assert HeadlineSet.model_validate(data["headline_set"]) == load_set()
-    assert data["headlines"] == []  # version "0" scores nobody
+    [written] = data["headlines"]
+    assert written["version"] == HEADLINE_VERSION and written["mean"] is None
+
+
+def test_report_writes_no_headline_under_version_0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: UNCHOSEN_SET)
+    paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
+    target = tmp_path / "pooled.json"
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
+    assert out.exit_code == 0, out.output
+    assert json.loads(target.read_text(encoding="utf-8"))["headlines"] == []
 
 
 def test_report_prints_the_truncation_rate(tmp_path: Path) -> None:

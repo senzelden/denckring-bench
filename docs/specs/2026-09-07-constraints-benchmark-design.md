@@ -1693,6 +1693,48 @@ the Sonnet batch the criterion is applied again with Sonnet as a reference model
 is version "2", not provisional. Until version "1" exists, `report` prints the profile and no
 headline, and with `--criterion` the criterion.
 
+**Validation, local power runs (2026-10-09).** gemma4 e4b (`gemma4:e4b-it-q4_K_M`) and gpt-oss
+20b, both with think, Ollama, seeds 1-3 at the R152 sizes, bench `585b699`, denckring 0.4.0: 60
+runs, all exit 0, each under an 8 GB memory cap. A reboot and a pause interrupted the queue twice;
+it resumed from the same clean commit and reran each interrupted run from its start, so every
+seed pooled. `report runs/power-*.json --criterion`. Strict pass@1 pooled, 95% Wilson interval,
+then the seeds' own values:
+
+| Suite (units per model) | gemma4 e4b | gpt-oss 20b | gpt-oss truncated | Criterion |
+|---|---|---|---|---|
+| Single, easy (132) | 0.621 (0.536-0.699) | 0.856 (0.786-0.906); 0.86/0.82/0.89 | 1 | out: headroom |
+| Single, hard (132) | 0.318 (0.245-0.402) | 0.682 (0.598-0.755); 0.70/0.66/0.68 | 10 | enters |
+| Compose 2 (132) | 0.409 (0.329-0.494) | 0.894 (0.830-0.936) | 0 | out: headroom |
+| Compose 3 (132) | 0.417 (0.336-0.502) | 0.955 (0.904-0.979) | 1 | out: headroom |
+| Lipograms (108) | 0 (0-0.034) | 0.454 (0.363-0.548); 0.39/0.47/0.50 | 14 | enters |
+| Length ladder (108) | 0 (0-0.034) | 0.250 (0.178-0.339); 0.28/0.19/0.28 | 46 | enters |
+| Positions v3 (108) | 0.472 (0.381-0.566) | 0.870 (0.794-0.921) | 0 | out: headroom |
+| Vigilance (108) | 0.037 (0.014-0.091) | 0.648 (0.554-0.732); 0.64/0.58/0.72 | 5 | enters |
+| Chronogram (108) | 0 (0-0.034) | 0.380 (0.294-0.474); 0.47/0.22/0.44 | 20 | enters |
+| Turns, conversations (30) | 0 (0-0.114) | 0 (0-0.114) | 20 of 150 answers | out: floor, separates |
+
+gemma4 truncated nothing. No refusals on either model. Every suite passed the refusal clause;
+each label's runs shared one fingerprint across both models.
+
+Headline version "1" (provisional) is the five suites that entered: chronogram,
+constraints-hard, lipograms, lipograms-length and vigilance, with the fingerprints the criterion
+printed, the two local models as reference models. Under it gemma4 scores 0.071 (0.054-0.089) and
+gpt-oss 0.483 (0.443-0.522).
+
+What the runs say, beside the criterion:
+- gpt-oss's truncation at `num_ctx` 32768 is not rare: 46 of 108 length-ladder answers, 20 of
+  108 chronogram answers and 14 of 108 lipogram answers ran out of context, all counted as
+  failures. Those three scores are partly its context window; the protocol question of roadmap
+  workstream 2 decides whether version "2" keeps them as they are.
+- The seeds spread more than one seed's interval suggests: gpt-oss chronogram 0.47, 0.22 and 0.44.
+- Single, hard enters on the local models alone; Sonnet's one-seed 0.815 on 0.3.1 sits within
+  0.85, near the headroom line, so version "2" may drop it.
+- Positions v3 gives gpt-oss 0.926 on acrostics against 0.815 on telestichs (54 pairs, McNemar
+  p 0.146): the tokenisation gap the v2 targets showed (p 0.0156 on one seed) is smaller with
+  real-word targets and no longer significant.
+- Turns: no conversation passes, but gpt-oss's later turns still avoid the newest letter better
+  than the earlier ones (avoidance ratio 0.841 against 0.737, turns 2-4 pooled).
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-10-07.** Living document: update it when an item lands or a decision is
+**Status as of 2026-10-09.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -32,6 +32,13 @@ pass@1, with pass@1 strict in brackets where it differs. Seed 1 throughout.
 
 apertus-8b and sauerkraut-nemo-12b have results on 0.3.1 only.
 
+**Local power runs (2026-10-09, spec D13 "Validation, local power runs").** gemma4 e4b and
+gpt-oss 20b, seeds 1-3 pooled, about 108-132 units per suite. The criterion (R157) put
+chronogram, single hard, lipograms, length ladder and vigilance into headline version "1"
+(provisional): gemma4 0.071 (0.054-0.089), gpt-oss 0.483 (0.443-0.522). Single easy, compose 2/3
+and positions v3 lack headroom; turns is at the floor. gpt-oss truncates often at `num_ctx` 32768
+(length ladder 46 of 108), which bears on workstream 2's protocol.
+
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
   the length ladder and vigilance. Turns is at the floor for every model.
@@ -55,6 +62,11 @@ this roadmap. Questions to settle at the start of the next session, in one batch
 4. Is English-only acceptable for a first release?
 
 ## Workstreams, in recommended order
+
+Workstreams 1, 3 and 4 are built as spec D13 (R150-R158, plan
+`docs/plans/2026-10-07-power-refusals-headline.md`); local power runs and headline v1 are done.
+Left of them: the Sonnet positions v3 probe (about 12 calls, approved), then the Sonnet power
+batch on the headline candidates (asked for separately), then headline version "2" (R158).
 
 ### 1. Statistical power (cheap, mostly local)
 
