@@ -16,6 +16,7 @@ measured, so a refusal is recorded as a refusal.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -259,10 +260,10 @@ DEFAULT_OLLAMA_URL = "http://localhost:11434"
 #: length (`connect` refuses that); both models of the local runs report at least 65536.
 DEFAULT_NUM_CTX = 32768
 
-#: Per-request timeouts. A local non-streaming call holds the connection until the whole answer
-#: is generated, which on a slow machine can take long for `--max-tokens` 16000; a read past two
-#: hours is a hung server and becomes a recorded `ModelCallError`.
-OLLAMA_TIMEOUT = httpx2.Timeout(connect=10.0, read=7200.0, write=60.0, pool=10.0)
+#: Per-request timeouts. A streamed answer's read timeout is the longest silence between chunks
+#: (not the whole generation); ten minutes without a chunk is a hung server and becomes a
+#: recorded `ModelCallError` (R162).
+OLLAMA_TIMEOUT = httpx2.Timeout(connect=10.0, read=600.0, write=60.0, pool=10.0)
 
 #: `done_reason` to the stop reasons the bench grades on (`truncated` counts `max_tokens`).
 _DONE_REASONS = {"stop": "end_turn", "length": "max_tokens"}
@@ -310,8 +311,47 @@ class OllamaClient:
             raise ModelCallError(f"malformed body from Ollama {path}: not a JSON object")
         return data
 
-    def _send(self, method: str, path: str, body: dict[str, Any] | None) -> httpx2.Response:
-        return self._http.request(method, path, json=body)
+    def post_stream(self, path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
+        """POST `body` and return every NDJSON line of the reply, parsed, in order."""
+        try:
+            response = self._send("POST", path, body, stream=True)
+        except httpx2.HTTPError as exc:
+            raise ModelCallError(f"{type(exc).__name__} from Ollama {path}: {exc}") from exc
+        try:
+            if not response.is_success:
+                try:
+                    response.read()
+                    detail = response.json().get("error")
+                except (ValueError, AttributeError):
+                    detail = None
+                raise ModelCallError(
+                    f"HTTP {response.status_code} from Ollama {path}: "
+                    f"{detail or response.text[:200]}"
+                )
+            chunks: list[dict[str, Any]] = []
+            for line in response.iter_lines():
+                if not line.strip():
+                    continue
+                try:
+                    chunk = json.loads(line)
+                except ValueError as exc:
+                    raise ModelCallError(f"malformed body from Ollama {path}: {exc}") from exc
+                if not isinstance(chunk, dict):
+                    raise ModelCallError(f"malformed body from Ollama {path}: not a JSON object")
+                if "error" in chunk:
+                    raise ModelCallError(f"error from Ollama {path}: {chunk['error']}")
+                chunks.append(chunk)
+            return chunks
+        except httpx2.HTTPError as exc:
+            raise ModelCallError(f"{type(exc).__name__} from Ollama {path}: {exc}") from exc
+        finally:
+            response.close()
+
+    def _send(
+        self, method: str, path: str, body: dict[str, Any] | None, *, stream: bool = False
+    ) -> httpx2.Response:
+        request = self._http.build_request(method, path, json=body)
+        return self._http.send(request, stream=stream)
 
 
 class OllamaSetupError(ValueError):
@@ -390,7 +430,8 @@ class OllamaModel:
     `options.num_predict` (`max_tokens`, which bounds thinking and answer together),
     `options.num_ctx` and, if set, `options.num_gpu` (R59). Thinking
     (R58): `think` is sent to a model with the `thinking` capability, as `info.think` says; its
-    thinking text is neither graded nor replayed. Requests are not streamed.
+    thinking text is neither graded nor replayed. Requests are streamed (R162); Ollama
+    0.24.0's non-streamed reply lost its end on some long gpt-oss generations (spec D14).
 
     A `done_reason` other than `stop` or `length`, an unfinished answer, and an answer that
     filled `num_ctx` (Ollama would have shifted the context, dropping the conversation's start)
@@ -494,15 +535,25 @@ class OllamaModel:
         body: dict[str, Any] = {
             "model": self.id,
             "messages": messages,
-            "stream": False,
+            "stream": True,
             "options": options,
         }
         if self.info.think is not None:
             body["think"] = self.info.think
         start = time.perf_counter()
-        data = self._client.post("/api/chat", body)
+        chunks = self._client.post_stream("/api/chat", body)
         latency = time.perf_counter() - start
-        response = _parse(_ChatResponse, data, "/api/chat")
+        final = chunks[-1] if chunks and chunks[-1].get("done") is True else None
+        if final is None:
+            raise ModelCallError(
+                "Ollama answer not finished normally (the stream ended without its final chunk)"
+            )
+        text = "".join(chunk.get("message", {}).get("content", "") for chunk in chunks)
+        response = _parse(
+            _ChatResponse,
+            {**final, "message": {"role": "assistant", "content": text}},
+            "/api/chat",
+        )
         stop_reason = _DONE_REASONS.get(response.done_reason or "")
         if not response.done or stop_reason is None:
             raise ModelCallError(

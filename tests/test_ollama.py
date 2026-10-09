@@ -17,6 +17,7 @@ from denckring_bench.manifest import RunResult
 from denckring_bench.mint import from_fixture, mint, mintable_pool
 from denckring_bench.models import (
     DEFAULT_NUM_CTX,
+    OLLAMA_TIMEOUT,
     FakeModel,
     ModelCallError,
     OllamaClient,
@@ -117,6 +118,39 @@ def _chat(
 Handler = Callable[[dict[str, Any]], httpx.Response]
 
 
+def _ndjson(chat: dict[str, Any], pieces: int = 3) -> httpx.Response:
+    """`chat` as the 0.24.0 server streams it: the content in `pieces` chunks with `done`
+    false (thinking first, as its own chunk), then a final chunk with `done` and the counts and
+    an empty content. A `done` false `chat` streams no final chunk."""
+    message = chat.get("message", {})
+    lines: list[dict[str, Any]] = []
+    base = {"model": chat.get("model"), "created_at": chat.get("created_at")}
+    if message.get("thinking"):
+        lines.append(
+            {
+                **base,
+                "message": {"role": "assistant", "content": "", "thinking": message["thinking"]},
+                "done": False,
+            }
+        )
+    content = message.get("content", "")
+    step = max(1, -(-len(content) // pieces))
+    for i in range(0, len(content), step):
+        lines.append(
+            {
+                **base,
+                "message": {"role": "assistant", "content": content[i : i + step]},
+                "done": False,
+            }
+        )
+    if chat.get("done", True):
+        final = {k: v for k, v in chat.items() if k != "message"}
+        final["message"] = {"role": "assistant", "content": ""}
+        lines.append(final)
+    body = "".join(json.dumps(line) + "\n" for line in lines)
+    return httpx.Response(200, text=body, headers={"content-type": "application/x-ndjson"})
+
+
 class Server:
     """A fake Ollama server: answers the setup endpoints, and `/api/chat` with `chat`."""
 
@@ -148,7 +182,10 @@ class Server:
         self.chats.append(body)
         if callable(self._chat):
             return self._chat(body)
-        return httpx.Response(200, json=self._chat[min(len(self.chats), len(self._chat)) - 1])
+        chat = self._chat[min(len(self.chats), len(self._chat)) - 1]
+        if body.get("stream"):
+            return _ndjson(chat)
+        return httpx.Response(200, json=chat)
 
     def client(self) -> OllamaClient:
         return OllamaClient("http://ollama.test", transport=httpx.MockTransport(self.handle))
@@ -250,7 +287,7 @@ def test_request_shape_sets_only_seed_num_predict_and_num_ctx() -> None:
     _model(server, num_ctx=8192).complete("Say hi", params=SamplingParams(max_tokens=123), seed=7)
     (body,) = server.chats
     assert body["model"] == THINKER
-    assert body["stream"] is False
+    assert body["stream"] is True
     assert body["messages"] == [{"role": "user", "content": "Say hi"}]
     # The model's own sampling defaults: no temperature, top_p, top_k or anything else.
     assert body["options"] == {"seed": 7, "num_predict": 123, "num_ctx": 8192}
@@ -403,7 +440,7 @@ def _failing(response: httpx.Response) -> Server:
         (_failing(httpx.Response(502, text="<html>bad gateway</html>")), "HTTP 502 .*bad gateway"),
         (_failing(httpx.Response(200, text="{not json")), "malformed body"),
         (_failing(httpx.Response(200, json=[1, 2])), "not a JSON object"),
-        (_failing(httpx.Response(200, json={"model": THINKER, "done": True})), "malformed"),
+        (_failing(httpx.Response(200, json={"model": THINKER, "done": True})), "not finished"),
         (_failing(httpx.Response(200, json=_chat(eval_count="16"))), "malformed"),
         (_failing(httpx.Response(200, json=_chat(done=False))), "not finished"),
         (_failing(httpx.Response(200, json=_chat(done_reason="unload"))), "not finished"),
@@ -412,6 +449,48 @@ def _failing(response: httpx.Response) -> Server:
 def test_a_failed_or_malformed_answer_is_a_model_call_error(server: Server, match: str) -> None:
     with pytest.raises(ModelCallError, match=match):
         _model(server).complete("p", params=PARAMS, seed=1)
+
+
+def test_a_chat_is_streamed_and_assembled() -> None:
+    server = Server([_chat("```\nhello world\n```", eval_count=16)])
+    completion = _model(server).complete("p", params=PARAMS, seed=1)
+    assert server.chats[-1]["stream"] is True
+    assert completion.text == "```\nhello world\n```"
+    assert completion.stop_reason == "end_turn" and completion.output_tokens == 16
+
+
+def test_a_stream_without_its_final_chunk_is_a_model_call_error() -> None:
+    server = Server([_chat(done=False)])
+    with pytest.raises(ModelCallError, match="not finished"):
+        _model(server).complete("p", params=PARAMS, seed=1)
+
+
+def test_an_error_line_in_the_stream_is_a_model_call_error() -> None:
+    def broken(body: dict[str, Any]) -> httpx.Response:
+        text = (
+            json.dumps(
+                {"model": THINKER, "message": {"role": "assistant", "content": "a"}, "done": False}
+            )
+            + "\n"
+            + json.dumps({"error": "runner died"})
+            + "\n"
+        )
+        return httpx.Response(200, text=text)
+
+    with pytest.raises(ModelCallError, match="runner died"):
+        _model(Server(broken)).complete("p", params=PARAMS, seed=1)
+
+
+def test_a_malformed_stream_line_is_a_model_call_error() -> None:
+    def broken(body: dict[str, Any]) -> httpx.Response:
+        return httpx.Response(200, text="{not json\n")
+
+    with pytest.raises(ModelCallError, match="malformed"):
+        _model(Server(broken)).complete("p", params=PARAMS, seed=1)
+
+
+def test_the_stream_waits_at_most_600_seconds_between_chunks() -> None:
+    assert OLLAMA_TIMEOUT.read == 600.0
 
 
 def test_a_transport_error_is_a_model_call_error() -> None:

@@ -33,11 +33,16 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
         return _real_send(self, messages, params)
 
     def guarded_ollama(
-        self: OllamaClient, method: str, path: str, body: dict[str, Any] | None
+        self: OllamaClient,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        *,
+        stream: bool = False,
     ) -> httpx2.Response:
         if not isinstance(self._transport, httpx2.MockTransport):
             pytest.fail(f"test reached the network: OllamaClient._send {method} {path}")
-        return _real_ollama_send(self, method, path, body)
+        return _real_ollama_send(self, method, path, body, stream=stream)
 
     monkeypatch.setattr(AnthropicModel, "_send", guarded)
     monkeypatch.setattr(OllamaClient, "_send", guarded_ollama)
