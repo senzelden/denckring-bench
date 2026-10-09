@@ -56,17 +56,20 @@ Findings worth carrying forward, all on one seed and so provisional:
 - gpt-oss is level with Sonnet and Opus on letter avoidance, and loses its long answers to the
   context window (8 of 20 length-ladder answers truncated).
 
-## Decision needed first (the user's)
+## Decisions taken (the user's, 2026-10-09)
 
-**The spec says "Not a leaderboard. Publishing numbers about named models is a separate decision
-… taken later or not at all."** Workstreams 1 to 4 hold either way. Workstreams 5 to 7 matter only
-if that decision is reversed, and reversing it is an amendment to the spec, not a side effect of
-this roadmap. Questions to settle at the start of the next session, in one batch:
-
-1. Public benchmark with named-model results, a public tool without results, or private?
-2. Budget for paid runs (workstream 2), and which providers' keys are available.
-3. Redesign transforms and positions for refusal-prone APIs, or exclude them per provider?
-4. Is English-only acceptable for a first release?
+1. **A public tool first, without model results.** Code, suites and frozen instances are released
+   so others can run the bench; the spec's "Not a leaderboard" stands, and publishing numbers
+   about named models stays a separate, later decision. Workstreams 5 (checker evidence), 6
+   (frozen instances; no held-out split yet) and 7 (release) apply; the checker audit comes
+   before any release.
+2. **The full model matrix.** Anthropic (Opus on the headline suites), at least one OpenAI and
+   one Google model, and strong open-weight models. Each provider gets a backend and a key in
+   `pass`; every paid run still needs the user's yes.
+3. **Refused suites are excluded per provider.** Positions stays as v3 and is reported as not run
+   on a provider that refuses it (as transforms already are, R155); no 40-letter variant.
+4. **German before the first release.** A German template set with its guards, suites and runs
+   lands before anything is published.
 
 ## Workstreams, in recommended order
 
