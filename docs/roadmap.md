@@ -39,6 +39,13 @@ chronogram, single hard, lipograms, length ladder and vigilance into headline ve
 and positions v3 lack headroom; turns is at the floor. gpt-oss truncates often at `num_ctx` 32768
 (length ladder 46 of 108), which bears on workstream 2's protocol.
 
+**Sonnet power batch and headline v2 (2026-10-09, spec D13 "Validation, Sonnet power batch").**
+Sonnet 5.5 on the five suites, seeds 1-3: single hard 0.727, lipograms 0.176, length ladder
+0.269, vigilance 0.278, chronogram 0.667, refusal rate at most 0.037. The criterion keeps the same
+five suites; headline version "2" (fixed, three reference models): gpt-oss 0.483 (0.443-0.522),
+Sonnet 0.423 (0.387-0.459), gemma4 0.071 (0.054-0.089). Sonnet's positions v3 probe was still
+refused 4 of 12 times (all at 60 letters).
+
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
   the length ladder and vigilance. Turns is at the floor for every model.
@@ -64,9 +71,10 @@ this roadmap. Questions to settle at the start of the next session, in one batch
 ## Workstreams, in recommended order
 
 Workstreams 1, 3 and 4 are built as spec D13 (R150-R158, plan
-`docs/plans/2026-10-07-power-refusals-headline.md`); local power runs and headline v1 are done.
-Left of them: the Sonnet positions v3 probe (about 12 calls, approved), then the Sonnet power
-batch on the headline candidates (asked for separately), then headline version "2" (R158).
+`docs/plans/2026-10-07-power-refusals-headline.md`) and done through headline version "2". Left
+of them: the protocol question behind gpt-oss's truncations (workstream 2), a refusal-proof
+positions variant (40-letter targets, not built), and the deferred split of instance from
+sampling noise (R151).
 
 ### 1. Statistical power (cheap, mostly local)
 

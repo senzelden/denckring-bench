@@ -1744,6 +1744,35 @@ fails R157's refusal clause on the Anthropic API, besides lacking headroom on th
 it stays out of the Sonnet batch. A 40-letter-only variant might clear the classifier; it is not
 built.
 
+**Validation, Sonnet power batch (2026-10-09).** Sonnet 5.5 (effort high, `--max-tokens 32000`)
+on the five version "1" suites, seeds 1-3 at the R152 sizes, bench `fbc76a0`: 564 calls, approved
+by the user. The API credit ran out after two runs; the 13 runs that had any failed call were set
+aside whole and rerun from the same commit after a top-up, and every pooled output has no call
+error. (A run exits 0 when its calls fail; the batch script now checks each output for API
+errors.) Strict pass@1 pooled, 95% Wilson interval, the seeds' values; gpt-oss and gemma4 as above:
+
+| Suite (units) | Sonnet 5.5 | refusal rate | gpt-oss 20b | gemma4 e4b |
+|---|---|---|---|---|
+| Single, hard (132) | 0.727 (0.646-0.796); 0.75/0.70/0.73 | 0.008 | 0.682 | 0.318 |
+| Lipograms (108) | 0.176 (0.116-0.258); 0.28/0.17/0.08 | 0 | 0.454 | 0 |
+| Length ladder (108) | 0.269 (0.194-0.359); 0.19/0.25/0.36 | 0 | 0.250 | 0 |
+| Vigilance (108) | 0.278 (0.202-0.369); 0.28/0.25/0.31 | 0.037 | 0.648 | 0.037 |
+| Chronogram (108) | 0.667 (0.573-0.748); 0.75/0.69/0.56 | 0 | 0.380 | 0 |
+
+Sonnet truncated nothing. Each label's fingerprint is the same across the three models. The
+criterion with Sonnet as a third reference model enters the same five suites, so headline version
+"2" (not provisional) keeps version "1"'s suites and fingerprints and names all three reference
+models. The suites the Sonnet batch left out could not enter: single easy, compose 2 and 3 and
+positions already fail headroom on gpt-oss alone, positions also fails the refusal clause on
+Sonnet (probe above), and turns had Sonnet at 0 of 5 conversations on seed 1.
+
+Headline version "2": gpt-oss 0.483 (0.443-0.522), Sonnet 0.423 (0.387-0.459), gemma4 0.071
+(0.054-0.089). gpt-oss and Sonnet's intervals overlap; the profile separates them: Sonnet leads
+on chronogram (0.667 against 0.380) and is level on single hard and the length ladder, while
+gpt-oss leads on lipograms (0.454 against 0.176) and vigilance (0.648 against 0.278). gpt-oss's
+truncations (above) count against it on three of the five suites, so its headline is if anything
+understated under this protocol.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
