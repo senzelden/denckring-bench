@@ -1773,6 +1773,81 @@ gpt-oss leads on lipograms (0.454 against 0.176) and vigilance (0.648 against 0.
 truncations (above) count against it on three of the five suites, so its headline is if anything
 understated under this protocol.
 
+### D14. A run protocol and per-provider exclusions (added 2026-10-09)
+
+The headline of D13 compared gpt-oss and gemma4 at `--max-tokens` 16000 (the bench's default)
+with Sonnet at 32000, and nothing said so: a suite's fingerprint leaves the sampling out
+(`pooling.MODEL_FIELDS`), rightly, since it describes the suite and not the model's settings.
+Decisions taken by the user on 2026-10-09: one output budget of 32000 for every model; a free
+local probe before deciding on gpt-oss's long thinking; the headline counts a model's result only
+under the protocol; both local reference models rerun under it. Also decided that day (roadmap,
+"Decisions taken"): a suite a provider refuses is excluded for that provider, not redesigned.
+
+**Validation, budget probe (2026-10-09).** 20 of gpt-oss's 116 answers truncated at 16000 tokens
+in the power runs (stratified over suites, turns left out), resent at `num_predict` 32000 and
+`num_ctx` 40960 with the same call seed: 17 finished (9 of them past 16000 tokens), 1 thought
+through all 32000 tokens without an answer, and 2 came back `done=false` with no stop reason
+and no counts, after 11 and 64 seconds. The same two calls streamed (`stream: true`) finished
+normally, with an answer, every time tried: Ollama 0.24.0's non-streamed reply loses its end
+on some long gpt-oss generations. That failure is the power runs' 44 gpt-oss records with
+"Ollama answer not finished normally"; gemma4 has none.
+
+**The protocol (R159).** Protocol version "1" (`src/denckring_bench/data/protocol.toml`,
+`protocol.PROTOCOL_VERSION`) fixes what a model is run at: `max_tokens` 32000, thinking and
+answer together, on every backend; on Anthropic, `effort` "high"; on Ollama, `think` on for a
+model that reports the thinking capability, and a `num_ctx` of at least `max_tokens` plus
+`PROMPT_RESERVE` (so the context cannot fill before the budget ends). The run defaults become the
+protocol's: `--max-tokens` 32000, `DEFAULT_NUM_CTX` 40960 (prompt and turns' history beside
+32000, and it fits gpt-oss on a 16 GB GPU), and `--think` on by default for a model that can
+think (`--no-think` turns it off; a model without the capability is never sent `think`). Another
+provider's rule is added with its backend, as a new protocol version. `num_gpu` and the Ollama
+URL are the machine's and not part of it.
+
+**Compliance is read from the manifest (R160).** `protocol.departures(manifest)` lists how a
+run's recorded settings differ from the protocol (`sampling.max_tokens`, `sampling.effort`,
+`backend.ollama.think` against its `capabilities`, `backend.ollama.num_ctx`); a run complies when
+the list is empty. Nothing new is recorded, so a run made before the protocol existed complies
+if its settings do: the Sonnet power batch (32000, "high") does; the local power runs (16000) do
+not. A fake run complies on its sampling alone.
+
+**The headline is bound to a protocol (R161).** A headline set gains `protocol`, required from
+version "3" on (versions "0" to "2" stay as recorded, unbound). A model's headline is printed
+only when every run pooled into each headline suite complies; otherwise the report names the
+suites run off the protocol, as it names missing and mismatched ones, and gives no number.
+`report` prints each pooled suite's compliance beside its refusal and truncation rates (`protocol
+1` or `off protocol 1: max_tokens 16000, not 32000`). Off-protocol runs still pool and print as a
+profile.
+
+**Ollama streams (R162).** `OllamaModel` sends `stream: true` and assembles the answer from the
+chunks: the content concatenated, the stop reason and token counts from the final chunk (the one
+with `done` true). A stream that ends without that chunk is a `ModelCallError`, as before. The
+read timeout becomes the longest silence between chunks (600 s), not the whole answer's time.
+Results made non-streamed and streamed are the same measurement; the 44 failed gpt-oss calls of
+the power runs were the server's, not the model's.
+
+**Thinking without an answer is truncation (R163).** A call that spends its whole budget
+thinking ends with stop reason `max_tokens` and no text: it is counted as truncated, as now,
+and fails like any answer that is not there. The protocol's budget is not raised for a model that
+does this; 1 of the probe's 20 did.
+
+**Per-provider exclusions (R164).** `src/denckring_bench/data/exclusions.toml` lists, per
+backend, the suite labels that provider's classifier refuses, each with its reason: on
+`anthropic`, `positions` (D13: 27 of 40 refused on the v2 targets, 4 of 12 on v3) and
+`transforms-easy` and `transforms-hard` (D9, R155). `run` refuses an excluded suite on that
+backend unless `--allow-excluded` is given (a probe); the run is then an ordinary run. `report`
+lists, for each model, the excluded suites it has no result for, with the reason ("positions: not
+run on anthropic, refused by the provider's classifier (D13)"). No headline set may contain a
+suite excluded on any backend (`HeadlineSet` refuses it); the criterion's refusal clause stays as
+the evidence that put a suite on the list.
+
+**Reruns and headline version "3" (R165).** gemma4 and gpt-oss rerun under protocol "1", seeds
+1-3, on the five headline suites and turns (the only suite left out whose clause, the floor, a
+larger budget could change; single easy, compose 2 and 3 and positions failed headroom, which a
+larger budget can only fail harder). Sonnet's power batch complies as recorded and is not rerun.
+The criterion is applied to the protocol runs of the three reference models; version "3" records
+the suites it enters, their fingerprints, the three reference models and `protocol = "1"`, not
+provisional.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
