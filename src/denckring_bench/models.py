@@ -35,6 +35,11 @@ Effort = Literal["low", "medium", "high", "xhigh", "max"]
 #: errors across a run of hundreds of calls.
 MAX_RETRIES = 6
 
+#: What a call's error says when Ollama ended its stream without the final chunk (R162): the
+#: server stopped the answer, not the model. Such a call counts as a failure, and
+#: `Aggregates.server_stop_rate` reads this text to label it (ruling R166).
+SERVER_STOP = "the stream ended without its final chunk"
+
 
 class ModelCallError(Exception):
     """A model call failed in transport or at the provider, not in this repository's code.
@@ -556,9 +561,7 @@ class OllamaModel:
         latency = time.perf_counter() - start
         final = chunks[-1] if chunks and chunks[-1].get("done") is True else None
         if final is None:
-            raise ModelCallError(
-                "Ollama answer not finished normally (the stream ended without its final chunk)"
-            )
+            raise ModelCallError(f"Ollama answer not finished normally ({SERVER_STOP})")
         text = "".join(_chunk_content(chunk) for chunk in chunks)
         response = _parse(
             _ChatResponse,

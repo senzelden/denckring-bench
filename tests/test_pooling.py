@@ -205,6 +205,7 @@ def test_report_prints_the_pooled_line_and_the_suites_summary(tmp_path: Path) ->
     assert lines[0] == f"model={pooled.model_id}"
     assert lines[1].startswith(f"vigilance seeds=1,2 units={len(pooled.units)} strict=")
     assert "per seed: 1=" in lines[1] and "refusal rate=" in lines[1]
+    assert "stopped by server=" in lines[1]
     assert "truncated=" in lines[1]
     assert any(line.startswith("pass@1 95% Wilson interval=") for line in lines[2:])
 

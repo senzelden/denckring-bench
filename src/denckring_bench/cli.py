@@ -956,7 +956,8 @@ def _summary(result: RunResult, path: Path) -> None:
         + f"instances={agg.instances} scored={agg.scored} pass@1={_pct(agg.pass_at_1)} "
         f"pass@1 strict={_pct(agg.pass_at_1_strict)} score@1={_pct(agg.score_at_1)} "
         f"extraction failure rate={_pct(agg.extraction_failure_rate)} "
-        f"refusal rate={_pct(agg.refusal_rate)} truncated={agg.truncated}"
+        f"refusal rate={_pct(agg.refusal_rate)} "
+        f"stopped by server={_pct(agg.server_stop_rate)} truncated={agg.truncated}"
     )
     if _has_length_rule(result.manifest):
         by_length = " ".join(
@@ -1006,6 +1007,7 @@ def _pooled_line(pooled: PooledSuite) -> str:
         f"{pooled.label} seeds={','.join(map(str, pooled.seeds))} units={len(pooled.units)} "
         f"strict={_pct(pooled.strict)} ({_pct(pooled.strict_low)}-{_pct(pooled.strict_high)}) "
         f"per seed: {per_seed} refusal rate={_pct(agg.refusal_rate)} "
+        f"stopped by server={_pct(agg.server_stop_rate)} "
         f"truncated={agg.truncated}/{agg.instances} "
         f"({_pct(agg.truncated / agg.instances if agg.instances else None)})"
         f"{protocol}"

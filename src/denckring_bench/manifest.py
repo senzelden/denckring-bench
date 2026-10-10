@@ -130,7 +130,7 @@ from denckring_bench.lipograms import (
     ladder_of,
 )
 from denckring_bench.mint import Instance
-from denckring_bench.models import Backend, Completion, SamplingParams
+from denckring_bench.models import SERVER_STOP, Backend, Completion, SamplingParams
 from denckring_bench.prompts import FeedbackMode
 from denckring_bench.stats import mcnemar_exact_p, wilson_interval
 from denckring_bench.taxonomy import UNCLASSIFIED, failure_class
@@ -1324,6 +1324,9 @@ class Aggregates(BaseModel):
     #: `refused / instances` (spec D13, R153): how much of a strict score is the provider's
     #: classifier. Refusals still count in `extraction_failure_rate`.
     refusal_rate: float | None = None
+    #: Instances whose call the server stopped (`models.SERVER_STOP` in the error) over
+    #: instances (spec D14, R166): still model errors and failed instances, labelled apart.
+    server_stop_rate: float | None = None
     #: Headline: over scored instances only.
     pass_at_1: float | None
     score_at_1: float | None
@@ -1512,6 +1515,9 @@ class Aggregates(BaseModel):
             error=errors,
             extraction_failure_rate=_rate(sum(statuses[s] for s in _FAILED) + errors, len(records)),
             refusal_rate=_rate(statuses["refused"], len(records)),
+            server_stop_rate=_rate(
+                sum(r.error is not None and SERVER_STOP in r.error for r in records), len(records)
+            ),
             pass_at_1=overall.pass_at_1,
             score_at_1=overall.score_at_1,
             pass_at_1_strict=overall.pass_at_1_strict,
@@ -1701,6 +1707,7 @@ def run_provenance(records: Iterable[InstanceRecord]) -> dict[str, Any] | None:
 RECOMPUTED: frozenset[str] = frozenset(
     {
         "refusal_rate",
+        "server_stop_rate",
         "repair_at_k_strict",
         "failure_classes",
         "checker_pass_at_1",
