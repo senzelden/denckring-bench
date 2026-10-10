@@ -94,7 +94,9 @@ nothing else is loaded (`ollama ps`) before a run you mean to time.
 
 `report` prints `protocol 1` for a model whose runs follow the run protocol and `off protocol 1:
 ...` with the departures otherwise; from headline version 3 a model's headline needs compliant
-runs. `run` refuses a suite excluded for its provider (`data/exclusions.toml`) unless
+runs. Beside the refusal rate, `run` and `report` print the share of calls stopped by the server
+(`stopped by server=`: an Ollama stream that ended without its final chunk, counted as a
+failure). `run` refuses a suite excluded for its provider (`data/exclusions.toml`) unless
 `--allow-excluded` is given, and `report` names the excluded suites a model has no result for.
 
 `--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a

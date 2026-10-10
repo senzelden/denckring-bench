@@ -1848,6 +1848,52 @@ The criterion is applied to the protocol runs of the three reference models; ver
 the suites it enters, their fingerprints, the three reference models and `protocol = "1"`, not
 provisional.
 
+**A call the server stopped is a failure, labelled (R166).** Streaming did not end every lost
+reply. When gpt-oss types a long run of one repeated token in its thinking (counting out a
+chronogram's numerals as "i i i i ..."), Ollama 0.24.0 ends the stream mid-run, with no final
+chunk and no error; the same call seed does it again on every retry, so it is a reply the
+server cannot finish, not a transient fault. Decided by the user on 2026-10-10: such a call stays
+a model error and a failed instance, as R162 records it, and is labelled. `models.SERVER_STOP` is
+the text its error carries, and `Aggregates.server_stop_rate` is the instances whose error
+contains it over instances, recomputed for results written before it. `run` and `report` print it
+beside the refusal rate (`stopped by server=0.343`). It enters no criterion clause; it says how
+much of a strict score is the server's.
+
+**Validation, protocol runs (2026-10-10).** gemma4 and gpt-oss under protocol "1", seeds 1-3 at
+the R152 sizes, bench `df95e63`, denckring 0.4.0, on the five headline suites and turns
+(`runs/power-local-p1.sh`). Every pooled line reads `protocol 1`; so do Sonnet's power runs.
+`report runs/p1-*-seed?.json runs/power-sonnet-*-seed?.json --criterion`. Strict pass@1 pooled,
+95% Wilson interval, the seeds' values; in brackets gpt-oss's 16000-token power runs (D13):
+
+| Suite (units) | gpt-oss 20b | truncated | stopped by server | gemma4 e4b | Criterion |
+|---|---|---|---|---|---|
+| Single, hard (132) | 0.735 (0.654-0.803); 0.73/0.75/0.73 [0.682] | 3 [10] | 5 | 0.318 | enters |
+| Lipograms (108) | 0.556 (0.462-0.646); 0.58/0.58/0.50 [0.454] | 0 [14] | 0 | 0 | enters |
+| Length ladder (108) | 0.222 (0.154-0.309); 0.22/0.25/0.19 [0.250] | 15 [46] | 0 | 0 | enters |
+| Vigilance (108) | 0.731 (0.641-0.806); 0.67/0.69/0.83 [0.648] | 2 [5] | 0 | 0.028 | enters |
+| Chronogram (108) | 0.389 (0.302-0.483); 0.39/0.50/0.28 [0.380] | 4 [20] | 37 | 0 | enters |
+| Turns, conversations (30) | 0 (0-0.114) [0] | 4 of 150 [20] | 0 | 0 | out: floor, separates |
+
+gemma4 truncated nothing and the server stopped none of its calls; its scores are within a few
+units of its power runs. No refusals on either local model. Each label's fingerprint is the one
+of version "2", across all three models. The criterion enters the same five suites, so headline
+version "3" keeps version "2"'s suites and fingerprints, names the three reference models and
+binds them to `protocol = "1"`.
+
+Headline version "3": gpt-oss 0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069
+(0.052-0.087). gpt-oss's intervals no longer overlap Sonnet's.
+
+What the runs say, beside the criterion:
+- The larger budget cut gpt-oss's truncations from 95 to 24 on the five suites and raised its
+  lipogram score by 0.10. The length ladder did not rise (0.222 against 0.250): all 15 of its
+  truncations are at the 600-word rung (15 of 27 calls there), and its 150- and 300-word rungs,
+  which truncated nothing, pass 0.111 and 0.148, so those fail on the letters, not the budget.
+- 37 of gpt-oss's 108 chronogram calls were stopped by the server (9, 12 and 16 over the seeds),
+  more than half of its 66 failures there. Of the 68 answers scored, 42 passed (0.618); its
+  chronogram score, and through it the headline, is understated by the server.
+- The 5 server stops on single hard are 1, 1 and 3 over the seeds; the first two did not recur
+  when resent on 2026-10-10, the seed-3 three were not resent. All count as failures.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

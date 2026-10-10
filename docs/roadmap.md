@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-10-09.** Living document: update it when an item lands or a decision is
+**Status as of 2026-10-11.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -46,6 +46,15 @@ five suites; headline version "2" (fixed, three reference models): gpt-oss 0.483
 Sonnet 0.423 (0.387-0.459), gemma4 0.071 (0.054-0.089). Sonnet's positions v3 probe was still
 refused 4 of 12 times (all at 60 letters).
 
+**Run protocol and headline v3 (2026-10-11, spec D14).** Protocol "1": 32000 output tokens for
+every model, effort high on Anthropic, think on and `num_ctx` 40960 on Ollama, Ollama streamed;
+suites a provider refuses are excluded for it (R164). gemma4 and gpt-oss rerun under it, seeds
+1-3: gpt-oss's truncations on the five suites fell from 95 to 24, its lipograms rose to 0.556, and
+37 of its 108 chronogram calls were stopped by the Ollama server (counted as failures, reported
+as "stopped by server", R166). The criterion keeps the same five suites; headline version "3"
+(bound to protocol "1"): gpt-oss 0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069
+(0.052-0.087).
+
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
   the length ladder and vigilance. Turns is at the floor for every model.
@@ -74,10 +83,11 @@ Findings worth carrying forward, all on one seed and so provisional:
 ## Workstreams, in recommended order
 
 Workstreams 1, 3 and 4 are built as spec D13 (R150-R158, plan
-`docs/plans/2026-10-07-power-refusals-headline.md`) and done through headline version "2". Left
-of them: the protocol question behind gpt-oss's truncations (workstream 2), a refusal-proof
-positions variant (40-letter targets, not built), and the deferred split of instance from
-sampling noise (R151).
+`docs/plans/2026-10-07-power-refusals-headline.md`) and done through headline version "2"; the
+protocol of workstream 2 and the per-provider exclusions of workstream 3 are built as D14
+(`docs/plans/2026-10-09-protocol-exclusions.md`), with headline version "3". Left of them: the
+deferred split of instance from sampling noise (R151), and the Ollama server stops on gpt-oss's
+chronograms (R166), which a later Ollama release may end.
 
 ### 1. Statistical power (cheap, mostly local)
 
@@ -97,8 +107,8 @@ sampling noise (R151).
   gpt-oss hard, compose and transforms.
 - Add models beyond Anthropic and small local ones: at least one OpenAI and one Google model, and
   strong open-weight models (for example Qwen and DeepSeek). Needs a backend per provider.
-- Fix one published protocol per model class: output-token budget, context size, thinking on or
-  off, effort. Truncation must be rare under it (gpt-oss at `num_ctx` 32768 was not).
+- ~~Fix one published protocol per model class~~: built as protocol "1" (spec D14, R159-R163);
+  a new provider's rule is a new protocol version, added with its backend.
 - Record and report tokens and cost per run.
 
 ### 3. Refusal-proof task design

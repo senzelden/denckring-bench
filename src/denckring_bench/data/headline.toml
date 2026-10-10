@@ -7,13 +7,15 @@
 # A model's result counts toward the headline only under that definition. Version "0" has no
 # suites and no reference models; every later version names at least two reference models.
 # From version 3, `protocol` names the run protocol (spec D14, R161) every headline run must comply with.
-version = "2"
+version = "3"
 provisional = false
+protocol = "1"
 reference_models = ["claude-sonnet-5-5", "gemma4:e4b-it-q4_K_M", "gpt-oss:20b"]
 
-# Version "2" (2026-10-09, R158): the criterion again with Sonnet 5.5 as a reference model
-# (seeds 1-3, bench fbc76a0, denckring 0.4.0); the same five suites as version "1", which the two
-# local models chose. Spec D13, "Validation, Sonnet power batch".
+# Version "3" (2026-10-11, R165): the criterion on runs under protocol 1 (spec D14): both local
+# models rerun under it (seeds 1-3, bench df95e63, denckring 0.4.0) with Sonnet 5.5's power batch
+# (fbc76a0); the same five suites, under the same fingerprints, as version "2". Spec D14,
+# "Validation, protocol runs".
 [suites]
 chronogram = "f90e96f0688f4981"
 constraints-hard = "5054e8d01e4b4648"
