@@ -103,7 +103,7 @@ def test_the_pooled_strict_rate_is_over_every_seeds_units(tmp_path: Path) -> Non
     )
     assert pooled.units == units
     assert pooled.strict == sum(units) / len(units)
-    assert (pooled.strict_low, pooled.strict_high) == wilson_interval(sum(units), len(units))
+    assert (pooled.strict_low, pooled.strict_high) == wilson_interval(int(sum(units)), len(units))
     assert pooled.per_seed_strict == {
         1: a.aggregates.pass_at_1_strict,
         2: b.aggregates.pass_at_1_strict,

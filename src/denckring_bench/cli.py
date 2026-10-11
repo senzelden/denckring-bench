@@ -320,6 +320,15 @@ def run_command(
         bool,
         typer.Option(help="Run a suite excluded on this backend (spec D14, R164), as a probe."),
     ] = False,
+    samples: Annotated[
+        int,
+        typer.Option(
+            min=1,
+            help="Ask each planned instance K times (spec D16, R180), each sample its own chain "
+            "and seed; K times the calls. A unit is then the mean of its samples, and report "
+            "gives the sampling share of the variance. Default 1.",
+        ),
+    ] = 1,
     allow_unreleased_upstream: Annotated[
         bool,
         typer.Option(
@@ -550,24 +559,27 @@ def run_command(
         raise typer.Exit(2)
     client: Model
     # Each repair round is one more call for every instance still unsatisfied; a conversation is
-    # one call per turn (spec D11 §5).
-    asks = sum(task.turns or 1 if isinstance(task, Instance) else 1 for task in plan)
+    # one call per turn (spec D11 §5); each of K samples asks it all again (R180).
+    asks = samples * sum(task.turns or 1 if isinstance(task, Instance) else 1 for task in plan)
     most = asks * (1 + repair_rounds)
     calls = f"{asks}" if most == asks else f"{asks} to {most}"
+    instances = f"{len(plan)} instances" + (f" x {samples} samples" if samples > 1 else "")
+    # A fake answers the calls in the order they come: each instance's samples, adjacent.
+    asked = [task for task in plan for _ in range(samples)]
     if fake and turned:
         # A turn's or a control's answer is the witness it was proven by (spec D11 §5).
-        client = turn_witness_fake(plan)
+        client = turn_witness_fake(asked)
     elif fake and transforms:
         # A transform's answer is `apply`'s, proven when it was minted.
-        client = apply_fake(plan)
+        client = apply_fake(asked)
     elif fake and (lipograms or chronogram or vigilance or positioned):
         # A lipogram's, chronogram's, vigilance row's or positions instance's answer is the
         # witness it was proven by.
-        client = witness_fake(plan)
+        client = witness_fake(asked)
     elif fake:
         # A composite has no golden text; its witness is the one it was proven by.
         golden = checked_level == "easy" and compose == 1
-        client = golden_fake(plan) if golden else witness_fake(plan)
+        client = golden_fake(asked) if golden else witness_fake(asked)
     elif local:
         assert model is not None  # checked above
         ollama = _connect_ollama(
@@ -579,7 +591,7 @@ def run_command(
         if info.num_gpu is not None:
             thinking += f", num_gpu {info.num_gpu}"
         typer.echo(
-            f"planned: {len(plan)} instances against {info.model} ({info.digest[:12]}) on "
+            f"planned: {instances} against {info.model} ({info.digest[:12]}) on "
             f"Ollama {info.server_version} at {info.url}, num_ctx {info.num_ctx}{thinking} "
             f"({calls} local calls)"
         )
@@ -591,7 +603,7 @@ def run_command(
             typer.echo(f"error: {model}: {error}; nothing written", err=True)
             raise typer.Exit(2) from error
         typer.echo(
-            f"planned: {len(plan)} instances against {model} on OpenAI ({calls} real API "
+            f"planned: {instances} against {model} on OpenAI ({calls} real API "
             f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
         )
     elif checked_backend == "gemini":
@@ -602,7 +614,7 @@ def run_command(
             typer.echo(f"error: {model}: {error}; nothing written", err=True)
             raise typer.Exit(2) from error
         typer.echo(
-            f"planned: {len(plan)} instances against {model} on Gemini ({calls} real API "
+            f"planned: {instances} against {model} on Gemini ({calls} real API "
             f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
         )
     elif checked_backend == "mistral":
@@ -613,14 +625,14 @@ def run_command(
             typer.echo(f"error: {model}: {error}; nothing written", err=True)
             raise typer.Exit(2) from error
         typer.echo(
-            f"planned: {len(plan)} instances against {model} on Mistral ({calls} real API "
+            f"planned: {instances} against {model} on Mistral ({calls} real API "
             f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
         )
     else:
         anthropic_model = model or "claude-sonnet-5-5"
         client = AnthropicModel(anthropic_model, reasoning=checked_reasoning)
         typer.echo(
-            f"planned: {len(plan)} instances against {anthropic_model} ({calls} real API calls), "
+            f"planned: {instances} against {anthropic_model} ({calls} real API calls), "
             f"reasoning {checked_reasoning}"
         )
     path = out if out is not None else _default_out(client.id, seed)
@@ -659,6 +671,7 @@ def run_command(
             ladder=checked_ladder,
             feedback=checked_feedback,
             first_answers=saved,
+            samples=samples,
         )
     except FirstAnswersMismatch as error:
         # Raised before any model call and before the journal is opened: nothing written.
@@ -1113,7 +1126,8 @@ def _model_line(
 def _pooled_line(pooled: PooledSuite, protocol_version: str, accounting: str = "") -> str:
     """A pooled suite's headline line: the strict rate over every seed's units, its Wilson
     interval and each seed's own (spec D13, R150), and its compliance with protocol
-    `protocol_version`, which the line names (R161)."""
+    `protocol_version`, which the line names (R161). With `samples` K > 1 the line names K and
+    the sampling share, and the interval is the units' bootstrap (R180)."""
     agg = pooled.aggregates
     per_seed = " ".join(f"{seed}={_pct(p)}" for seed, p in pooled.per_seed_strict.items())
     found = pooled.departures_by_protocol[protocol_version]
@@ -1122,8 +1136,14 @@ def _pooled_line(pooled: PooledSuite, protocol_version: str, accounting: str = "
         if not found
         else f" off protocol {protocol_version}: {'; '.join(found)}"
     )
+    sampled = ""
+    if pooled.samples > 1:
+        # R180: a unit is its samples' mean; how much of the variance is the sampling's.
+        share = "n/a" if pooled.sampling_share is None else f"{pooled.sampling_share:.2f}"
+        sampled = f"samples={pooled.samples} sampling share={share} "
     return (
         f"{pooled.label} seeds={','.join(map(str, pooled.seeds))} units={len(pooled.units)} "
+        f"{sampled}"
         f"strict={_pct(pooled.strict)} ({_pct(pooled.strict_low)}-{_pct(pooled.strict_high)}) "
         f"per seed: {per_seed} refusal rate={_pct(agg.refusal_rate)} "
         f"stopped by server={_pct(agg.server_stop_rate)} "

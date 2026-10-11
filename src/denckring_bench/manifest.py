@@ -300,6 +300,9 @@ class InstanceRecord(BaseModel):
     #: and so went back to the model as `prompts.TURN_PLACEHOLDER` before the next turn (ruling
     #: R125); `None`, and omitted from the JSON, when none was.
     placeholder_turns: list[int] | None = None
+    #: Which of the instance's samples this is, 0..K-1, in a run with `samples` K > 1 (spec D16,
+    #: ruling R180); `None`, and omitted from the JSON, in a run of one sample.
+    sample: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _turns_fit_the_instance(self) -> "InstanceRecord":
@@ -343,7 +346,9 @@ class InstanceRecord(BaseModel):
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
-        return _omit_none(handler(self), ("component_reports", "later_turns", "placeholder_turns"))
+        return _omit_none(
+            handler(self), ("component_reports", "later_turns", "placeholder_turns", "sample")
+        )
 
     @property
     def reports(self) -> list[Report] | None:
@@ -514,6 +519,10 @@ class Manifest(BaseModel):
     #: `positions.constants()` as the run drew with them (kinds, target lengths, unit, the
     #: eligibility rule, the lexicon's SHA-256); with `suite="positions"` only.
     positions_constants: dict[str, Any] | None = None
+    #: How many times each planned instance was asked (`--samples` K, spec D16, ruling R180);
+    #: `None`, and omitted from the JSON, for K = 1 and every result written before it. How
+    #: precisely a suite was measured, not what it is (`pooling.PRECISION_FIELDS`).
+    samples: int | None = Field(default=None, ge=2)
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -675,6 +684,7 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "turns_constants",
     "positions_template_version",
     "positions_constants",
+    "samples",
 )
 
 
@@ -1236,12 +1246,13 @@ class PairedGap(BaseModel):
 
     @classmethod
     def from_records(cls, records: list["InstanceRecord"]) -> "PairedGap":
-        """Over the positions `records`, paired by instance seed and target length."""
-        by_pair: dict[tuple[int | None, int], dict[str, InstanceRecord]] = {}
+        """Over the positions `records`, paired by instance seed and target length, and with
+        `samples` K > 1 by sample (R180): sample s of one kind pairs with sample s of the other."""
+        by_pair: dict[tuple[int | None, int, int | None], dict[str, InstanceRecord]] = {}
         for record in records:
             instance = record.instance
             assert isinstance(instance, Instance)  # a positions record is a single row
-            key = (instance.seed, len(str(instance.params["target"])))
+            key = (instance.seed, len(str(instance.params["target"])), record.sample)
             by_pair.setdefault(key, {})[instance.procedure_id] = record
         pairs = [
             (kinds["acrostic"], kinds["telestich"])
@@ -1907,11 +1918,27 @@ class RunResult(BaseModel):
         return self
 
     @model_validator(mode="after")
+    def _records_match_samples(self) -> "RunResult":
+        """A record names its sample exactly when the run asked each instance `samples` K > 1
+        times, and then one of 0..K-1 (R180)."""
+        k = self.manifest.samples
+        for record in self.records:
+            if (record.sample is None) != (k is None) or (
+                k is not None and record.sample is not None and record.sample >= k
+            ):
+                raise ValueError(
+                    f"{_name(record.instance)}: sample {record.sample} in a run of "
+                    f"samples = {k or 1}"
+                )
+        return self
+
+    @model_validator(mode="after")
     def _records_keep_whole_groups(self) -> "RunResult":
         """In a paired plan (`limits`), the records are whole groups: each seed's pair, or its
         every rung, all there or none (rulings R124, R133, R134), whatever the limit says. A
         positions group is one record per kind the run planned, the kinds its records show (a
-        language may exclude one; final re-review I3), and its limit a multiple of them."""
+        language may exclude one; final re-review I3), and its limit a multiple of them. With
+        `samples` K > 1 each sample's records are whole groups (R180)."""
         suite, ladder = self.manifest.suite, self.manifest.lipogram_ladder
         tasks = [r.instance for r in self.records]
         kinds = None
@@ -1919,12 +1946,16 @@ class RunResult(BaseModel):
             kinds = len({_name(task) for task in tasks})
             if why := limit_refusal(suite, ladder, self.manifest.limit, kinds):
                 raise ValueError(why)
-        if split := split_groups(tasks, suite, ladder, kinds):
-            size = group_size(suite, ladder, kinds)
-            raise ValueError(
-                f"a {suite} run's records split a group of {size}: {split[:3]} "
-                "(a limit keeps every group whole)"
-            )
+        by_sample: dict[int | None, list[Instance | Composite]] = {}
+        for record in self.records:
+            by_sample.setdefault(record.sample, []).append(record.instance)
+        for sampled in by_sample.values():
+            if split := split_groups(sampled, suite, ladder, kinds):
+                size = group_size(suite, ladder, kinds)
+                raise ValueError(
+                    f"a {suite} run's records split a group of {size}: {split[:3]} "
+                    "(a limit keeps every group whole)"
+                )
         return self
 
     def write(self, path: Path) -> None:

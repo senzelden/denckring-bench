@@ -32,7 +32,7 @@ FP = "0123456789abcdef"
 def _suite(
     model: str,
     label: str,
-    units: list[bool],
+    units: list[float],
     keys: list[str],
     rows: list[str] | None = None,
     level: Level | None = "high",

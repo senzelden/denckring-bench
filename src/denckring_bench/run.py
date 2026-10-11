@@ -32,6 +32,11 @@ The suite has no repair rounds (ruling R119).
 Every model call carries the instance's seed (`call_seed`), which a seeded backend (Ollama,
 ruling R57) sends to the model and the others ignore; the manifest records the rule
 (`CALL_SEED_RULE`) when the backend used it.
+
+With `samples` K > 1 (spec D16, ruling R180) every planned instance is asked K times, its samples
+adjacent in plan order; each sample is its own chain (its own repairs, or its own conversation),
+seeded with the instance's call seed mixed with the sample's index (`call_seed`), and its record
+carries `sample`. Sample 0 keeps the K = 1 seed, and a K = 1 run is the run it always was.
 """
 
 import json
@@ -162,6 +167,7 @@ from denckring_bench.vigilance import word_source as vigilance_word_source
 
 __all__ = [
     "CALL_SEED_RULE",
+    "CALL_SEED_RULE_SAMPLED",
     "InstanceRecord",
     "call_seed",
     "call_seed_rule",
@@ -195,28 +201,44 @@ CALL_SEED_RULE = (
 )
 
 
-def call_seed_rule(backend: Backend) -> str | None:
+#: `CALL_SEED_RULE` as a run with `--samples` K > 1 records it (R180); a K = 1 run records
+#: `CALL_SEED_RULE`, unchanged.
+CALL_SEED_RULE_SAMPLED = (
+    CALL_SEED_RULE + "; with --samples K, sample s > 0 of an instance is seeded with "
+    "random.Random('sample:' + seed + ':' + s).getrandbits(63)"
+)
+
+
+def call_seed_rule(backend: Backend, samples: int = 1) -> str | None:
     """The call-seed rule a run on `backend` records: `None` when the backend sends no seed,
-    else `CALL_SEED_RULE`, with the reduction a 32-bit seed field takes (`api.INT32_SEED_RULE`)
-    appended on Gemini and Mistral (final review)."""
+    else `CALL_SEED_RULE` (`CALL_SEED_RULE_SAMPLED` with `samples` K > 1, R180), with the
+    reduction a 32-bit seed field takes (`api.INT32_SEED_RULE`) appended on Gemini and Mistral
+    (final review)."""
     if not backend.seeded:
         return None
-    return CALL_SEED_RULE + (INT32_SEED_RULE if backend.name in INT32_SEED_BACKENDS else "")
+    rule = CALL_SEED_RULE if samples == 1 else CALL_SEED_RULE_SAMPLED
+    return rule + (INT32_SEED_RULE if backend.name in INT32_SEED_BACKENDS else "")
 
 
-def call_seed(instance: Instance | Composite) -> int:
-    """The sampling seed of every model call for `instance` (`CALL_SEED_RULE`).
+def call_seed(instance: Instance | Composite, sample: int = 0) -> int:
+    """The sampling seed of every model call for `instance`'s sample `sample`
+    (`CALL_SEED_RULE`, `CALL_SEED_RULE_SAMPLED`).
 
     A minted instance's or a composite's own seed (`instance.seed` in the record either way); a
     fixture instance has none, so a stand-in is derived from what defines it, stable across
-    processes (a string seed is hashed with SHA-512).
+    processes (a string seed is hashed with SHA-512). Sample 0 is that seed; sample s > 0 mixes
+    it with s (R180), before any reduction a backend applies when it sends it.
     """
     if instance.seed is not None:
-        return instance.seed
-    params = json.dumps(instance.params, sort_keys=True)
-    return random.Random(f"fixture:{instance.procedure_id}:{instance.lang}:{params}").getrandbits(
-        63
-    )
+        base = instance.seed
+    else:
+        params = json.dumps(instance.params, sort_keys=True)
+        base = random.Random(
+            f"fixture:{instance.procedure_id}:{instance.lang}:{params}"
+        ).getrandbits(63)
+    if sample == 0:
+        return base
+    return random.Random(f"sample:{base}:{sample}").getrandbits(63)
 
 
 def composite_seed(seed: int, k: int, index: int) -> int:
@@ -421,13 +443,20 @@ def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
 
 
 def _attempt(
-    task: Task, model: Model, history: list[Turn], prompt: str, params: SamplingParams
+    task: Task,
+    model: Model,
+    history: list[Turn],
+    prompt: str,
+    params: SamplingParams,
+    sample: int | None = None,
 ) -> Attempt:
-    """One model call on top of `history`, extracted, checked and measured against any floor."""
+    """One model call on top of `history`, extracted, checked and measured against any floor;
+    seeded for `sample` (`None`: a run of one sample)."""
     turn: Turn | None = None
     error: str | None = None
+    seed = call_seed(task, sample or 0)
     try:
-        turn = model.converse(tuple(history), prompt, params=params, seed=call_seed(task))
+        turn = model.converse(tuple(history), prompt, params=params, seed=seed)
     except (anthropic.APIError, ModelCallError) as exc:  # rulings R22, R54: this instance's
         error = f"{type(exc).__name__}: {exc}"
     return _graded_attempt(task, turn, error)
@@ -501,13 +530,14 @@ def _chain(
     repair_rounds: int,
     feedback_mode: FeedbackMode = "located",
     source: InstanceRecord | None = None,
+    sample: int | None = None,
 ) -> Chain:
     """The first prompt, its attempt, and the repair rounds that followed (spec D5), their
-    score feedback in `feedback_mode` (spec D11 §4). With `source`, the first attempt is its
-    saved answer, replayed (ruling R116)."""
+    score feedback in `feedback_mode` (spec D11 §4), every call seeded for `sample` (R180).
+    With `source`, the first attempt is its saved answer, replayed (ruling R116)."""
     prompt = render_prompt(task)
     if source is None:
-        first = _attempt(task, model, [], prompt, params)
+        first = _attempt(task, model, [], prompt, params, sample)
     else:
         first = _replayed(task, model, prompt, source)
     turn, _, extraction, reports, length = first
@@ -529,7 +559,7 @@ def _chain(
         else:  # refused, or the model call raised
             break
         r_turn, r_error, r_extraction, last, last_length = _attempt(
-            task, model, history, feedback, params
+            task, model, history, feedback, params, sample
         )
         last_extraction, last_turn = r_extraction, r_turn
         report, parts = _stored(task, last)
@@ -558,9 +588,10 @@ def run_instance(
     repair_rounds: int = 0,
     feedback: FeedbackMode = "located",
     source: InstanceRecord | None = None,
+    sample: int | None = None,
 ) -> InstanceRecord:
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
-        instance, model, params, repair_rounds, feedback, source
+        instance, model, params, repair_rounds, feedback, source, sample
     )
     shape, proof = _shape_and_proof(instance)
     return InstanceRecord(
@@ -576,15 +607,21 @@ def run_instance(
         length=length,
         row_shape=shape,
         level_proof=proof,
+        sample=sample,
     )
 
 
 def run_conversation(
-    conversation: Instance, row: Row, model: Model, params: SamplingParams
+    conversation: Instance,
+    row: Row,
+    model: Model,
+    params: SamplingParams,
+    sample: int | None = None,
 ) -> InstanceRecord:
     """A turns conversation's record (spec D11 §5): every turn asked in one conversation, each
     graded on its own text with its cumulative set and window (`turns.turn_instance`); a failed
-    call ends it, since its turn left no answer to continue from (ruling R120)."""
+    call ends it, since its turn left no answer to continue from (ruling R120). With `sample`,
+    one sample of it, a conversation of its own (R180)."""
     assert conversation.turns is not None  # a conversation's
     history: list[Turn] = []
     answers: list[tuple[str, Attempt]] = []
@@ -597,7 +634,7 @@ def run_conversation(
             placeholders.append(number - 1)
             text = turn_placeholder(conversation.lang)
             history[-1] = placeholder_turn(model.backend, history[-1], text)
-        attempt = _attempt(task, model, history, prompt, params)
+        attempt = _attempt(task, model, history, prompt, params, sample)
         answers.append((prompt, attempt))
         turn = attempt[0]
         if turn is None:
@@ -629,6 +666,7 @@ def run_conversation(
         level_proof=None,
         later_turns=later,
         placeholder_turns=placeholders or None,
+        sample=sample,
     )
 
 
@@ -667,11 +705,12 @@ def run_composite(
     repair_rounds: int = 0,
     feedback: FeedbackMode = "located",
     source: InstanceRecord | None = None,
+    sample: int | None = None,
 ) -> InstanceRecord:
     """A composite's chain and record (spec D8): graded by every component's checker and the
     composite floor; its row fields describe the composite (`InstanceRecord`)."""
     prompt, (turn, error, extraction, reports, length), repairs = _chain(
-        composite, model, params, repair_rounds, feedback, source
+        composite, model, params, repair_rounds, feedback, source, sample
     )
     shapes = [recorded_shape(pid) for pid in composite.procedure_ids]
     return InstanceRecord(
@@ -688,6 +727,7 @@ def run_composite(
         row_shape="open" if all(s == "open" for s in shapes) else "shaped",
         level_proof=None if composite.level == "easy" else "construction",
         component_reports=_stored(composite, reports)[1],
+        sample=sample,
     )
 
 
@@ -700,20 +740,22 @@ def run_task(
     repair_rounds: int = 0,
     feedback: FeedbackMode = "located",
     source: InstanceRecord | None = None,
+    sample: int | None = None,
 ) -> InstanceRecord:
     """`run_instance` or `run_composite`, by the task's kind; with `source`, its first answer
-    replayed (ruling R116)."""
+    replayed (ruling R116); with `sample`, that sample of a K > 1 run (R180)."""
     options: dict[str, Any] = {
         "repair_rounds": repair_rounds,
         "feedback": feedback,
         "source": source,
+        "sample": sample,
     }
     if isinstance(task, Composite):
         return run_composite(task, rows, model, params, **options)
     if is_conversation(task):
         if repair_rounds or source is not None:
             raise ValueError("a conversation has no repair rounds (ruling R119)")
-        return run_conversation(task, rows[task.procedure_id], model, params)
+        return run_conversation(task, rows[task.procedure_id], model, params, sample)
     return run_instance(task, rows[task.procedure_id], model, params, **options)
 
 
@@ -754,6 +796,7 @@ def run(
     ladder: Ladder = "size",
     feedback: FeedbackMode = "located",
     first_answers: RunResult | None = None,
+    samples: int = 1,
 ) -> RunResult:
     """Run every planned instance (the first `limit`, if given) and aggregate.
 
@@ -776,7 +819,14 @@ def run(
     call: each instance's first answer is the source record's, replayed and graded afresh, and
     only repairs are asked for (ruling R116). Every precondition is checked before any call
     (`FirstAnswersMismatch`). It needs repair rounds.
+
+    With `samples` K > 1 (spec D16, ruling R180) each planned instance (the first `limit`) is
+    asked K times, its samples adjacent, each its own chain seeded by `call_seed(task, s)`; the
+    manifest records `samples` and each record its `sample`. A replay's source must be a run of
+    the same K. K = 1 is the run as before.
     """
+    if samples < 1:
+        raise ValueError(f"samples must be at least 1, got {samples}")
     if limit is not None and limit < 1:
         raise ValueError(f"limit must be at least 1, got {limit}")
     # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole.
@@ -862,7 +912,7 @@ def run(
             model_id=model.id,
             backend=model.backend,
             sampling=params,
-            call_seed_rule=call_seed_rule(model.backend),
+            call_seed_rule=call_seed_rule(model.backend, samples),
             seed=seed,
             n=n if origin == "minted" else None,
             lang=lang,
@@ -906,10 +956,13 @@ def run(
             positions_template_version=POSITIONS_TEMPLATE_VERSION if positioned else None,
             positions_constants=positions_constants() if positioned else None,
             first_answers_from=replay,
+            samples=None if samples == 1 else samples,
         )
 
+    # R180: each instance's samples adjacent; `None` marks the one sample of a K = 1 run.
+    asked = [(task, None if samples == 1 else s) for task in plan for s in range(samples)]
     replay = None
-    sources: list[InstanceRecord | None] = [None] * len(plan)
+    sources: list[InstanceRecord | None] = [None] * len(asked)
     if first_answers is not None:
         replay = FirstAnswers(
             model_id=first_answers.manifest.model_id,
@@ -918,7 +971,7 @@ def run(
             thinking="dropped" if model.backend.name in API_BACKENDS else None,
         )
         # Before the first model call (and before the journal): a mismatch costs nothing.
-        sources = list(_first_answers(first_answers, manifest(fallback_provenance), plan))
+        sources = list(_first_answers(first_answers, manifest(fallback_provenance), asked))
 
     records: list[InstanceRecord] = []
     with ExitStack() as stack:
@@ -927,7 +980,7 @@ def run(
             sink = stack.enter_context(journal.open("x", encoding="utf-8"))
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
-        for instance, source in zip(plan, sources, strict=True):
+        for (instance, sample), source in zip(asked, sources, strict=True):
             record = run_task(
                 instance,
                 by_id,
@@ -936,6 +989,7 @@ def run(
                 repair_rounds=repair_rounds,
                 feedback=feedback,
                 source=source,
+                sample=sample,
             )
             records.append(record)
             if sink is not None:
@@ -1014,12 +1068,13 @@ def _replay_view(manifest: Manifest, levelled: bool) -> dict[str, Any]:
 
 
 def _first_answers(
-    source: RunResult, manifest: Manifest, plan: Sequence[Task]
+    source: RunResult, manifest: Manifest, plan: Sequence[tuple[Task, int | None]]
 ) -> list[InstanceRecord]:
-    """The source record of each planned instance, after checking the source fits this run:
-    the same model, settings and versions (`REPLAY_MAY_DIFFER` aside; the reasoning setting
-    compared as its level, `_replay_view`), a record for every
-    planned instance, in plan order, with this run's instance and prompt."""
+    """The source record of each planned instance's sample (`(task, sample)`, R180), after
+    checking the source fits this run: the same model, settings and versions
+    (`REPLAY_MAY_DIFFER` aside; the reasoning setting compared as its level, `_replay_view`;
+    `samples` among them), a record for every planned sample, in plan order, with this run's
+    instance, sample and prompt."""
     ours_level, theirs_level = level_of(manifest), level_of(source.manifest)
     levelled = ours_level is not None and theirs_level is not None
     ours = _replay_view(manifest, levelled)
@@ -1034,8 +1089,12 @@ def _first_answers(
             f"the saved run has {len(source.records)} records, this run plans {len(plan)}"
         )
     records = source.records[: len(plan)]
-    for index, (task, record) in enumerate(zip(plan, records, strict=True)):
-        if record.instance != task or record.prompt != render_prompt(task):
+    for index, ((task, sample), record) in enumerate(zip(plan, records, strict=True)):
+        if (
+            record.instance != task
+            or record.sample != sample
+            or record.prompt != render_prompt(task)
+        ):
             raise FirstAnswersMismatch(
                 f"the saved run's record {index} is not this run's instance {index} or its prompt"
             )

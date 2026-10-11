@@ -8,6 +8,11 @@ same `Aggregates.from_records` a run uses, so a pooled number means exactly what
 means. Beside them it keeps the headline units (`strict_units`), their strict pass rate with its
 Wilson interval, and each seed's own rate: the spread across seeds.
 
+With `--samples` K > 1 (spec D16, ruling R180) a unit is the mean of its instance's K sample
+verdicts, averaged within one run (never across runs by key, which a fixture suite's seeds
+repeat); the interval is then a bootstrap over the units, and `sampling_share` says how much of
+the sample verdicts' variance is the sampling's.
+
 Each pooled suite also carries a `fingerprint`: its manifest less the per-run and the
 model-specific fields (`MODEL_FIELDS`, `MODEL_NESTED`), hashed. Two models' results of one label
 compare only under one fingerprint (the headline, R156-R158); a manifest field added later is
@@ -18,6 +23,7 @@ import hashlib
 import json
 import math
 import statistics
+from collections import Counter
 from collections.abc import Iterable
 from typing import Any, get_args
 
@@ -37,7 +43,7 @@ from denckring_bench.mint import Instance
 from denckring_bench.prices import record_completions
 from denckring_bench.protocol import PROTOCOL_VERSION, departures, load, versions
 from denckring_bench.reasoning import Level, level_of
-from denckring_bench.stats import wilson_interval
+from denckring_bench.stats import bootstrap_mean_interval, wilson_interval
 from denckring_bench.turns import is_control, is_conversation
 
 
@@ -69,6 +75,10 @@ MODEL_FIELDS: frozenset[str] = frozenset(
         "bench_source",
     }
 )
+
+#: Manifest fields that say how precisely a suite was measured, not what it is: `fingerprint`
+#: leaves them out, while seeds still pool only when they match (`_check`). `samples` (R180).
+PRECISION_FIELDS: frozenset[str] = frozenset({"samples"})
 
 #: The model-specific values nested in a manifest field otherwise suite-defining: a replay's
 #: source run is the replaying model's own, and whether its thinking was dropped is its
@@ -135,10 +145,17 @@ def unit_row(record: InstanceRecord) -> str:
     return "+".join(c.procedure_id for c in instance.components)
 
 
-def keyed_units(records: list[InstanceRecord]) -> list[tuple[bool, str, str]]:
-    """One `(verdict, key, row)` per headline unit (an instance; a conversation for turns), in
-    record order: unscored counted as failed. A turns run's controls are not units."""
-    units: list[tuple[bool, str, str]] = []
+def sampled_units(records: list[InstanceRecord]) -> list[tuple[list[bool], str, str]]:
+    """One `(sample verdicts, key, row)` per headline unit (an instance; a conversation for
+    turns) of one run's `records`, in record order: unscored counted as failed. A turns run's
+    controls are not units.
+
+    The k-th record of each sample index (`InstanceRecord.sample`; `None` in a run of one
+    sample) is a sample of the k-th unit (R180): samples group by their place in the run, never
+    by key, which a fixture suite repeats. A sample whose key is not its unit's raises
+    `ValueError`."""
+    units: list[tuple[list[bool], str, str]] = []
+    seen: Counter[int | None] = Counter()
     for record in records:
         instance = record.instance
         if isinstance(instance, Instance) and is_conversation(instance):
@@ -147,15 +164,51 @@ def keyed_units(records: list[InstanceRecord]) -> list[tuple[bool, str, str]]:
             verdict = passed(record.reports, record.length)
         else:
             continue
-        units.append((verdict, unit_key(record), unit_row(record)))
+        key, index = unit_key(record), seen[record.sample]
+        seen[record.sample] += 1
+        if index == len(units):
+            units.append(([verdict], key, unit_row(record)))
+        elif index < len(units) and units[index][1] == key:
+            units[index][0].append(verdict)
+        else:
+            raise ValueError(
+                f"sample {record.sample} of unit {index} ({key}) is not that unit's instance"
+            )
     return units
 
 
-def strict_units(records: list[InstanceRecord]) -> list[bool]:
-    """One verdict per headline unit (an instance; a conversation for turns), unscored counted
-    as failed: its mean is the run's `pass_at_1_strict` (turns:
-    `conversations.pass_at_1_strict`). A turns run's controls are not units."""
+def keyed_units(records: list[InstanceRecord]) -> list[tuple[float, str, str]]:
+    """One `(verdict, key, row)` per headline unit of one run's `records` (`sampled_units`):
+    the mean of its sample verdicts, 1.0 or 0.0 in a run of one sample."""
+    return [
+        (sum(verdicts) / len(verdicts), key, row) for verdicts, key, row in sampled_units(records)
+    ]
+
+
+def strict_units(records: list[InstanceRecord]) -> list[float]:
+    """One verdict per headline unit (an instance; a conversation for turns) of one run, the
+    mean of its samples' (R180), unscored counted as failed: its mean is the run's
+    `pass_at_1_strict` (turns: `conversations.pass_at_1_strict`). A turns run's controls are not
+    units."""
     return [verdict for verdict, _, _ in keyed_units(records)]
+
+
+def sampling_share(units: list[list[bool]]) -> float | None:
+    """The sampling part of the sample verdicts' variance over their total (R180): the mean over
+    units of each one's within-unit variance `p (1 - p) K / (K - 1)` (K its samples, p their
+    mean) over the variance (`statistics.variance`) of every sample verdict. `None` when a unit
+    has a single sample (K = 1) or every verdict is the same."""
+    if not units or any(len(verdicts) < 2 for verdicts in units):
+        return None
+    flat = [float(v) for verdicts in units for v in verdicts]
+    total = statistics.variance(flat)
+    if total == 0:
+        return None
+    within = [
+        (p := sum(verdicts) / len(verdicts)) * (1 - p) * len(verdicts) / (len(verdicts) - 1)
+        for verdicts in units
+    ]
+    return math.fsum(within) / len(within) / total
 
 
 class PooledSuite(BaseModel):
@@ -172,14 +225,16 @@ class PooledSuite(BaseModel):
     seeds: tuple[int, ...]
     #: `Aggregates.from_records` over every seed's records, at the runs' `repair_rounds`.
     aggregates: Aggregates
-    #: `strict_units` over every seed's records, in seed order.
-    units: list[bool]
+    #: `strict_units` over every seed's records, in seed order: each unit's verdict, with
+    #: `samples` K > 1 the mean of its samples' (R180).
+    units: list[float]
     #: Each unit's key (`unit_key`) and cluster (`unit_row`), parallel to `units` (R178): what
     #: pairs two models' units of one seed.
     unit_keys: list[str]
     unit_rows: list[str]
-    #: The mean of `units` and its Wilson interval (`stats.wilson_interval`); `None` with no
-    #: unit.
+    #: The mean of `units` and its Wilson interval (`stats.wilson_interval`), or with `samples`
+    #: K > 1 a bootstrap over the units, each its own cluster (`stats.bootstrap_mean_interval`,
+    #: R180); `None` with no unit.
     strict: float | None
     strict_low: float | None
     strict_high: float | None
@@ -204,6 +259,10 @@ class PooledSuite(BaseModel):
     departures: tuple[str, ...]
     #: The same, against every protocol version (a headline set is judged by its own, R161).
     departures_by_protocol: dict[str, tuple[str, ...]]
+    #: The runs' `samples` K (R180); 1 for runs that recorded none.
+    samples: int = 1
+    #: `sampling_share` of the units' sample verdicts; `None` at K = 1.
+    sampling_share: float | None = None
 
     @model_validator(mode="after")
     def _parallel_units(self) -> "PooledSuite":
@@ -243,7 +302,7 @@ def _median(values: list[float]) -> float | None:
     return statistics.median(values) if values else None
 
 
-def _mean(units: list[bool]) -> float | None:
+def _mean(units: list[float]) -> float | None:
     return sum(units) / len(units) if units else None
 
 
@@ -258,8 +317,10 @@ def _comparable(manifest: Manifest) -> dict[str, Any]:
 
 def fingerprint(manifest: Manifest) -> str:
     """The suite definition `manifest` ran: the first 16 hex digits of the SHA-256 of its
-    canonical JSON less the per-run fields and the model's (`MODEL_FIELDS`, `MODEL_NESTED`)."""
-    data = {k: v for k, v in _comparable(manifest).items() if k not in MODEL_FIELDS}
+    canonical JSON less the per-run fields, the model's (`MODEL_FIELDS`, `MODEL_NESTED`) and
+    the precision's (`PRECISION_FIELDS`)."""
+    left_out = MODEL_FIELDS | PRECISION_FIELDS
+    data = {k: v for k, v in _comparable(manifest).items() if k not in left_out}
     for field, nested in MODEL_NESTED.items():
         if isinstance(data.get(field), dict):
             data[field] = {k: v for k, v in data[field].items() if k not in nested}
@@ -291,9 +352,15 @@ def _pool_group(
 ) -> PooledSuite:
     runs = sorted(runs, key=lambda r: r.manifest.seed)
     records = [record for result in runs for record in result.records]
-    keyed = keyed_units(records)
+    # R180: a unit's samples are averaged within its own run, never across runs by key.
+    sampled = [unit for result in runs for unit in sampled_units(result.records)]
+    keyed = [(sum(v) / len(v), key, row) for v, key, row in sampled]
     units = [verdict for verdict, _, _ in keyed]
-    wilson = wilson_interval(sum(units), len(units))
+    samples = runs[0].manifest.samples or 1
+    if samples == 1:
+        interval = wilson_interval(int(sum(units)), len(units))
+    else:
+        interval = bootstrap_mean_interval({label: units})
     calls = [c for record in records for c in record_completions(record)]
     latencies = [c.latency_s for c in calls]
     thinking = [c.thinking_tokens for c in calls if c.thinking_tokens is not None]
@@ -307,8 +374,8 @@ def _pool_group(
         unit_keys=[key for _, key, _ in keyed],
         unit_rows=[row for _, _, row in keyed],
         strict=_mean(units),
-        strict_low=None if wilson is None else wilson[0],
-        strict_high=None if wilson is None else wilson[1],
+        strict_low=None if interval is None else interval[0],
+        strict_high=None if interval is None else interval[1],
         per_seed_strict={r.manifest.seed: _mean(strict_units(r.records)) for r in runs},
         latency_median=_median(latencies),
         latency_p95=nearest_rank(latencies, 0.95),
@@ -318,6 +385,8 @@ def _pool_group(
         backend=backend.name if (backend := runs[0].manifest.backend) else "unknown",
         departures=departures(runs[0].manifest),
         departures_by_protocol={v: departures(runs[0].manifest, load(v)) for v in versions()},
+        samples=samples,
+        sampling_share=sampling_share([v for v, _, _ in sampled]) if samples > 1 else None,
     )
 
 

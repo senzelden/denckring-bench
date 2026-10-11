@@ -97,7 +97,7 @@ def _pooled(
     level: Level | None = "high",
 ) -> PooledSuite:
     hits = round(rate * n)
-    units = [True] * hits + [False] * (n - hits)
+    units = [1.0] * hits + [0.0] * (n - hits)
     wilson = wilson_interval(hits, n)
     return PooledSuite(
         model_id=model,

@@ -78,14 +78,15 @@ def ratio_interval(
 
 
 def bootstrap_mean_interval(
-    units: Mapping[str, Sequence[bool]],
+    units: Mapping[str, Sequence[float]],
     resamples: int = 10_000,
     seed: int = 0,
     confidence: float = CONFIDENCE,
 ) -> tuple[float, float] | None:
     """Percentile interval on the equal-weight mean of per-group pass rates, resampling each
     group's units independently with `random.Random(seed)`; `None` if any group is empty (or
-    there is no group).
+    there is no group). A unit is a verdict, or with `--samples` K > 1 the mean of its samples'
+    (R180); one group is a bootstrap of one suite's units, each its own cluster.
 
     Each resample draws every group's units with replacement, in the mapping's order, and takes
     the mean of the groups' pass rates; the bounds are the resampled means at the two tails, so
