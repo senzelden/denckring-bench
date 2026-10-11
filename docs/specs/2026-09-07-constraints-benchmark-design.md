@@ -2047,10 +2047,17 @@ each sample is its own chain (repairs and turns included), and a seeded backend 
 with the instance's call seed mixed with `s` (`CALL_SEED_RULE` extended; sample 0 keeps today's
 seed, so K = 1 runs are unchanged). A record gains `sample` (omitted when K = 1). A unit's
 verdict is the mean of its samples' strict verdicts; pass@1 is their mean as before; with
-K > 1 the interval is a cluster bootstrap over instances instead of Wilson, and `report` splits
-the variance of the unit verdicts into its sampling part (the mean of each unit's
-`p(1 - p) K / (K - 1)`) and its instance part, printing the sampling share. `samples` is not part
-of a suite's fingerprint (it changes precision, not the task), but seeds pool only at one K.
+K > 1 the interval is Wilson's over the units with their (fractional) sum as the successes, not a
+bootstrap, which is zero-width when every unit passes or every unit fails. A run's own
+intervals at K > 1 count instances, not samples: Wilson over the instances with a scored sample,
+with p̂ times their number as the successes, and the letter metrics' answer-level intervals with
+each instance's samples summed into one unit. McNemar's test is left out at K > 1 (the positions
+gap's and a comparison's), since a sample mean is not a 0/1 verdict. `report` splits the
+variance of the unit verdicts by the one-way random-effects model into its sampling part
+σw² (the mean of each unit's `p(1 - p) K / (K - 1)`) and its instance part
+σb² = max(0, var(unit means) - σw² / K), printing the sampling share σw² / (σw² + σb²), which
+lies in [0, 1]. `samples` is not part of a suite's fingerprint (it changes precision, not the
+task), but seeds pool only at one K.
 
 ## Risks, stated rather than discovered later
 

@@ -1128,7 +1128,7 @@ def _pooled_line(pooled: PooledSuite, protocol_version: str, accounting: str = "
     """A pooled suite's headline line: the strict rate over every seed's units, its Wilson
     interval and each seed's own (spec D13, R150), and its compliance with protocol
     `protocol_version`, which the line names (R161). With `samples` K > 1 the line names K and
-    the sampling share, and the interval is the units' bootstrap (R180)."""
+    the sampling share, and the interval is Wilson's over the units' fractional sum (R180)."""
     agg = pooled.aggregates
     per_seed = " ".join(f"{seed}={_pct(p)}" for seed, p in pooled.per_seed_strict.items())
     found = pooled.departures_by_protocol[protocol_version]

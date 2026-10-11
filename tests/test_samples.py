@@ -14,6 +14,7 @@ import pytest
 from test_cli import path_install  # noqa: F401 (a fixture)
 from typer.testing import CliRunner
 
+from denckring_bench import headline
 from denckring_bench.api import INT32_SEED_RULE
 from denckring_bench.cli import app
 from denckring_bench.compare import compare
@@ -27,7 +28,13 @@ from denckring_bench.letters import (
 )
 from denckring_bench.lipograms import lipogram_rows
 from denckring_bench.lipograms import witness as lipogram_witness
-from denckring_bench.manifest import InstanceRecord, RunResult, conversation_passed, passed
+from denckring_bench.manifest import (
+    Aggregates,
+    InstanceRecord,
+    RunResult,
+    conversation_passed,
+    passed,
+)
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams, Turn
 from denckring_bench.pooling import (
@@ -306,18 +313,35 @@ def test_a_record_sample_must_fit_the_runs_samples() -> None:
 # --- pooling ---------------------------------------------------------------------------------
 
 
-def test_pooled_units_are_sample_means_with_a_bootstrap_interval() -> None:
+def test_pooled_units_are_sample_means_with_a_fractional_wilson_interval() -> None:
     # Calls 2 and 5 fail: the third sample of each of two instances.
     result, _ = _vigilance(3, limit=2, script=_failing({2, 5}))
     [suite] = pool([result])
     assert suite.samples == 3
     assert suite.units == pytest.approx([2 / 3, 2 / 3])
     assert suite.strict == pytest.approx(2 / 3)
-    expected = bootstrap_mean_interval({suite.label: suite.units})
-    assert expected is not None
-    assert (suite.strict_low, suite.strict_high) == expected
+    # Fix round 2 (the user's ruling): Wilson over the units, sum(units) successes.
+    assert (suite.strict_low, suite.strict_high) == wilson_interval(sum(suite.units), 2)
     assert (suite.strict_low, suite.strict_high) != wilson_interval(4, 6)
     assert len(suite.unit_keys) == len(suite.unit_rows) == 2
+
+
+def test_an_all_pass_k3_suite_has_wilsons_interval_not_a_point() -> None:
+    result, _ = _vigilance(3, limit=5)
+    [suite] = pool([result])
+    assert suite.units == [1.0] * 5
+    assert (suite.strict_low, suite.strict_high) == wilson_interval(5, 5)
+    assert suite.strict_low is not None and suite.strict_low < 1.0 == suite.strict_high
+
+
+def test_an_all_pass_k3_subject_does_not_separate_on_a_zero_width_interval() -> None:
+    # Every unit of `b` passes 2 of 3: a bootstrap gave both suites a point, (1, 1) and
+    # (2/3, 2/3), which "separated" them on five units.
+    a, _ = _vigilance(3, limit=5, id="a")
+    b, _ = _vigilance(3, limit=5, id="b", script=_failing({2, 5, 8, 11, 14}))
+    suites = pool([a, b])
+    assert [s.units for s in suites] == [[1.0] * 5, pytest.approx([2 / 3] * 5)]
+    assert not headline._verdict("vigilance", suites).separates
 
 
 def test_at_k1_units_are_the_verdicts_and_the_interval_wilsons() -> None:
@@ -605,3 +629,21 @@ def test_every_sample_lists_the_same_instances() -> None:
     for records in ([r[0], r[3], r[2], r[1]], [r[0], r[1], r[2]]):
         with pytest.raises(ValueError, match="sample 1 lists other instances than sample 0"):
             RunResult.model_validate({**data, "records": [x.model_dump() for x in records]})
+
+
+def test_per_run_intervals_count_a_repeated_instance_twice() -> None:
+    # Fix round 2: instances are counted by position (records per sample index), so a plan
+    # that repeats an instance has two of it.
+    result, _ = _vigilance(2, limit=1, script=_failing({1}))
+    first, second = result.records
+    records = [first, first, second, second]
+    data = {**result.model_dump(), "records": [r.model_dump() for r in records]}
+    data["aggregates"] = Aggregates.from_records(records).model_dump()
+    repeated = RunResult.model_validate(data)
+    agg = repeated.aggregates
+    assert agg.scored == 4 and agg.pass_at_1 == 0.5
+    expected = wilson_interval(0.5 * 2, 2)
+    assert (agg.pass_at_1_low, agg.pass_at_1_high) == expected
+    assert agg.vigilance is not None
+    [row] = agg.vigilance.by_row.values()
+    assert (row.pass_at_1_low, row.pass_at_1_high) == expected

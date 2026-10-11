@@ -10,8 +10,8 @@ Wilson interval, and each seed's own rate: the spread across seeds.
 
 With `--samples` K > 1 (spec D16, ruling R180) a unit is the mean of its instance's K sample
 verdicts, averaged within one run (never across runs by key, which a fixture suite's seeds
-repeat); the interval is then a bootstrap over the units, and `sampling_share` says how much of
-the sample verdicts' variance is the sampling's.
+repeat); the interval is then Wilson's over the units with their sum as the successes, and
+`sampling_share` says how much of the units' variance is the sampling's.
 
 Each pooled suite also carries a `fingerprint`: its manifest less the per-run and the
 model-specific fields (`MODEL_FIELDS`, `MODEL_NESTED`), hashed. Two models' results of one label
@@ -43,7 +43,7 @@ from denckring_bench.mint import Instance
 from denckring_bench.prices import record_completions
 from denckring_bench.protocol import PROTOCOL_VERSION, departures, load, versions
 from denckring_bench.reasoning import Level, level_of
-from denckring_bench.stats import bootstrap_mean_interval, wilson_interval
+from denckring_bench.stats import wilson_interval
 from denckring_bench.turns import is_control, is_conversation
 
 
@@ -236,9 +236,9 @@ class PooledSuite(BaseModel):
     #: pairs two models' units of one seed.
     unit_keys: list[str]
     unit_rows: list[str]
-    #: The mean of `units` and its Wilson interval (`stats.wilson_interval`), or with `samples`
-    #: K > 1 a bootstrap over the units, each its own cluster (`stats.bootstrap_mean_interval`,
-    #: R180); `None` with no unit.
+    #: The mean of `units` and its Wilson interval (`stats.wilson_interval`), with `samples`
+    #: K > 1 over the units with their fractional sum as the successes (R180); `None` with no
+    #: unit.
     strict: float | None
     strict_low: float | None
     strict_high: float | None
@@ -361,10 +361,10 @@ def _pool_group(
     keyed = [(sum(v) / len(v), key, row) for v, key, row in sampled]
     units = [verdict for verdict, _, _ in keyed]
     samples = runs[0].manifest.samples or 1
-    if samples == 1:
-        interval = wilson_interval(int(sum(units)), len(units))
-    else:
-        interval = bootstrap_mean_interval({label: units})
+    # R180, fix round 2 (the user's ruling): at K > 1 Wilson over the units with sum(units)
+    # successes; a bootstrap is zero-width when every unit passes or every unit fails.
+    passes = int(sum(units)) if samples == 1 else sum(units)
+    interval = wilson_interval(passes, len(units))
     calls = [c for record in records for c in record_completions(record)]
     latencies = [c.latency_s for c in calls]
     thinking = [c.thinking_tokens for c in calls if c.thinking_tokens is not None]
