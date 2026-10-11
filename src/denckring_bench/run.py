@@ -139,6 +139,7 @@ from denckring_bench.prompts import (
     render_transform_feedback,
     turn_placeholder,
 )
+from denckring_bench.reasoning import level_of
 from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.templates import Ladder, Suite
 from denckring_bench.tiers import Exclusion, Row
@@ -986,15 +987,47 @@ def replay_mismatch(ours: Mapping[str, Any], theirs: Mapping[str, Any]) -> list[
     )
 
 
+#: The raw forms of a run's reasoning setting (R167, R168): `sampling.effort` and
+#: `sampling.reasoning`, `backend.reasoning_sent`, and Ollama's `think` and `think_levels`. A
+#: replay compares the level they give (`reasoning.level_of`), not the forms (final review).
+_REASONING_FORMS: dict[str, frozenset[str]] = {
+    "sampling": frozenset({"effort", "reasoning"}),
+    "backend": frozenset({"reasoning_sent"}),
+}
+_OLLAMA_REASONING_FORMS = frozenset({"think", "think_levels"})
+
+
+def _replay_view(manifest: Manifest, levelled: bool) -> dict[str, Any]:
+    """`manifest` as JSON for `replay_mismatch`; when both runs have a level, without the raw
+    forms of the reasoning setting, which `_first_answers` compares as levels."""
+    data = manifest.model_dump(mode="json")
+    if not levelled:
+        return data
+    for key, forms in _REASONING_FORMS.items():
+        if isinstance(data.get(key), dict):
+            data[key] = {k: v for k, v in data[key].items() if k not in forms}
+    backend = data.get("backend")
+    if isinstance(backend, dict) and isinstance(backend.get("ollama"), dict):
+        info = backend["ollama"]
+        backend["ollama"] = {k: v for k, v in info.items() if k not in _OLLAMA_REASONING_FORMS}
+    return data
+
+
 def _first_answers(
     source: RunResult, manifest: Manifest, plan: Sequence[Task]
 ) -> list[InstanceRecord]:
     """The source record of each planned instance, after checking the source fits this run:
-    the same model, settings and versions (`REPLAY_MAY_DIFFER` aside), a record for every
+    the same model, settings and versions (`REPLAY_MAY_DIFFER` aside; the reasoning setting
+    compared as its level, `_replay_view`), a record for every
     planned instance, in plan order, with this run's instance and prompt."""
-    ours = manifest.model_dump(mode="json")
-    theirs = source.manifest.model_dump(mode="json")
-    if differ := replay_mismatch(ours, theirs):
+    ours_level, theirs_level = level_of(manifest), level_of(source.manifest)
+    levelled = ours_level is not None and theirs_level is not None
+    ours = _replay_view(manifest, levelled)
+    theirs = _replay_view(source.manifest, levelled)
+    differ = replay_mismatch(ours, theirs)
+    if levelled and ours_level != theirs_level:
+        differ.append(f"reasoning level {theirs_level}, this run {ours_level}")
+    if differ:
         raise FirstAnswersMismatch(f"the saved run differs from this one in {', '.join(differ)}")
     if len(source.records) < len(plan):
         raise FirstAnswersMismatch(

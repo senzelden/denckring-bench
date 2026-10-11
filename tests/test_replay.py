@@ -88,7 +88,8 @@ def _run(model: Any, **options: Any) -> RunResult:
         lang="en", seed=1, n=N, origin="minted", limit=None, excluded=[], clock=lambda: CLOCK,
         suite="lipograms",
     )  # fmt: skip
-    return run(_rows(), model, PARAMS, **{**settings, **options})
+    params = options.pop("params", PARAMS)
+    return run(_rows(), model, params, **{**settings, **options})
 
 
 def _saved(result: RunResult, tmp_path: Path, name: str = "source.json") -> RunResult:
@@ -495,3 +496,51 @@ def test_a_replay_needs_the_sources_checker_in_every_suite(
             journal=journal,
         )
     assert not journal.exists()
+
+
+# --- a source made before the reasoning scale (final review) ----------------------------------
+
+
+class _SonnetShaped(_AnthropicShaped):
+    """An Anthropic-backend fake whose backend records what a run at `reasoning` sends."""
+
+    def __init__(self, first: FakeModel, backend: Backend) -> None:
+        super().__init__(first)
+        self.backend = backend
+
+
+def _at(level: str) -> tuple[SamplingParams, Backend]:
+    """The sampling and backend a run at `--reasoning level` records on Anthropic (R167)."""
+    params = SamplingParams(max_tokens=64, effort=level, reasoning=level)  # type: ignore[arg-type]
+    return params, Backend(name="anthropic", reasoning_sent=f"effort={level}")
+
+
+def test_a_pre_scale_sonnet_source_replays_at_the_level_it_derives(tmp_path: Path) -> None:
+    """D11 §4 with R168: a source recorded as `effort: high` with no reasoning fields is at level
+    high (`reasoning.level_of`), so it gives a run at `--reasoning high` its first answers and
+    is refused, naming the level, for `--reasoning low`."""
+
+    def answers(prompt: str) -> str:
+        return prompt if prompt.startswith("```") else "```\nA plain little text.\n```"
+
+    old = _run(
+        _SonnetShaped(FakeModel(answers), Backend(name="anthropic")),
+        params=SamplingParams(max_tokens=64, effort="high"),
+    )
+    saved = _saved(old, tmp_path)
+    data = json.loads(saved.manifest.model_dump_json())
+    assert data["sampling"] == {"max_tokens": 64, "effort": "high"}
+    assert data["backend"] == {"name": "anthropic", "seeded": False, "ollama": None}
+    params, backend = _at("high")
+    model = _SonnetShaped(FakeModel(answers), backend)
+    replayed = _run(model, params=params, repair_rounds=1, first_answers=saved, limit=2)
+    assert len(model.histories) == 2  # repairs only
+    assert replayed.manifest.sampling.reasoning == "high"
+    params, backend = _at("low")
+    with pytest.raises(FirstAnswersMismatch, match="reasoning level high, this run low"):
+        _run(
+            _SonnetShaped(FakeModel(_never), backend),
+            params=params,
+            repair_rounds=1,
+            first_answers=saved,
+        )
