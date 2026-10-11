@@ -104,7 +104,7 @@ def test_no_seed_is_sent_without_one() -> None:
 )
 def test_each_level_is_sent_as_a_reasoning_effort(level: str, effort: str) -> None:
     seen: list[httpx2.Request] = []
-    model = _model(FINISHED, reasoning=level, seen=seen)
+    model = _model(PLAIN if level == "off" else FINISHED, reasoning=level, seen=seen)
     model.complete("p", params=PARAMS, seed=1)
     assert json.loads(seen[0].content)["reasoning_effort"] == effort
     assert model.backend.name == "mistral"
@@ -420,7 +420,7 @@ def test_cli_mistral_runs_and_records_the_backend(
 
     def from_env(model_id: str, reasoning: str) -> MistralModel:
         made.append((model_id, reasoning))
-        return _model(*[FINISHED] * 8, reasoning=reasoning, seen=seen)
+        return _model(*[PLAIN] * 8, reasoning=reasoning, seen=seen)
 
     monkeypatch.setattr(MistralModel, "from_env", staticmethod(from_env))
     out = tmp_path / "run.json"
@@ -461,3 +461,20 @@ def test_a_budget_spent_on_thinking_is_an_empty_truncated_answer() -> None:
     turn = _model(body).converse((), "p", params=PARAMS)
     assert (turn.completion.text, turn.completion.stop_reason) == ("", "max_tokens")
     assert _needs_placeholder(turn)
+
+
+def test_a_model_that_thinks_at_off_is_refused() -> None:
+    # Smoke test 2026-10-11 (the Gemini case): a level the model ignores is refused, R170.
+    with pytest.raises(ModelSetupError, match="sent thinking at reasoning off"):
+        _model(FINISHED, reasoning="off").complete("p", params=PARAMS)
+    assert _model(PLAIN, reasoning="off").complete("p", params=PARAMS).text == "ab"
+
+
+def test_cached_prompt_tokens_are_read() -> None:
+    # Smoke test 2026-10-11: Mistral reports `usage.prompt_tokens_details.cached_tokens`.
+    usage = {**USAGE, "prompt_tokens_details": {"cached_tokens": 2}}
+    body = _sse(_chunk("a", finish="stop", usage=usage))
+    assert _model(body).complete("p", params=PARAMS).cache_read_tokens == 2
+    empty = {**USAGE, "prompt_tokens_details": {}}
+    body = _sse(_chunk("a", finish="stop", usage=empty))
+    assert _model(body).complete("p", params=PARAMS).cache_read_tokens is None

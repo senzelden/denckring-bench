@@ -74,7 +74,8 @@ def _replay(turn: Turn) -> _GeminiReplay:
 
 def thinking_config(level: Level) -> dict[str, Any]:
     """The bench's level as `thinkingConfig` (R173): `off` is a zero budget. A level the model
-    does not take is refused by the API (a 400, so a `ModelSetupError`, R170), never replaced."""
+    does not take is refused by the API (a 400, so a `ModelSetupError`, R170), never replaced;
+    a model that thinks at `off` all the same is refused by `converse`."""
     return {"thinkingBudget": 0} if level == "off" else {"thinkingLevel": level}
 
 
@@ -199,6 +200,13 @@ class GeminiModel:
             cached = _optional_count(usage, "cachedContentTokenCount")
         except Unreadable as exc:
             raise ModelCallError(f"unreadable Gemini chunk: {exc}") from exc
+        if self.reasoning == "off" and thinking:
+            # Smoke test 2026-10-11: Gemini 3 models take `thinkingBudget` 0 and think anyway.
+            raise ModelSetupError(
+                f"{self.id} thought {thinking} tokens at reasoning off (thinkingBudget=0 not "
+                "honoured): the model has no off level, and a level is refused, never replaced "
+                "(R170)"
+            )
         text = "".join(read.texts)
         completion = Completion(
             text=text,

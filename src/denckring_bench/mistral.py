@@ -30,6 +30,7 @@ from denckring_bench.models import (
     Backend,
     Completion,
     ModelCallError,
+    ModelSetupError,
     SamplingParams,
     Turn,
 )
@@ -223,8 +224,14 @@ class MistralModel:
             usage = as_dict(read.usage, "usage")
             input_tokens = as_count(usage, "prompt_tokens", "usage")
             output_tokens = as_count(usage, "completion_tokens", "usage")
+            cached = _cached(usage)
         except Unreadable as exc:
             raise ModelCallError(f"unreadable Mistral chunk: {exc}") from exc
+        if self.reasoning == "off" and read.thought:
+            raise ModelSetupError(
+                f"{self.id} sent thinking at reasoning off (reasoning_effort=none not "
+                "honoured): a level is refused, never replaced (R170)"
+            )
         text = "".join(read.texts)
         completion = Completion(
             text=text,
@@ -234,12 +241,24 @@ class MistralModel:
             output_tokens=output_tokens,
             latency_s=latency,
             model=read.model or self.id,
+            cache_read_tokens=cached,
             first_token_s=streamed.first_event_s,
             request_id=read.id or streamed.request_id,
             retries=streamed.retries,
         )
         replay = _MistralReplay(read.chunks) if read.thought else text_replay(text)
         return Turn(prompt=prompt, completion=completion, replay=replay)
+
+
+def _cached(usage: dict[str, Any]) -> int | None:
+    """`usage.prompt_tokens_details.cached_tokens` (smoke test 2026-10-11); `None` when absent."""
+    details = usage.get("prompt_tokens_details")
+    if details is None:
+        return None
+    details = as_dict(details, "usage.prompt_tokens_details")
+    if "cached_tokens" not in details:
+        return None
+    return as_count(details, "cached_tokens", "usage.prompt_tokens_details")
 
 
 def _chunk(event: ServerEvent) -> dict[str, Any]:

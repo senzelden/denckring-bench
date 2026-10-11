@@ -1918,7 +1918,10 @@ before any call: levels come from `/api/show` where the server reports them, and
 `reasoning.OLLAMA_LEVELS` by model family (Ollama 0.24.0 reports none; `gptoss` takes low, medium
 and high, default medium); a thinking model of another family has `high` (think on) and `off`
 only. On the APIs, the provider's 400 refuses it (Opus and Sonnet 5.5 reject thinking `disabled`;
-`gpt-6.1-sol` rejects `none`), and R170 stops the run. The manifest records the level
+`gpt-6.1-sol` rejects `none`; `mistral-large-4-0` takes only `high` and `none`), and R170 stops
+the run. A provider that takes the setting and ignores it is refused as well (R181): a call at
+`off` whose answer reports thinking (Gemini's `thoughtsTokenCount`, Mistral's thinking chunks) is
+a `ModelSetupError`, so no run is recorded as `off` that was not. The manifest records the level
 (`SamplingParams.reasoning`) and the value sent (`Backend.reasoning_sent`, e.g. `effort=high`,
 `think="medium"`, `thinkingBudget=0`).
 
@@ -1973,8 +1976,8 @@ The answer is the concatenated `output_text` of the output's message items; term
 (a `ModelCallError`). A `refusal` content part makes the stop `refusal`, category `refusal`. A
 later turn sends back every output item of earlier answers unchanged, the reasoning items with
 their `encrypted_content` included. Tokens: `usage.input_tokens`, `output_tokens`,
-`output_tokens_details.reasoning_tokens`, `input_tokens_details.cached_tokens`. *To verify:* the
-terminal event of a truncated stream and the usage field names.
+`output_tokens_details.reasoning_tokens`, `input_tokens_details.cached_tokens`. *Verified* by the
+smoke test below.
 
 **Gemini (R173).** `POST /v1beta/models/{model}:streamGenerateContent?alt=sse` with
 `x-goog-api-key`; `generationConfig` with `maxOutputTokens`, `seed` (seeded: true; an int32, so the call seed
@@ -1987,8 +1990,7 @@ answer is the text of the non-thought parts; the stream ends normally with a chu
 turn sends earlier answers' parts back unchanged, `thoughtSignature`s included. Tokens:
 `usageMetadata.promptTokenCount`, `candidatesTokenCount` + `thoughtsTokenCount` as output,
 `thoughtsTokenCount` as thinking, `cachedContentTokenCount`; the served model is `modelVersion`.
-*To verify:* `seed` accepted, `thinkingBudget` 0 on Gemini 3 models (refused there is R170, not
-a substitution), and `maxOutputTokens` including thoughts.
+*Verified* by the smoke test below, with R181 for `thinkingBudget` 0.
 
 **Mistral (R174).** `POST /v1/chat/completions`, `stream: true`, `max_tokens`,
 `random_seed` (seeded: true; reduced `% 2**31` as Gemini's), `reasoning_effort`. The stream's deltas carry content as a string
@@ -1996,9 +1998,9 @@ or as chunks; `thinking` chunks are thinking, `text` chunks and strings are the 
 with `data: [DONE]` after a chunk with `finish_reason`: `stop` is `end_turn`, `length` and
 `model_length` are `max_tokens`, `error` is a `ModelCallError`. A later turn sends earlier answers
 back as the assistant message with its thinking chunks. Tokens: `usage.prompt_tokens`,
-`completion_tokens`. *To verify:* the `finish_reason` values, whether `max_tokens` includes
-thinking, a thinking-token count, and how a refusal shows (none documented; until one is seen
-Mistral has no refusal stop).
+`completion_tokens`, and `prompt_tokens_details.cached_tokens` as cache reads. The smoke test below
+settled the finish reasons, that `max_tokens` includes thinking and that no thinking count is
+reported; no refusal has been seen, so Mistral has no refusal stop.
 
 **Per-call accounting (R175).** `Completion` gains, each `None` where the provider does not
 report it and omitted from the JSON when `None` (so older results rewrite byte for byte):
@@ -2023,6 +2025,25 @@ names its model as `model@level` (`gpt-oss:20b@medium`). Under a headline set bo
 each model has a headline per level at which it has compliant runs of every headline suite. The
 criterion (R157) is applied at `high` on the reference models. Headline version "4" (protocol 2)
 follows when gpt-oss has runs at `high`; until then version "3" stands.
+
+**Validation, smoke test (2026-10-11).** Vigilance, seed 1, `--n 1`, `--max-tokens` 8000 (64 for
+a truncation probe), about $0.23 in all by the price table, plus four raw calls for stream shape.
+- OpenAI `gpt-6.1-sol`: at `high` three answers ended `end_turn` (2 of 3 strict), reasoning
+  941-1810 tokens, `reasoning_tokens` and `cached_tokens` read as named. At 64 tokens the stream
+  ended `response.incomplete` (`max_output_tokens`, so `max_tokens`), all 64 tokens reasoning, no
+  text. `off` was refused: a 400 naming the efforts it takes (low, medium, high, xhigh, max), so
+  exit 2 under R170. `xhigh` and `max` have no bench level.
+- Gemini `gemini-3.8-flash`: `seed` accepted; `maxOutputTokens` includes thoughts (7996 output
+  tokens with 7679 thoughts ended `MAX_TOKENS`). `thinkingBudget` 0 was accepted and ignored:
+  5028 thought tokens at `off`, hence R181; Gemini 3 has no `off`. Thoughts are not streamed, so
+  the first chunk comes after thinking (first token 35-52 s).
+- Mistral `mistral-large-4-0`: `reasoning_effort` takes `high` and `none` only (`low` is a 400,
+  code 3051). `max_tokens` and `completion_tokens` include thinking, and no thinking count is
+  reported (97 completion tokens to answer "yes"): at 8000 tokens all three `high` answers were
+  thinking only, truncated with no text, so `high` needs protocol 1's 32000. Finish reasons
+  `stop` and `length` seen; `usage.prompt_tokens_details.cached_tokens` is reported and now read
+  as `cache_read_tokens`. No refusal seen. At `off` two answers, one extraction ambiguous (the
+  model's fencing).
 
 ### D16. Paired comparisons and repeat sampling (added 2026-10-11)
 

@@ -57,6 +57,14 @@ def _finished(finish: str = "STOP", *parts: dict[str, Any]) -> str:
 
 
 FINISHED = _finished()
+#: An answer with no thoughts: Gemini leaves a zero `thoughtsTokenCount` out.
+UNTHOUGHT = _sse(
+    _chunk(
+        {"text": "c"},
+        finish="STOP",
+        usageMetadata={"promptTokenCount": 5, "candidatesTokenCount": 1},
+    )
+)
 
 
 def _model(
@@ -121,7 +129,7 @@ def test_each_level_is_sent_as_a_thinking_config(
     level: str, config: dict[str, Any], sent: str
 ) -> None:
     seen: list[httpx2.Request] = []
-    model = _model(FINISHED, reasoning=level, seen=seen)
+    model = _model(UNTHOUGHT if level == "off" else FINISHED, reasoning=level, seen=seen)
     model.complete("p", params=PARAMS, seed=1)
     assert json.loads(seen[0].content)["generationConfig"]["thinkingConfig"] == config
     assert model.backend.name == "gemini"
@@ -433,7 +441,7 @@ def test_cli_gemini_runs_and_records_the_backend(
 
     def from_env(model_id: str, reasoning: str) -> GeminiModel:
         made.append((model_id, reasoning))
-        return _model(*[FINISHED] * 8, reasoning=reasoning, seen=seen)
+        return _model(*[UNTHOUGHT] * 8, reasoning=reasoning, seen=seen)
 
     monkeypatch.setattr(GeminiModel, "from_env", staticmethod(from_env))
     out = tmp_path / "run.json"
@@ -479,3 +487,11 @@ def test_a_budget_spent_on_thinking_is_an_empty_truncated_answer() -> None:
     assert (completion.text, completion.stop_reason) == ("", "max_tokens")
     assert (completion.output_tokens, completion.thinking_tokens) == (32000, 32000)
     assert _needs_placeholder(turn)
+
+
+def test_a_model_that_thinks_at_off_is_refused() -> None:
+    # Smoke test 2026-10-11: gemini-3.8-flash took thinkingBudget 0 and thought 5028 tokens.
+    # The level is refused (the run stops, R170), never recorded as off.
+    with pytest.raises(ModelSetupError, match="thought 30 tokens at reasoning off"):
+        _model(FINISHED, reasoning="off").complete("p", params=PARAMS)
+    assert _model(UNTHOUGHT, reasoning="off").complete("p", params=PARAMS).thinking_tokens is None

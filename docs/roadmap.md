@@ -112,8 +112,11 @@ release may end.
 - ~~Fix one published protocol per model class~~: built as protocol "1" (spec D14, R159-R163);
   a new provider's rule is a new protocol version, added with its backend.
 - Backends for OpenAI, Gemini and Mistral, the reasoning scale and per-call accounting with cost
-  are built as spec D15 (R167-R177) on branch `d15-providers`; the paid smoke test of each waits
-  for the user's keys, and no model of them has been run.
+  are built as spec D15 (R167-R177, R181) and smoke-tested on 2026-10-11 (D15, "Validation,
+  smoke test"): `gpt-6.1-sol`, `gemini-3.8-flash` and `mistral-large-4-0` answer and are
+  accounted. Gemini 3 has no `off` and Mistral Large 4 only `high` and `off`; Mistral at `high`
+  needs the full 32000 tokens. Next: a protocol for these backends (protocol 2, with R177's
+  levels) before any matrix run.
 - ~~Record and report tokens and cost per run.~~ Built (R175, R176).
 
 ### 3. Refusal-proof task design
