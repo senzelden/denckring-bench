@@ -32,6 +32,9 @@ TIMEOUT = httpx2.Timeout(connect=10.0, read=600.0, write=60.0, pool=10.0)
 #: wait cures: it is not retried.
 QUOTA_CODES = frozenset({"insufficient_quota", "credit_balance_exhausted"})
 QUOTA_SUFFIXES = ("_spend_limit_exceeded", "_usage_limit_exceeded")
+#: A 400 carrying one of these codes judges one prompt, not the request's shape (OpenAI's
+#: `invalid_prompt`, its usage policy): this instance's recorded error, not a setup error.
+PROMPT_CODES = frozenset({"invalid_prompt"})
 REQUEST_ID_HEADERS = ("x-request-id", "request-id", "x-goog-request-id")
 ERROR_TEXT_LIMIT = 500
 
@@ -193,6 +196,8 @@ class ApiClient:
                 response.read()
                 status = response.status_code
                 message, codes = _error_body(response)
+                if status == 400 and PROMPT_CODES.intersection(codes):
+                    raise ModelCallError(f"HTTP 400 from {path}: {', '.join(codes)}: {message}")
                 if status in SETUP_STATUS:
                     raise ModelSetupError(f"HTTP {status} from {path}: {message}")
                 if status == 429 and _is_quota(codes):

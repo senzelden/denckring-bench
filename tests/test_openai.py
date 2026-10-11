@@ -399,3 +399,20 @@ def test_cli_a_fake_run_takes_no_openai_backend() -> None:
     args = ["run", "--fake", "--seed", "1", "--backend", "openai", "--model", "gpt-x"]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2, result.output
+
+
+def test_an_invalid_prompt_400_is_a_call_error() -> None:
+    # Final review: OpenAI's `invalid_prompt` judges one prompt (its usage policy), not the
+    # request's shape, so it is this instance's recorded error and is not retried.
+    calls: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls.append(request)
+        error = {"message": "flagged", "type": "invalid_request_error", "code": "invalid_prompt"}
+        return httpx2.Response(400, json={"error": error})
+
+    client = ApiClient("https://api.openai.com", {}, transport=httpx2.MockTransport(handler))
+    with pytest.raises(ModelCallError, match="invalid_prompt.*flagged") as info:
+        OpenAIModel("gpt-x", client=client).complete("p", params=PARAMS)
+    assert not isinstance(info.value, ModelSetupError)
+    assert len(calls) == 1
