@@ -758,8 +758,9 @@ def replay_turn(backend: Backend, prompt: str, completion: Completion) -> Turn:
     being replayed there (R58). An Anthropic answer is replayed as one text block: the saved
     record keeps no content blocks, so the first answer's thinking is dropped and the
     conversation differs from a live chain (R32); an OpenAI answer likewise goes back as one
-    assistant message, its reasoning items dropped (R172), and a Gemini answer as one text part,
-    its thought parts and signatures dropped (R173). A fake needs nothing.
+    assistant message, its reasoning items dropped (R172), a Gemini answer as one text part,
+    its thought parts and signatures dropped (R173), and a Mistral answer as its text, its
+    thinking chunks dropped (R174). A fake needs nothing.
     """
     if backend.name == "anthropic":
         return Turn(prompt, completion, replay=[TextBlock(type="text", text=completion.text)])
@@ -771,6 +772,10 @@ def replay_turn(backend: Backend, prompt: str, completion: Completion) -> Turn:
         from denckring_bench.gemini import text_replay as gemini_text
 
         return Turn(prompt, completion, replay=gemini_text(completion.text))
+    if backend.name == "mistral":
+        from denckring_bench.mistral import text_replay as mistral_text
+
+        return Turn(prompt, completion, replay=mistral_text(completion.text))
     if backend.name == "ollama":
         return Turn(prompt, completion, replay=_OllamaReplay(completion.text))
     return Turn(prompt, completion)
@@ -791,6 +796,10 @@ def placeholder_turn(backend: Backend, turn: Turn, text: str) -> Turn:
         from denckring_bench.gemini import text_replay as gemini_text
 
         return Turn(turn.prompt, turn.completion, replay=gemini_text(text))
+    if backend.name == "mistral":
+        from denckring_bench.mistral import text_replay as mistral_text
+
+        return Turn(turn.prompt, turn.completion, replay=mistral_text(text))
     if backend.name == "ollama":
         return Turn(turn.prompt, turn.completion, replay=_OllamaReplay(text))
     return Turn(turn.prompt, turn.completion)

@@ -29,6 +29,7 @@ from denckring_bench.manifest import (
     TurnBreakdown,
 )
 from denckring_bench.mint import Instance, mintable_pool
+from denckring_bench.mistral import MistralModel
 from denckring_bench.models import (
     DEFAULT_NUM_CTX,
     DEFAULT_OLLAMA_URL,
@@ -61,7 +62,7 @@ from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw, vigilanc
 #: The run protocol's token budget, the `--max-tokens` default (spec D14, R159).
 PROTOCOL_MAX_TOKENS = load_protocol().max_tokens
 
-BACKENDS = ("anthropic", "ollama", "openai", "gemini")
+BACKENDS = ("anthropic", "ollama", "openai", "gemini", "mistral")
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
 
@@ -173,12 +174,12 @@ def run_command(
         typer.Option(
             help="Model id: an Anthropic model (default claude-sonnet-5-5), with --backend "
             "openai an OpenAI model (required), with --backend gemini a Gemini model "
-            "(required), or, with --backend ollama, a model the Ollama "
-            "server lists (required)."
+            "(required), with --backend mistral a Mistral model (required), or, with "
+            "--backend ollama, a model the Ollama server lists (required)."
         ),
     ] = None,
     backend: Annotated[
-        str, typer.Option(help="anthropic, openai, gemini or ollama (a local server).")
+        str, typer.Option(help="anthropic, openai, gemini, mistral or ollama (a local server).")
     ] = "anthropic",
     ollama_url: Annotated[
         str | None, typer.Option(help=f"Ollama server URL (default {DEFAULT_OLLAMA_URL}).")
@@ -599,6 +600,17 @@ def run_command(
             raise typer.Exit(2) from error
         typer.echo(
             f"planned: {len(plan)} instances against {model} on Gemini ({calls} real API "
+            f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
+        )
+    elif checked_backend == "mistral":
+        assert model is not None  # checked above
+        try:
+            client = MistralModel.from_env(model, checked_reasoning)
+        except ModelSetupError as error:
+            typer.echo(f"error: {model}: {error}; nothing written", err=True)
+            raise typer.Exit(2) from error
+        typer.echo(
+            f"planned: {len(plan)} instances against {model} on Mistral ({calls} real API "
             f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
         )
     else:
