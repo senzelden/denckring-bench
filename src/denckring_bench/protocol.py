@@ -90,7 +90,8 @@ def departures(manifest: Manifest, chosen: Protocol | None = None) -> tuple[str,
         found.append(f"effort {manifest.sampling.effort}, not {p.anthropic_effort}")
     info = backend.ollama
     if backend.name == "ollama" and info is not None:
-        if p.ollama_think and "thinking" in info.capabilities and info.think is not True:
+        if p.ollama_think and "thinking" in info.capabilities and info.think in (False, None):
+            # A level name (gpt-oss, R167) is think on.
             found.append("think off, not on")
         floor = budget + PROMPT_RESERVE
         if info.num_ctx < floor:

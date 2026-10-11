@@ -568,7 +568,7 @@ class OllamaModel:
         if reasoning not in takes:
             what = (
                 f"{tag.name} has no thinking (capabilities: "
-                f"{', '.join(show.capabilities) or 'none'}); it takes only off"
+                f"{', '.join(show.capabilities) or 'none'}); run it with --reasoning off"
                 if not thinks
                 else f"{tag.name} takes {', '.join(takes)}, not {reasoning}"
             )

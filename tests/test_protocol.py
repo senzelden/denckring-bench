@@ -30,7 +30,7 @@ def manifest(tmp_path_factory: pytest.TempPathFactory) -> Manifest:
     return RunResult.load(out).manifest
 
 
-def _ollama(think: bool | None, caps: list[str], num_ctx: int = 40960) -> Backend:
+def _ollama(think: bool | str | None, caps: list[str], num_ctx: int = 40960) -> Backend:
     info = OllamaInfo(
         url="http://ollama.test",
         server_version="0.24.0",
@@ -98,6 +98,17 @@ def test_think_off_on_a_thinking_model_departs(manifest: Manifest) -> None:
         }
     )
     assert departures(m) == ("think off, not on",)
+
+
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_a_level_name_counts_as_think_on(manifest: Manifest, level: str) -> None:
+    m = manifest.model_copy(
+        update={
+            "backend": _ollama(think=level, caps=["thinking"]),
+            "sampling": SamplingParams(max_tokens=32000),
+        }
+    )
+    assert departures(m) == ()
 
 
 def test_a_model_that_cannot_think_complies_without_think(manifest: Manifest) -> None:

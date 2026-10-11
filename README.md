@@ -88,7 +88,7 @@ given.
 length). `--reasoning off|low|medium|high` (default `high`, spec D15) is the level on every
 backend: a model that reports levels (or a known family, gpt-oss) gets it as `think`, one that
 only thinks takes `off` (`think: false`) or `high` (`think: true`), and one that cannot think
-takes `off` only; a level the model lacks is refused. Replies are streamed. `--num-gpu N` sets the layers offloaded to
+takes `off` only, so it needs `--reasoning off` (the default `high` is refused); a level the model lacks is refused. Replies are streamed. `--num-gpu N` sets the layers offloaded to
 the GPU (unset: the model's own setting; apertus-8b's is 0, CPU only, so pass e.g. `--num-gpu
 99`). The manifest records the server version, the model's
 digest, family, size, quantisation and Modelfile `parameters` (its sampling defaults); check that

@@ -251,7 +251,10 @@ def test_the_modelfile_parameters_are_recorded_as_returned_or_none() -> None:
 
 def test_a_level_is_refused_for_a_model_without_the_thinking_capability() -> None:
     for level in ("low", "medium", "high"):
-        with pytest.raises(OllamaSetupError, match="has no thinking") as info:
+        with pytest.raises(
+            OllamaSetupError,
+            match=r"apertus-8b:latest has no thinking .*run it with --reasoning off",
+        ) as info:
             _model(Server(), PLAIN, reasoning=level)
         assert info.value.option == "--reasoning"
 
