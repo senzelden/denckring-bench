@@ -450,3 +450,14 @@ def test_a_63_bit_seed_is_sent_reduced_to_an_int32() -> None:
     sent = json.loads(seen[0].content)["random_seed"]
     assert sent == 7465495678954453016 % 2**31
     assert 0 <= sent < 2**31
+
+
+def test_a_budget_spent_on_thinking_is_an_empty_truncated_answer() -> None:
+    # Final review: thinking chunks only, then `length`, is an empty answer stopped at
+    # max_tokens, which the run sends back as the placeholder.
+    from denckring_bench.run import _needs_placeholder
+
+    body = _sse(_chunk([THINKING]), _chunk(finish="length", usage=USAGE))
+    turn = _model(body).converse((), "p", params=PARAMS)
+    assert (turn.completion.text, turn.completion.stop_reason) == ("", "max_tokens")
+    assert _needs_placeholder(turn)

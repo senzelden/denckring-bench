@@ -416,3 +416,15 @@ def test_an_invalid_prompt_400_is_a_call_error() -> None:
         OpenAIModel("gpt-x", client=client).complete("p", params=PARAMS)
     assert not isinstance(info.value, ModelSetupError)
     assert len(calls) == 1
+
+
+def test_a_budget_spent_on_thinking_is_an_empty_truncated_answer() -> None:
+    # Final review: a stream that ends truncated with reasoning items only, no text and no
+    # deltas, is an empty answer stopped at max_tokens, which the run sends back as the
+    # placeholder.
+    from denckring_bench.run import _needs_placeholder
+
+    turn = _model(_incomplete("max_output_tokens", REASONING_ITEM)).converse((), "p", params=PARAMS)
+    assert (turn.completion.text, turn.completion.stop_reason) == ("", "max_tokens")
+    assert turn.completion.thinking_tokens == 60
+    assert _needs_placeholder(turn)
