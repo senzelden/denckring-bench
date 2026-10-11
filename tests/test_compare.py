@@ -260,6 +260,38 @@ def test_no_headline_difference_off_the_sets_fingerprint() -> None:
     assert headline_gaps(comparisons, _set("chronogram")) == {}
 
 
+def _v3(*labels: str) -> HeadlineSet:
+    return HeadlineSet(
+        version="3",
+        provisional=False,
+        suites=dict.fromkeys(labels, FP),
+        reference_models=("a", "b"),
+        protocol="1",
+    )
+
+
+def test_no_headline_difference_off_the_sets_protocol() -> None:  # R161, as headline.headline
+    off = dict.fromkeys(versions(), ("max_tokens 16000, not 32000",))
+    pooled = [
+        _suite("a", "chronogram", [T], ["k"]),
+        _suite("b", "chronogram", [F], ["k"]).model_copy(
+            update={"departures": off[versions()[-1]], "departures_by_protocol": off}
+        ),
+        _suite("a", "vigilance", [T], ["k"]),
+        _suite("b", "vigilance", [F], ["k"]),
+    ]
+    comparisons = compare("a@high", "b@high", pooled)
+    # The per-suite line is descriptive: still paired.
+    assert comparisons[0].shared == 1 and comparisons[0].difference == 1.0
+    assert headline_difference(comparisons, _v3("chronogram", "vigilance")) is None
+    assert headline_gaps(comparisons, _v3("chronogram", "vigilance")) == {
+        "off protocol": ("chronogram (b@high)",)
+    }
+    assert headline_difference(comparisons, _v3("vigilance")) is not None
+    # A set with no protocol judges none (versions before "3").
+    assert headline_difference(comparisons, _set("chronogram", "vigilance")) is not None
+
+
 def test_a_plain_model_id_resolves_to_its_only_subject() -> None:
     pooled = [
         _suite("a", "s", [T], ["k"]),
@@ -343,6 +375,31 @@ def test_report_compare_says_why_there_is_no_headline_difference(
     assert out.exit_code == 0, out.output
     assert out.output.splitlines()[-1] == (
         "compare a@high - b@high headline v1: none (missing: chronogram; mismatched: vigilance)"
+    )
+
+
+def test_report_compare_names_the_subject_off_protocol(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = [
+        _fake_path(tmp_path, 1, "a", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "b", "--suite", "vigilance", "--max-tokens", "16000"),
+    ]
+    [fp] = {s.fingerprint for s in pool([RunResult.load(p) for p in paths])}
+    chosen = HeadlineSet(
+        version="3",
+        provisional=False,
+        suites={"vigilance": fp},
+        reference_models=("a", "b"),
+        protocol="1",
+    )
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    assert lines[-2].startswith("compare a@high - b@high vigilance: shared=")
+    assert (
+        lines[-1] == "compare a@high - b@high headline v3: none (off protocol: vigilance (b@high))"
     )
 
 

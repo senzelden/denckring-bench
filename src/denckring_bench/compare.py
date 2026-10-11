@@ -14,7 +14,8 @@ longer applies.
 `headline_difference` is the equal-weight mean of the headline set's suites' differences, its
 interval from one bootstrap drawing every chosen suite in each replicate
 (`stats.cluster_bootstrap_mean_interval`); like `headline.headline`, it needs both subjects' suites
-at the set's recorded fingerprints (`headline_gaps`). `resolve_subject` reads a plain model id as
+at the set's recorded fingerprints and run under its protocol (`headline_gaps`, R161); the
+per-suite comparisons are not gated on protocol. `resolve_subject` reads a plain model id as
 that model's only subject.
 """
 
@@ -59,6 +60,13 @@ class SuiteComparison(BaseModel):
     #: Each subject's suite definition (`PooledSuite.fingerprint`); `None` for the headline.
     fingerprint_a: str | None = None
     fingerprint_b: str | None = None
+    #: Each subject (`PooledSuite.subject`) and its runs' departures from every protocol
+    #: version (`PooledSuite.departures_by_protocol`): the headline is judged under its set's
+    #: (R161). Empty for the headline.
+    subject_a: str | None = None
+    subject_b: str | None = None
+    departures_a: dict[str, tuple[str, ...]] = Field(default_factory=dict, repr=False)
+    departures_b: dict[str, tuple[str, ...]] = Field(default_factory=dict, repr=False)
 
     @property
     def mismatched(self) -> bool:
@@ -111,6 +119,10 @@ def _compare_suite(a: PooledSuite, b: PooledSuite) -> SuiteComparison:
         clusters=tuple(tuple(cluster) for cluster in rows.values()),
         fingerprint_a=a.fingerprint,
         fingerprint_b=b.fingerprint,
+        subject_a=a.subject,
+        subject_b=b.subject,
+        departures_a=a.departures_by_protocol,
+        departures_b=b.departures_by_protocol,
     )
 
 
@@ -127,18 +139,41 @@ def headline_gaps(
 ) -> dict[str, tuple[str, ...]]:
     """Why `chosen`'s suites give no headline difference, as `headline.headline` judges a
     headline: `missing` (a label not compared), `mismatched` (either subject's suite off the
-    set's recorded fingerprint) and `no shared units`, each in set order; only the non-empty."""
+    set's recorded fingerprint), `off protocol` (either subject's runs depart from the set's
+    protocol, R161; each label names the subjects that do) and `no shared units`, each in set
+    order; only the non-empty."""
     by_label = {c.label: c for c in comparisons}
-    gaps: dict[str, list[str]] = {"missing": [], "mismatched": [], "no shared units": []}
+    gaps: dict[str, list[str]] = {
+        "missing": [],
+        "mismatched": [],
+        "off protocol": [],
+        "no shared units": [],
+    }
     for label, recorded in chosen.suites.items():
         c = by_label.get(label)
         if c is None:
             gaps["missing"].append(label)
         elif c.fingerprint_a != recorded or c.fingerprint_b != recorded:
             gaps["mismatched"].append(label)
+        elif off := _off_protocol(c, chosen.protocol):
+            gaps["off protocol"].append(f"{label} ({', '.join(off)})")
         elif not c.shared:
             gaps["no shared units"].append(label)
     return {kind: tuple(labels) for kind, labels in gaps.items() if labels}
+
+
+def _off_protocol(c: SuiteComparison, version: str | None) -> list[str]:
+    """The subjects whose runs of `c`'s label depart from protocol `version` (none under a set
+    with no protocol), as `headline.headline` judges them."""
+    if version is None:
+        return []
+    off = []
+    for subject, departures in ((c.subject_a, c.departures_a), (c.subject_b, c.departures_b)):
+        if version not in departures:
+            raise ValueError(f"{subject} {c.label}: no departures from protocol {version}")
+        if departures[version]:
+            off.append(str(subject))
+    return off
 
 
 def headline_difference(
