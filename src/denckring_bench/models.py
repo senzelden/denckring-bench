@@ -239,6 +239,23 @@ class Model(Protocol):
         ...
 
 
+#: The Messages API's refusals of the request itself (400, 401, 403, 404): `ModelSetupError`s,
+#: except a 400 about the credit balance (`_is_billing`).
+_REFUSED = (
+    anthropic.BadRequestError,
+    anthropic.AuthenticationError,
+    anthropic.PermissionDeniedError,
+    anthropic.NotFoundError,
+)
+
+
+def _is_billing(message: str) -> bool:
+    """An Anthropic 400 that says the credit balance or billing stops the call, not the
+    request's shape (R171)."""
+    lowered = message.lower()
+    return "credit balance" in lowered or "billing" in lowered
+
+
 @dataclass(frozen=True)
 class _Sent:
     """A streamed Anthropic reply: the final message and the seconds to its first event."""
@@ -335,6 +352,13 @@ class AnthropicModel:
             # surfaces from the body iterator unwrapped (R55); the SDK wraps (and retries) only
             # the errors of opening the request.
             raise ModelCallError(f"{type(exc).__name__} while streaming: {exc}") from exc
+        except _REFUSED as exc:
+            # R167, R170: a level the model does not take, a wrong model id or a bad key is the
+            # same for every call, so the run stops; a spent credit balance stays this
+            # instance's recorded error (R171).
+            if isinstance(exc, anthropic.BadRequestError) and _is_billing(exc.message):
+                raise
+            raise ModelSetupError(f"HTTP {exc.status_code} from Anthropic: {exc.message}") from exc
         if message.stop_reason is None:
             # The API always sends one in `message_delta`. Without it the body ended early but
             # cleanly, and the snapshot is a partial answer with placeholder usage, which the

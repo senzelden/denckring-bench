@@ -1939,8 +1939,9 @@ parameter, not a fixed value, and a run complies at the level it recorded (a run
 R168, does not comply); Ollama's `num_ctx` at least `max_tokens` + `PROMPT_RESERVE`. Runs default
 to the newest version. A headline set bound to protocol 2 is scored per level (R177).
 
-**A refused request stops the run (R170).** On the three new backends a 400, 401, 403 or 404
-is a `ModelSetupError`: a level the model does not take, a wrong model id, a missing or bad key.
+**A refused request stops the run (R170).** On Anthropic and the three new backends a 400, 401,
+403 or 404 is a `ModelSetupError`: a level the model does not take, a wrong model id, a missing or
+bad key. An Anthropic 400 about the credit balance is not: it stays a recorded error (R171).
 It is the same for every call, so the run loop does not record it per instance: the run stops,
 the journal keeps the records made so far (none, when the first call fails), and `run` exits 2
 naming the provider's message. Every other failure stays a recorded model error (R22). Retries

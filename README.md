@@ -125,10 +125,11 @@ level:
 | off | `thinking: {type: disabled}` | `reasoning.effort` `none` | `thinkingBudget` 0 | `reasoning_effort` `none` | `think: false` |
 | low, medium, high | `output_config.effort` | `reasoning.effort` | `thinkingLevel` | `reasoning_effort` | the level as `think` (`think: true` for `high` on a model with thinking but no levels) |
 
-A level a model does not take is refused, never replaced by another: on the three APIs the
-provider's 400 stops the run (R170), exit 2 with its message, and the journal keeps the records
-made so far. Wrong model ids and bad keys stop it the same way. Rate limits and server errors
-are retried with backoff (R171); an exhausted quota is recorded as a model error.
+A level a model does not take is refused, never replaced by another: on the APIs (Anthropic's
+included) the provider's 400 stops the run (R170), exit 2 with its message, and the journal keeps
+the records made so far. Wrong model ids and bad keys stop it the same way. Rate limits and server
+errors are retried with backoff (R171); an exhausted quota, or Anthropic's credit-balance 400, is
+recorded as a model error.
 
 `report` prints `protocol 1` for a model whose runs follow the run protocol and `off protocol 1:
 ...` with the departures otherwise; from headline version 3 a model's headline needs compliant

@@ -649,3 +649,61 @@ def test_a_replayed_answer_with_no_text_goes_back_as_the_placeholder(tmp_path: P
     (repair,) = record.repairs
     assert repair.error is None and repair.reports is not None
     assert result.aggregates.repair_at_k_strict == [0.0, 1.0]
+
+
+def _refusing(status: int, message: str) -> AnthropicModel:
+    """An `AnthropicModel` whose every request the API answers with `status`."""
+    error = {"type": "error", "error": {"type": "invalid_request_error", "message": message}}
+    return _wire_model(lambda request: httpx.Response(status, json=error))
+
+
+#: Anthropic's 400 for a model that takes no `thinking: disabled` (Opus and Sonnet 5.5, R167).
+THINKING_REFUSED = "thinking.type: 'disabled' is not supported for this model"
+CREDIT_REFUSED = (
+    "Your credit balance is too low to access the Anthropic API. "
+    "Please go to Plans & Billing to upgrade or purchase credits."
+)
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404])
+def test_a_refused_request_is_a_setup_error(status: int) -> None:
+    # R167, R170 (final review): a level the model does not take, a wrong model id or a bad key
+    # is the same for every call, so the run stops.
+    from denckring_bench.models import ModelSetupError
+
+    with pytest.raises(ModelSetupError, match=f"HTTP {status}.*not supported"):
+        _refusing(status, THINKING_REFUSED).complete("p", params=SamplingParams())
+
+
+def test_a_credit_balance_400_stays_a_recorded_error() -> None:
+    # R171: a spent credit balance is recorded per instance, as an exhausted quota is.
+    with pytest.raises(anthropic.BadRequestError, match="credit balance"):
+        _refusing(400, CREDIT_REFUSED).complete("p", params=SamplingParams())
+    rows = lipogram_rows("en")[0]
+    result = run(rows, _refusing(400, CREDIT_REFUSED), SamplingParams(), lang="en", seed=1,
+                 n=1, origin="minted", limit=2, excluded=[], suite="lipograms")  # fmt: skip
+    assert [r.error is not None and "credit balance" in r.error for r in result.records] == [
+        True,
+        True,
+    ]
+
+
+def test_cli_a_refused_level_stops_the_run_and_keeps_the_journal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from denckring_bench import cli as cli_module
+    from denckring_bench.cli import app
+
+    monkeypatch.setattr(cli_module, "upstream_source", lambda: None)
+    monkeypatch.setattr(
+        cli_module, "AnthropicModel", lambda *a, **k: _refusing(400, THINKING_REFUSED)
+    )
+    out = tmp_path / "run.json"
+    args = ["run", "--seed", "1", "--limit", "2", "--reasoning", "off", "--out", str(out)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2, result.output
+    assert "HTTP 400" in result.output and "not supported" in result.output
+    assert not out.exists()
+    assert (tmp_path / "run.json.jsonl").exists()
