@@ -28,7 +28,7 @@ ln 2 / λ is the length at which that model's pass@1, e^(-λW), would be one hal
 import json
 import math
 import tomllib
-from collections.abc import Iterable, Sequence
+from collections.abc import Hashable, Iterable, Sequence
 from functools import cache
 from string import ascii_lowercase
 
@@ -124,16 +124,36 @@ class LetterAvoidance(BaseModel):
     avoidance_ratio_high: float | None
 
     @classmethod
-    def from_answers(cls, answers: Iterable[tuple[Report, str, int]]) -> "LetterAvoidance":
-        """Over `(report, forbidden letters, words)` per scored answer."""
+    def from_answers(
+        cls,
+        answers: Iterable[tuple[Report, str, int]],
+        clusters: Sequence[Hashable] | None = None,
+    ) -> "LetterAvoidance":
+        """Over `(report, forbidden letters, words)` per scored answer. With `clusters`, one
+        per answer (its instance, in a run with `--samples` K > 1), the cluster-robust intervals
+        take each cluster's summed hits, words and expected hits as one unit (R180); Garwood's
+        bound and the point values are over every answer either way."""
         found: Sequence[tuple[Report, str, int]] = list(answers)
         hits = [forbidden_hits(report) for report, _, _ in found]
         words = [n for _, _, n in found]
         expected = [expected_hits(letters_read(r), f) for r, f, _ in found]
         total_hits, total_words, total_expected = sum(hits), sum(words), math.fsum(expected)
         poisson = poisson_interval(total_hits) if total_words else None
-        rate = _wider(ratio_interval(hits, words), _scaled(poisson, total_words))
-        share = _wider(ratio_interval(hits, expected), _scaled(poisson, total_expected))
+        units_hits: Sequence[float] = hits
+        units_words: Sequence[float] = words
+        units_expected: Sequence[float] = expected
+        if clusters is not None:
+            if len(clusters) != len(found):
+                raise ValueError("one cluster per answer")
+            summed: dict[Hashable, list[float]] = {}
+            for key, h, w, e in zip(clusters, hits, words, expected, strict=True):
+                unit = summed.setdefault(key, [0.0, 0.0, 0.0])
+                unit[0], unit[1], unit[2] = unit[0] + h, unit[1] + w, unit[2] + e
+            units_hits = [u[0] for u in summed.values()]
+            units_words = [u[1] for u in summed.values()]
+            units_expected = [u[2] for u in summed.values()]
+        rate = _wider(ratio_interval(units_hits, units_words), _scaled(poisson, total_words))
+        share = _wider(ratio_interval(units_hits, units_expected), _scaled(poisson, total_expected))
         return cls(
             answers=len(found),
             words=total_words,

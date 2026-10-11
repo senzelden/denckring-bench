@@ -839,9 +839,10 @@ def _gap(gap: PairedGap) -> str:
     )
 
 
-def _p(value: float) -> str:
-    """A p-value to 3 significant figures, so a small one never prints as 0.000 (review M7)."""
-    return f"{value:.3g}"
+def _p(value: float | None) -> str:
+    """A p-value to 3 significant figures, so a small one never prints as 0.000 (review M7);
+    `n/a` where none is taken (a paired gap with `--samples` K > 1, R180)."""
+    return "n/a" if value is None else f"{value:.3g}"
 
 
 def _positions_summary(agg: Aggregates) -> None:

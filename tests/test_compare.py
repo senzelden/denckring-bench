@@ -114,7 +114,7 @@ def test_mcnemar_is_left_out_unless_every_unit_is_one_sample() -> None:
     a = _suite("a", "s", [T, T], ["k1", "k2"])
     b = _suite("b", "s", [F, T], ["k1", "k2"])
     # Units are floats from K > 1 (R180): a mean of samples, not a verdict.
-    a = a.model_copy(update={"units": [0.5, 1.0]})
+    a = a.model_copy(update={"units": [0.5, 1.0], "samples": 2})
     [c] = compare("a@high", "b@high", [a, b])
     assert c.difference == pytest.approx(0.25)
     assert c.mcnemar_p is None and c.discordant is None

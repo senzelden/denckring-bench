@@ -194,21 +194,25 @@ def strict_units(records: list[InstanceRecord]) -> list[float]:
 
 
 def sampling_share(units: list[list[bool]]) -> float | None:
-    """The sampling part of the sample verdicts' variance over their total (R180): the mean over
-    units of each one's within-unit variance `p (1 - p) K / (K - 1)` (K its samples, p their
-    mean) over the variance (`statistics.variance`) of every sample verdict. `None` when a unit
-    has a single sample (K = 1) or every verdict is the same."""
-    if not units or any(len(verdicts) < 2 for verdicts in units):
+    """The sampling part of the unit verdicts' variance (R180), by the one-way random-effects
+    split of K samples per unit: the within-unit variance σw² is the mean over units of
+    `p (1 - p) K / (K - 1)` (p a unit's mean, its unbiased binomial variance), the instance
+    variance σb² is `max(0, var(unit means) - σw² / K)` (the n - 1 variance, less what sampling
+    alone puts into a mean of K), and the share is `σw² / (σw² + σb²)`, in [0, 1]. One unit
+    has no instance variance (σb² = 0). `None` at K = 1 and when σw² and σb² are both 0 (fix
+    round 1, ruling I3); a unit of another K than the first raises `ValueError`."""
+    if not units or len(units[0]) < 2:
         return None
-    flat = [float(v) for verdicts in units for v in verdicts]
-    total = statistics.variance(flat)
-    if total == 0:
+    k = len(units[0])
+    if any(len(verdicts) != k for verdicts in units):
+        raise ValueError(f"every unit needs {k} samples")
+    means = [sum(verdicts) / k for verdicts in units]
+    within = math.fsum(p * (1 - p) * k / (k - 1) for p in means) / len(means)
+    spread = statistics.variance(means) if len(means) > 1 else 0.0
+    between = max(0.0, spread - within / k)
+    if within + between == 0:
         return None
-    within = [
-        (p := sum(verdicts) / len(verdicts)) * (1 - p) * len(verdicts) / (len(verdicts) - 1)
-        for verdicts in units
-    ]
-    return math.fsum(within) / len(within) / total
+    return within / (within + between)
 
 
 class PooledSuite(BaseModel):

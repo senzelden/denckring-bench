@@ -101,7 +101,9 @@ def _compare_suite(a: PooledSuite, b: PooledSuite) -> SuiteComparison:
     pairs = [pair for cluster in rows.values() for pair in cluster]
     interval = cluster_bootstrap_interval(list(rows.values()))
     p = discordant = None
-    if pairs and all(x in (0.0, 1.0) and y in (0.0, 1.0) for x, y in pairs):
+    # McNemar's exact test needs one 0/1 verdict per unit: a sample mean (R180) is not one, even
+    # when it happens to be 0 or 1 (fix round 1).
+    if pairs and a.samples == 1 and b.samples == 1:
         discordant = (sum(1 for x, y in pairs if x > y), sum(1 for x, y in pairs if x < y))
         p = mcnemar_exact_p(*discordant)
     return SuiteComparison(

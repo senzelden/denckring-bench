@@ -36,9 +36,11 @@ def _check_confidence(confidence: float) -> None:
 
 
 def wilson_interval(
-    successes: int, trials: int, confidence: float = CONFIDENCE
+    successes: float, trials: int, confidence: float = CONFIDENCE
 ) -> tuple[float, float] | None:
-    """Wilson's score interval on a binomial proportion; `None` with no trials."""
+    """Wilson's score interval on a binomial proportion; `None` with no trials. `successes` may
+    be fractional: with `--samples` K > 1 a per-run rate counts its instances as the trials and
+    `p̂ · n` as the successes (R180), which at whole numbers is the integer interval."""
     if not 0 <= successes <= trials:
         raise ValueError(f"successes must be in 0..{trials}, not {successes}")
     if trials == 0:

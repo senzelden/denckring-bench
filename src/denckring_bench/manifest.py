@@ -933,10 +933,38 @@ class ChronogramAggregates(BaseModel):
 
 
 def _wilson(records: list["InstanceRecord"]) -> tuple[float | None, float | None]:
-    """Wilson's interval on the bench's pass@1 over the round-0 scored `records`."""
+    """Wilson's interval on the bench's pass@1 over the round-0 scored `records`
+    (`_pass_interval`)."""
     scored = [r for r in records if r.reports is not None]
-    wilson = wilson_interval(len(scored) - sum(_failed(r) for r in scored), len(scored))
+    wilson = _pass_interval(len(scored) - sum(_failed(r) for r in scored), scored)
     return (None, None) if wilson is None else wilson
+
+
+def _instance_key(record: "InstanceRecord") -> str:
+    """Which instance a record answers, as canonical JSON: a run's samples of one instance share
+    it (R180)."""
+    return json.dumps(record.instance.model_dump(mode="json"), sort_keys=True)
+
+
+def _sampled(records: Sequence["InstanceRecord"]) -> bool:
+    """`records` come from a run with `--samples` K > 1 (R180)."""
+    return any(r.sample is not None for r in records)
+
+
+def _pass_interval(passes: int, scored: Sequence["InstanceRecord"]) -> tuple[float, float] | None:
+    """Wilson's interval on `passes` of the `scored` records. With `--samples` K > 1 a sample is
+    not an independent trial: the trials are the instances with a scored sample, n, and the
+    successes `p̂ · n` with p̂ the samples' pass rate (R180; fix round 1, ruling I1)."""
+    if not _sampled(scored):
+        return wilson_interval(passes, len(scored))
+    instances = len({_instance_key(r) for r in scored})
+    return wilson_interval(passes / len(scored) * instances, instances)
+
+
+def _clusters(records: Sequence["InstanceRecord"]) -> list[str] | None:
+    """Each record's instance (`_instance_key`) for `LetterAvoidance.from_answers`' clusters in
+    a run with `--samples` K > 1 (R180); `None` otherwise, every answer its own unit."""
+    return [_instance_key(r) for r in records] if _sampled(records) else None
 
 
 class VigilanceRow(Breakdown):
@@ -997,16 +1025,15 @@ def _vigilance_letters(records: list["InstanceRecord"]) -> LetterAvoidance:
     `records`: each answer's hits and letters as the lipogram suite's checker counts them on
     the row's forbidden set (`vigilance.letter_report`, ruling R107), its words the floor's."""
     answers: list[tuple[Report, str, int]] = []
-    for record in records:
-        if record.report is None:
-            continue
+    scored = [r for r in records if r.report is not None]
+    for record in scored:
         instance, extraction, length = record.instance, record.extraction, record.length
         assert isinstance(instance, Instance)  # a vigilance row is a single row
         assert extraction is not None and extraction.text is not None  # it was scored
         assert length is not None  # every letter row has a floor
         report = letter_report(instance, extraction.text)
         answers.append((report, forbidden_letters(instance) or "", length.words))
-    return LetterAvoidance.from_answers(answers)
+    return LetterAvoidance.from_answers(answers, _clusters(scored))
 
 
 def _answers(records: list[InstanceRecord]) -> list[InstanceRecord]:
@@ -1095,9 +1122,8 @@ def _retention(records: list["InstanceRecord"]) -> tuple[LetterAvoidance, Letter
     its words the window's."""
     earlier: list[tuple[Report, str, int]] = []
     newest: list[tuple[Report, str, int]] = []
-    for record in records:
-        if record.report is None:
-            continue
+    scored = [r for r in records if r.report is not None]
+    for record in scored:
         instance, extraction, length = record.instance, record.extraction, record.length
         assert isinstance(instance, Instance) and (instance.turn or 0) > 1  # a later turn
         assert extraction is not None and extraction.text is not None  # it was scored
@@ -1106,7 +1132,11 @@ def _retention(records: list["InstanceRecord"]) -> tuple[LetterAvoidance, Letter
         for share, part in ((earlier, letters[:-1]), (newest, letters[-1])):
             report = turn_letter_report(extraction.text, part, instance.lang)
             share.append((report, part, length.words))
-    return LetterAvoidance.from_answers(earlier), LetterAvoidance.from_answers(newest)
+    clusters = _clusters(scored)
+    return (
+        LetterAvoidance.from_answers(earlier, clusters),
+        LetterAvoidance.from_answers(newest, clusters),
+    )
 
 
 def conversation_passed(record: InstanceRecord) -> bool:
@@ -1139,17 +1169,19 @@ class Conversations(BaseModel):
     def from_records(cls, records: list["InstanceRecord"]) -> "Conversations":
         """Over conversation `records`."""
         scored: list[list[InstanceRecord]] = []
+        whole: list[InstanceRecord] = []
         for record in records:
             answers = _turn_records(record)
             instance = record.instance
             assert isinstance(instance, Instance) and instance.turns is not None
             if len(answers) == instance.turns and all(a.reports is not None for a in answers):
                 scored.append(answers)
+                whole.append(record)
         verdicts = [all(passed(a.reports, a.length) for a in answers) for answers in scored]
         scores = [
             math.prod(bench_score(a.reports or [], a.length) for a in answers) for answers in scored
         ]
-        wilson = wilson_interval(sum(verdicts), len(scored))
+        wilson = _pass_interval(sum(verdicts), whole)
         return cls(
             conversations=len(records),
             scored=len(scored),
@@ -1241,8 +1273,13 @@ class PairedGap(BaseModel):
     only_acrostic_passed: int
     only_telestich_passed: int
     #: McNemar's exact two-sided p on those counts (`stats.mcnemar_exact_p`); 1 with no
-    #: discordant pair.
-    mcnemar_p: float
+    #: discordant pair. `None`, and omitted from the JSON, with `--samples` K > 1, whose pairs
+    #: are not independent (R180; fix round 1, ruling I1).
+    mcnemar_p: float | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        return _omit_none(handler(self), ("mcnemar_p",))
 
     @classmethod
     def from_records(cls, records: list["InstanceRecord"]) -> "PairedGap":
@@ -1274,7 +1311,9 @@ class PairedGap(BaseModel):
             score_at_1_gap=_rate(math.fsum(gaps), len(pairs)),
             only_acrostic_passed=sum(a and not t for a, t in verdicts),
             only_telestich_passed=sum(t and not a for a, t in verdicts),
-            mcnemar_p=mcnemar_exact_p(
+            mcnemar_p=None
+            if _sampled(records)
+            else mcnemar_exact_p(
                 sum(a and not t for a, t in verdicts), sum(t and not a for a, t in verdicts)
             ),
         )
@@ -1593,13 +1632,13 @@ def _forbidden_hits(record: InstanceRecord) -> int:
 def _letter_avoidance(records: list[InstanceRecord]) -> LetterAvoidance:
     """The shared letter metrics over the round-0 scored answers among lipogram `records`."""
     answers: list[tuple[Report, str, int]] = []
-    for record in records:
-        if record.report is None:
-            continue
+    scored = [r for r in records if r.report is not None]
+    for record in scored:
+        assert record.report is not None
         assert isinstance(record.instance, Instance)  # a lipogram is a single row
         assert record.length is not None  # a scored lipogram answer has a length verdict
         answers.append((record.report, record.instance.params["forbidden"], record.length.words))
-    return LetterAvoidance.from_answers(answers)
+    return LetterAvoidance.from_answers(answers, _clusters(scored))
 
 
 def _rung(record: InstanceRecord) -> int | None:
@@ -1929,6 +1968,16 @@ class RunResult(BaseModel):
                 raise ValueError(
                     f"{_name(record.instance)}: sample {record.sample} in a run of "
                     f"samples = {k or 1}"
+                )
+        by_sample: dict[int | None, list[Instance | Composite]] = {}
+        for record in self.records:
+            by_sample.setdefault(record.sample, []).append(record.instance)
+        first = by_sample.get(0, [])
+        for sample, tasks in sorted((s, t) for s, t in by_sample.items() if s):
+            if tasks != first:
+                raise ValueError(
+                    f"sample {sample} lists other instances than sample 0 ({len(tasks)} records "
+                    f"against {len(first)}, or in another order): every sample asks the plan"
                 )
         return self
 

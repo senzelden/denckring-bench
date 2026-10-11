@@ -205,7 +205,7 @@ CALL_SEED_RULE = (
 #: `CALL_SEED_RULE`, unchanged.
 CALL_SEED_RULE_SAMPLED = (
     CALL_SEED_RULE + "; with --samples K, sample s > 0 of an instance is seeded with "
-    "random.Random('sample:' + seed + ':' + s).getrandbits(63)"
+    "random.Random('sample:' + the call seed above + ':' + s).getrandbits(63)"
 )
 
 

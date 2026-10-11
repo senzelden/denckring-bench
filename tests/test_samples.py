@@ -18,10 +18,25 @@ from denckring_bench.api import INT32_SEED_RULE
 from denckring_bench.cli import app
 from denckring_bench.compare import compare
 from denckring_bench.fakes import turn_witness_fake, witness_fake
+from denckring_bench.letters import (
+    _scaled,
+    _wider,
+    expected_hits,
+    forbidden_hits,
+    letters_read,
+)
+from denckring_bench.lipograms import lipogram_rows
+from denckring_bench.lipograms import witness as lipogram_witness
 from denckring_bench.manifest import InstanceRecord, RunResult, conversation_passed, passed
 from denckring_bench.mint import Instance
 from denckring_bench.models import Backend, Completion, SamplingParams, Turn
-from denckring_bench.pooling import IncompatibleRuns, fingerprint, keyed_units, pool
+from denckring_bench.pooling import (
+    IncompatibleRuns,
+    fingerprint,
+    keyed_units,
+    pool,
+    sampling_share,
+)
 from denckring_bench.positions import positions_rows
 from denckring_bench.run import (
     CALL_SEED_RULE,
@@ -32,7 +47,12 @@ from denckring_bench.run import (
     plan_instances,
     run,
 )
-from denckring_bench.stats import bootstrap_mean_interval, wilson_interval
+from denckring_bench.stats import (
+    bootstrap_mean_interval,
+    poisson_interval,
+    ratio_interval,
+    wilson_interval,
+)
 from denckring_bench.tiers import Row
 from denckring_bench.turns import turns_rows
 from denckring_bench.vigilance import vigilance_rows
@@ -167,7 +187,11 @@ def test_the_sampled_call_seed_rule_composes_with_the_backends_reduction() -> No
     assert call_seed_rule(ollama) == call_seed_rule(ollama, samples=1) == CALL_SEED_RULE
     assert call_seed_rule(ollama, samples=2) == CALL_SEED_RULE_SAMPLED
     assert CALL_SEED_RULE_SAMPLED.startswith(CALL_SEED_RULE)
-    assert "random.Random('sample:' + seed + ':' + s).getrandbits(63)" in CALL_SEED_RULE_SAMPLED
+    mixed = "random.Random('sample:' + the call seed above + ':' + s).getrandbits(63)"
+    assert (
+        CALL_SEED_RULE + ("; with --samples K, sample s > 0 of an instance is seeded with " + mixed)
+        == CALL_SEED_RULE_SAMPLED
+    )
     for name in ("gemini", "mistral"):
         backend = Backend(name=name, seeded=True)  # type: ignore[arg-type]
         assert call_seed_rule(backend) == CALL_SEED_RULE + INT32_SEED_RULE
@@ -304,25 +328,43 @@ def test_at_k1_units_are_the_verdicts_and_the_interval_wilsons() -> None:
     assert (suite.strict_low, suite.strict_high) == wilson_interval(2, 3)
 
 
+def test_the_pooled_sampling_share_is_the_random_effects_split() -> None:
+    # One unit always passing, one passing 1 of 2: no instance variance beyond the sampling's.
+    result, _ = _vigilance(2, limit=2, script=_failing({3}))
+    [suite] = pool([result])
+    assert suite.units == [1.0, 0.5]
+    assert suite.sampling_share == 1.0
+
+
+T_, F_ = True, False
+
+
 @pytest.mark.parametrize(
-    ("limit", "failing", "verdicts"),
+    ("verdicts", "share"),
     [
-        # One unit always passing, one passing 1 of 2.
-        (2, {3}, [[1, 1], [1, 0]]),
-        (3, {3, 4, 5}, [[1, 1], [1, 0], [0, 0]]),
+        # The brief's set: σw² = (0 + 0.5) / 2 = 0.25; var(1, 0.5) = 0.125 - 0.25 / 2 = 0.
+        ([[T_, T_], [T_, F_]], 1.0),
+        # Every unit 1 of 2 (the old formula gave 1.67): σb² = max(0, 0 - 0.25) = 0.
+        ([[T_, F_]] * 3, 1.0),
+        # σw² = 0.5 / 4 = 0.125; unit means 1, 1, 0, 0.5: var = 0.6875 / 3, less 0.125 / 2,
+        # σb² = 1 / 6; share = 0.125 / (0.125 + 1 / 6) = 3 / 7.
+        ([[T_, T_], [T_, T_], [F_, F_], [T_, F_]], 3 / 7),
+        # No sampling variance at all: σw² = 0, σb² = 0.5.
+        ([[T_, T_], [F_, F_]], 0.0),
     ],
 )
-def test_the_sampling_share_is_the_within_unit_variance_over_the_total(
-    limit: int, failing: set[int], verdicts: list[list[int]]
+def test_the_sampling_share_splits_within_from_between(
+    verdicts: list[list[bool]], share: float
 ) -> None:
-    result, _ = _vigilance(2, limit=limit, script=_failing(failing))
-    [suite] = pool([result])
-    within = statistics.fmean(
-        (sum(v) / len(v)) * (1 - sum(v) / len(v)) * len(v) / (len(v) - 1) for v in verdicts
-    )
-    total = statistics.variance([x for v in verdicts for x in v])
-    assert suite.units == pytest.approx([sum(v) / len(v) for v in verdicts])
-    assert suite.sampling_share == pytest.approx(within / total)
+    found = sampling_share(verdicts)
+    assert found is not None and 0 <= found <= 1
+    assert found == pytest.approx(share)
+
+
+def test_the_sampling_share_is_none_at_k1_and_with_no_variance() -> None:
+    assert sampling_share([[T_], [F_]]) is None
+    assert sampling_share([[T_, T_], [T_, T_]]) is None
+    assert sampling_share([[F_, F_, F_]]) is None
 
 
 def test_seeds_at_different_k_refuse_to_pool_but_share_a_fingerprint() -> None:
@@ -416,3 +458,150 @@ def test_unit_sample_mismatch_is_refused() -> None:
     records: list[InstanceRecord] = list(swapped)
     with pytest.raises(ValueError, match="sample"):
         keyed_units(records)
+
+
+# --- fix round 1: per-run intervals, McNemar, letter clusters, sample sequences --------------
+
+
+def _cells(result: RunResult) -> list[Any]:
+    """Every per-run cell with a Wilson interval on its pass@1."""
+    agg = result.aggregates
+    cells: list[Any] = [agg] if agg.pass_at_1_low is not None else []
+    cells += list((agg.by_words or {}).values())
+    if agg.chronogram is not None:
+        cells += list(agg.chronogram.by_words.values())
+    if agg.vigilance is not None:
+        cells += list(agg.vigilance.by_row.values())
+    if agg.turns is not None:
+        cells += [*agg.turns.by_turn.values(), agg.turns.conversations]
+        cells += [agg.turns.control] if agg.turns.control is not None else []
+    if (positions := agg.positions) is not None:
+        for group in (
+            positions.by_kind,
+            positions.by_target_length,
+            positions.by_kind_and_length,
+        ):
+            cells += list(group.values())
+    return cells
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--suite", "vigilance"],
+        ["--suite", "lipograms"],
+        ["--suite", "lipograms", "--ladder", "length"],
+        ["--suite", "chronogram"],
+        ["--suite", "turns"],
+        ["--suite", "positions"],
+    ],
+)
+def test_per_run_intervals_at_k_count_instances_not_samples(
+    tmp_path: Path, args: list[str]
+) -> None:
+    # Ruling I1: Wilson over the instances with a scored sample, successes p̂ · n.
+    result = RunResult.load(_fake_run(tmp_path, *args, "--samples", "2"))
+    cells = _cells(result)
+    assert cells
+    for cell in cells:
+        assert cell.scored % 2 == 0 and cell.pass_at_1 is not None
+        n = cell.scored // 2
+        expected = wilson_interval(cell.pass_at_1 * n, n)
+        assert expected is not None
+        assert (cell.pass_at_1_low, cell.pass_at_1_high) == pytest.approx(expected)
+
+
+def test_wilson_takes_fractional_successes_and_whole_ones_as_before() -> None:
+    assert wilson_interval(3.0, 7) == wilson_interval(3, 7)
+    half = wilson_interval(2.5, 4)
+    assert half is not None and half[0] < 2.5 / 4 < half[1]
+    assert wilson_interval(0.0, 2) == (0.0, wilson_interval(0, 2)[1])  # type: ignore[index]
+
+
+def test_the_paired_gap_has_no_mcnemar_at_k(tmp_path: Path) -> None:
+    sampled = RunResult.load(_fake_run(tmp_path, "--suite", "positions", "--samples", "2"))
+    positions = sampled.aggregates.positions
+    assert positions is not None
+    gaps = [positions.paired_gap, *positions.paired_gap_by_length.values()]
+    assert all(g.mcnemar_p is None and g.pairs > 0 for g in gaps)
+    data = json.loads(sampled.model_dump_json())["aggregates"]["positions"]
+    assert "mcnemar_p" not in data["paired_gap"]
+    assert all("mcnemar_p" not in g for g in data["paired_gap_by_length"].values())
+    single = RunResult.load(_fake_run(tmp_path, "--suite", "positions"))
+    assert single.aggregates.positions is not None
+    assert single.aggregates.positions.paired_gap.mcnemar_p is not None
+
+
+def test_letter_metrics_at_k_cluster_an_instances_samples() -> None:
+    # Ruling I1: each instance's samples summed before the cluster-robust interval; Garwood's
+    # bound over every hit as before.
+    rows = lipogram_rows("en")[0]
+    plan = plan_instances(rows, lang="en", seed=1, n=1, origin="minted", suite="lipograms")
+    asked = [task for task in plan for _ in range(2)]
+
+    def hits(index: int, history: Sequence[Turn], prompt: str) -> str | None:
+        extra = {0: 12, 2: 3, 5: 6}.get(index)
+        if extra is None:
+            return None
+        instance = asked[index]
+        assert isinstance(instance, Instance)
+        letter = str(instance.params["forbidden"])[0]
+        return f"```\n{lipogram_witness(instance)} {' '.join([letter * 3] * extra)}\n```"
+
+    result = run(
+        rows, Recorder(witness_fake(asked), script=hits), PARAMS, lang="en", seed=1, n=1,
+        origin="minted", limit=None, excluded=[], clock=lambda: CLOCK, suite="lipograms",
+        samples=2,
+    )  # fmt: skip
+    letters = result.aggregates.letter_avoidance
+    assert letters is not None and letters.hits > 0
+    per: dict[str, list[float]] = {}
+    flat: list[list[float]] = []
+    for record in result.records:
+        assert record.report is not None and record.length is not None
+        assert isinstance(record.instance, Instance)
+        forbidden = str(record.instance.params["forbidden"])
+        values = [
+            float(forbidden_hits(record.report)),
+            float(record.length.words),
+            expected_hits(letters_read(record.report), forbidden),
+        ]
+        flat.append(values)
+        total = per.setdefault(record.instance.model_dump_json(), [0.0, 0.0, 0.0])
+        for i, v in enumerate(values):
+            total[i] += v
+    poisson = poisson_interval(letters.hits)
+
+    def rate(units: list[list[float]]) -> tuple[float, float] | None:
+        hits_, words = [u[0] for u in units], [u[1] for u in units]
+        return _wider(ratio_interval(hits_, words), _scaled(poisson, letters.words))
+
+    clustered, independent = rate(list(per.values())), rate(flat)
+    assert clustered is not None and clustered != independent  # the test can tell them apart
+    assert letters.hits_per_100_words_high == pytest.approx(100 * clustered[1])
+    assert letters.hits_per_100_words_low == pytest.approx(max(0.0, 100 * clustered[0]))
+    share = _wider(
+        ratio_interval([u[0] for u in per.values()], [u[2] for u in per.values()]),
+        _scaled(poisson, letters.expected_hits),
+    )
+    assert share is not None
+    assert letters.avoidance_ratio_low == pytest.approx(1 - share[1])
+
+
+def test_mcnemar_is_gated_on_one_sample_not_on_the_data() -> None:
+    # Every unit happens to be 0 or 1, but they are sample means: no McNemar.
+    a, _ = _vigilance(2, limit=3, script=_failing({0, 1}), id="a")
+    b, _ = _vigilance(2, limit=3, id="b")
+    pooled = pool([a, b])
+    [c] = compare("a", "b", pooled)
+    assert [s.units for s in pooled] == [[0.0, 1.0, 1.0], [1.0, 1.0, 1.0]]
+    assert c.mcnemar_p is None and c.discordant is None
+
+
+def test_every_sample_lists_the_same_instances() -> None:
+    result, _ = _vigilance(2, limit=2)
+    r = result.records
+    data = result.model_dump()
+    for records in ([r[0], r[3], r[2], r[1]], [r[0], r[1], r[2]]):
+        with pytest.raises(ValueError, match="sample 1 lists other instances than sample 0"):
+            RunResult.model_validate({**data, "records": [x.model_dump() for x in records]})
