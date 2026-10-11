@@ -840,7 +840,7 @@ def run(
         else WORD_FLOORS[level]
     )
 
-    def manifest(provenance: dict[str, Any] | None) -> Manifest:
+    def manifest(provenance: dict[str, Any] | None, finished: datetime | None = None) -> Manifest:
         return Manifest(
             bench_version=__version__,
             denckring_provenance=provenance,
@@ -865,6 +865,7 @@ def run(
             word_source=words if origin == "minted" else None,
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
+            finished_at=None if finished is None else finished.astimezone(UTC).isoformat(),
             python_version=platform.python_version(),
             upstream_source=upstream,
             bench_source=bench,
@@ -925,8 +926,9 @@ def run(
             if sink is not None:
                 sink.write(record.model_dump_json() + "\n")
                 sink.flush()
+    finished = clock()
     return RunResult(
-        manifest=manifest(run_provenance(_answers(records)) or fallback_provenance),
+        manifest=manifest(run_provenance(_answers(records)) or fallback_provenance, finished),
         aggregates=Aggregates.from_records(records, repair_rounds=repair_rounds),
         excluded=excluded,
         records=records,
@@ -951,6 +953,7 @@ REPLAY_MAY_DIFFER = frozenset(
         "first_answers_from",
         "limit",
         "started_at",
+        "finished_at",
         "python_version",
         "bench_source",
         "taxonomy_version",

@@ -3,9 +3,9 @@ from typing import Any
 import anthropic
 import httpx2
 import pytest
-from anthropic.types import Message, MessageParam
+from anthropic.types import MessageParam
 
-from denckring_bench.models import AnthropicModel, OllamaClient, SamplingParams
+from denckring_bench.models import AnthropicModel, OllamaClient, SamplingParams, _Sent
 
 _real_send = AnthropicModel._send
 _real_ollama_send = OllamaClient._send
@@ -27,7 +27,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def guarded(
         self: AnthropicModel, messages: list[MessageParam], params: SamplingParams
-    ) -> Message:
+    ) -> _Sent:
         if isinstance(self._client, anthropic.Anthropic):
             pytest.fail("test reached the network: AnthropicModel._send with a real client")
         return _real_send(self, messages, params)

@@ -42,8 +42,8 @@ class IncompatibleRuns(ValueError):
 
 
 #: Manifest fields a run of another seed may differ in; everything else must match. `seed` is
-#: what pooling varies, and `started_at` is when that run began.
-PER_RUN_FIELDS: frozenset[str] = frozenset({"seed", "started_at"})
+#: what pooling varies, and `started_at` and `finished_at` are when that run began and ended.
+PER_RUN_FIELDS: frozenset[str] = frozenset({"seed", "started_at", "finished_at"})
 
 #: Per-run values nested in a manifest field otherwise compared whole: a replay of each seed
 #: (`first_answers_from`, spec D11 §4) names that seed's own source run, so the source's start

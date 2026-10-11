@@ -57,6 +57,9 @@ class _Stream:
     def __exit__(self, *_: object) -> None:
         return None
 
+    def __iter__(self) -> Iterator[str]:
+        yield "message_start"
+
     def get_final_message(self) -> Message:
         return self.response
 

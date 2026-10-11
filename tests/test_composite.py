@@ -562,7 +562,7 @@ SINGLE_ROW_MANIFEST_KEYS = {
     "bench_version", "denckring_provenance", "model_id", "backend", "sampling", "call_seed_rule",
     "seed", "n", "lang", "origin", "level", "word_floor", "levels_version",
     "prompt_template_version", "repair_rounds", "feedback_template_version", "word_source",
-    "limit", "started_at", "python_version", "upstream_source", "bench_source",
+    "limit", "started_at", "finished_at", "python_version", "upstream_source", "bench_source",
     "taxonomy_version",
 }  # fmt: skip
 SINGLE_ROW_AGGREGATE_KEYS = {

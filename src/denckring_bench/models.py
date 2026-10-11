@@ -71,6 +71,34 @@ class Completion(BaseModel):
     output_tokens: int
     latency_s: float
     model: str
+    #: Per-call accounting (R175); each is `None`, and omitted from the JSON, when the backend
+    #: does not report it (and in every result written before they existed).
+    thinking_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    #: Seconds from the request to the first event or chunk of the stream.
+    first_token_s: float | None = None
+    request_id: str | None = None
+    retries: int | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict):
+            for key in _ACCOUNTING_FIELDS:
+                if data.get(key) is None:
+                    data.pop(key, None)
+        return data
+
+
+_ACCOUNTING_FIELDS = (
+    "thinking_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "first_token_s",
+    "request_id",
+    "retries",
+)
 
 
 class SamplingParams(BaseModel):
@@ -200,6 +228,14 @@ class Model(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class _Sent:
+    """A streamed Anthropic reply: the final message and the seconds to its first event."""
+
+    message: Message
+    first_token_s: float | None
+
+
 class AnthropicModel:
     """Claude through the Messages API. The reasoning level (R167) is the model's, not the
     request's: `off` sends `thinking={"type": "disabled"}`, a level sends `output_config`
@@ -246,8 +282,10 @@ class AnthropicModel:
             messages.append({"role": "assistant", "content": _replay(turn)})
         messages.append({"role": "user", "content": prompt})
         start = time.perf_counter()
-        response = self._send(messages, params)
+        sent = self._send(messages, params)
         latency = time.perf_counter() - start
+        response = sent.message
+        details = response.usage.output_tokens_details
         category: str | None = None
         if response.stop_reason == "refusal" and response.stop_details is not None:
             category = response.stop_details.category
@@ -259,16 +297,27 @@ class AnthropicModel:
             output_tokens=response.usage.output_tokens,
             latency_s=latency,
             model=response.model,
+            thinking_tokens=None if details is None else details.thinking_tokens,
+            cache_read_tokens=response.usage.cache_read_input_tokens,
+            cache_write_tokens=response.usage.cache_creation_input_tokens,
+            first_token_s=sent.first_token_s,
+            request_id=getattr(response, "_request_id", None),
         )
         return Turn(prompt=prompt, completion=completion, replay=response.content)
 
-    def _send(self, messages: list[MessageParam], params: SamplingParams) -> Message:
+    def _send(self, messages: list[MessageParam], params: SamplingParams) -> _Sent:
         """The one place a request leaves the process (the test suite guards it).
 
-        Streams the request and returns the SDK's accumulated final message (ruling R53).
+        Streams the request and returns the SDK's accumulated final message (ruling R53) with
+        the time to the stream's first event (R175).
         """
+        start = time.perf_counter()
+        first: float | None = None
         try:
             with self._stream(messages, params) as stream:
+                for _ in stream:
+                    first = time.perf_counter() - start
+                    break
                 message = stream.get_final_message()
         except (httpx2.TransportError, httpx2.DecodingError) as exc:
             # A connection lost mid-stream, or a body whose content-encoding breaks off,
@@ -280,7 +329,7 @@ class AnthropicModel:
             # cleanly, and the snapshot is a partial answer with placeholder usage, which the
             # non-streaming path could never return.
             raise ModelCallError("stream ended before message_delta (no stop_reason)")
-        return message
+        return _Sent(message, first)
 
     def _stream(self, messages: list[MessageParam], params: SamplingParams) -> MessageStreamManager:
         if self.reasoning == "off":
@@ -380,8 +429,13 @@ class OllamaClient:
             raise ModelCallError(f"malformed body from Ollama {path}: not a JSON object")
         return data
 
-    def post_stream(self, path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
-        """POST `body` and return every NDJSON line of the reply, parsed, in order."""
+    def post_stream(
+        self, path: str, body: dict[str, Any]
+    ) -> tuple[list[dict[str, Any]], float | None]:
+        """POST `body` and return every NDJSON line of the reply, parsed, in order, with the
+        seconds to the first line (R175)."""
+        start = time.perf_counter()
+        first: float | None = None
         try:
             response = self._send("POST", path, body, stream=True)
         except httpx2.HTTPError as exc:
@@ -401,6 +455,8 @@ class OllamaClient:
             for line in response.iter_lines():
                 if not line.strip():
                     continue
+                if first is None:
+                    first = time.perf_counter() - start
                 try:
                     chunk = json.loads(line)
                 except ValueError as exc:
@@ -410,7 +466,7 @@ class OllamaClient:
                 if "error" in chunk:
                     raise ModelCallError(f"error from Ollama {path}: {chunk['error']}")
                 chunks.append(chunk)
-            return chunks
+            return chunks, first
         except httpx2.HTTPError as exc:
             raise ModelCallError(f"{type(exc).__name__} from Ollama {path}: {exc}") from exc
         finally:
@@ -638,7 +694,7 @@ class OllamaModel:
         if self.info.think is not None:
             body["think"] = self.info.think
         start = time.perf_counter()
-        chunks = self._client.post_stream("/api/chat", body)
+        chunks, first_token_s = self._client.post_stream("/api/chat", body)
         latency = time.perf_counter() - start
         final = chunks[-1] if chunks and chunks[-1].get("done") is True else None
         if final is None:
@@ -668,6 +724,7 @@ class OllamaModel:
             output_tokens=response.eval_count,
             latency_s=latency,
             model=response.model,
+            first_token_s=first_token_s,
         )
         return Turn(
             prompt=prompt, completion=completion, replay=_OllamaReplay(response.message.content)

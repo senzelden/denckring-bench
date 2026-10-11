@@ -127,7 +127,8 @@ def test_the_timestamp_lives_on_the_manifest_only() -> None:
     assert result.manifest.denckring_provenance == provenance.model_dump(
         exclude={"fold_diacritics"}
     )
-    assert result.model_dump_json().count(result.manifest.started_at) == 1
+    # The fixed clock makes `finished_at` equal `started_at`: both on the manifest, nowhere else.
+    assert result.model_dump_json().count(result.manifest.started_at) == 2
 
 
 def test_mixed_provenance_raises() -> None:

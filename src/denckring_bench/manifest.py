@@ -439,6 +439,9 @@ class Manifest(BaseModel):
     limit: int | None
     #: UTC, ISO-8601, taken when the run started.
     started_at: str
+    #: UTC, ISO-8601, taken when the last record was done (R175); `None`, and omitted from the
+    #: JSON, for a result written before it existed and in a journal's first line.
+    finished_at: str | None = None
     python_version: str
     #: Set when `denckring` is not an index install (ruling R26): its direct URL and, for a
     #: local checkout, the git `HEAD` and dirty flag, since `denckring_provenance` then names a
@@ -650,6 +653,7 @@ class Manifest(BaseModel):
 
 
 _OPTIONAL_MANIFEST_FIELDS = (
+    "finished_at",
     "feedback_mode",
     "feedback_mode_template_version",
     "first_answers_from",
