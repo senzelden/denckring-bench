@@ -638,3 +638,10 @@ def test_a_small_mcnemar_p_never_prints_as_zero(p: float, shown: str) -> None:
         score_at_1_gap=0.5, only_acrostic_passed=16, only_telestich_passed=0, mcnemar_p=p,
     )  # fmt: skip
     assert f"McNemar exact p={shown}" in cli_module._gap(gap)
+
+
+def test_run_help_names_every_paid_provider() -> None:
+    result = CliRunner().invoke(app, ["run", "--help"], env={"COLUMNS": "200"})
+    assert result.exit_code == 0, result.output
+    text = " ".join(result.output.replace("│", " ").split())
+    assert "spends API money (Anthropic, OpenAI, Gemini, Mistral)" in text

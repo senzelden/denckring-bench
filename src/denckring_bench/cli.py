@@ -329,7 +329,7 @@ def run_command(
 ) -> None:
     """Run the benchmark and write the result JSON.
 
-    Without --fake this spends API money (Anthropic, OpenAI, Gemini) or local compute
+    Without --fake this spends API money (Anthropic, OpenAI, Gemini, Mistral) or local compute
     (--backend ollama).
     """
     checked_lang = _lang(lang, prompts_only=True)
