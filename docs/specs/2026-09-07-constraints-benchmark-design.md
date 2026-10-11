@@ -1894,6 +1894,154 @@ What the runs say, beside the criterion:
 - The 5 server stops on single hard are 1, 1 and 3 over the seeds; the first two did not recur
   when resent on 2026-10-10, the seed-3 three were not resent. All count as failures.
 
+### D15. Reasoning levels, three more providers and per-call accounting (added 2026-10-11)
+
+Roadmap decision 2 (the full model matrix) needs backends beyond Anthropic and Ollama. Decided by
+the user on 2026-10-11: OpenAI, Google and Mistral, each over direct HTTP (no SDK); Google through
+the Gemini Developer API with an API key; reasoning is a run parameter on one scale, including
+thinking off and low reasoning, with a headline for each level (the suites still chosen at high);
+every run records per-call accounting and its cost; a paid smoke test of each backend is asked for
+after the build. Provider facts below are from each provider's documentation as read on
+2026-10-11 (research notes kept with the plan); those marked *to verify* are settled by the smoke
+test and recorded under "Validation" before any matrix run.
+
+**One reasoning scale (R167).** `--reasoning off|low|medium|high` (default `high`) replaces
+`--effort` and `--think/--no-think`. Each backend maps a level to exactly one provider setting:
+
+| level | Anthropic | OpenAI | Gemini | Mistral | Ollama |
+|---|---|---|---|---|---|
+| off | `thinking: {type: disabled}` | `reasoning.effort` `none` | `thinkingBudget` 0 | `reasoning_effort` `none` | `think: false` |
+| low, medium, high | `output_config.effort` | `reasoning.effort` | `thinkingLevel` | `reasoning_effort` | the level as `think`, for a model whose `/api/show` lists thinking levels; `think: true` for `high` on a model with thinking but no levels |
+
+A level a model does not take is never replaced by another. On Ollama, `connect` refuses it
+before any call (it reads the levels from `/api/show`): gemma4 has `high` (think on) and `off`
+only. On the APIs, the provider's 400 refuses it (Opus and Sonnet 5.5 reject thinking `disabled`;
+`gpt-6.1-sol` rejects `none`), and R170 stops the run. The manifest records the level
+(`SamplingParams.reasoning`) and the value sent (`Backend.reasoning_sent`, e.g. `effort=high`,
+`think="medium"`, `thinkingBudget=0`).
+
+**Levels of runs made before the scale (R168).** `reasoning.level_of(manifest)` reads the recorded
+level, or derives it for an older run from what it recorded: Anthropic, its `sampling.effort`
+(`None`, the API default, is no level and is off every protocol 2 level); Ollama with
+`think` false, `off`; with `think` true, `high` for a model without thinking levels (gemma4) and
+the model's default level for one with levels, `medium` for the `gptoss` family (Ollama's
+documented default), the only such family among recorded runs. So the protocol 1 runs are Sonnet
+at `high`, gemma4 at `high` and gpt-oss at `medium`.
+
+**Protocol 2, kept beside protocol 1 (R169).** `data/protocol.toml` holds every protocol version
+(`[versions."1"]`, `[versions."2"]`); a version's values are never edited, and
+`protocol.departures(manifest, version)` judges a run against the version asked for. Headline
+version "3" stays bound to protocol "1" and is judged under it. Protocol 2: `max_tokens` 32000
+on every backend (thinking and answer together); the run's reasoning level is a recorded
+parameter, not a fixed value, and a run complies at the level it recorded (a run with no level,
+R168, does not comply); Ollama's `num_ctx` at least `max_tokens` + `PROMPT_RESERVE`. Runs default
+to the newest version. A headline set bound to protocol 2 is scored per level (R177).
+
+**A refused request stops the run (R170).** On the three new backends a 400, 401, 403 or 404
+is a `ModelSetupError`: a level the model does not take, a wrong model id, a missing or bad key.
+It is the same for every call, so the run loop does not record it per instance: the run stops,
+the journal keeps the records made so far (none, when the first call fails), and `run` exits 2
+naming the provider's message. Every other failure stays a recorded model error (R22). Retries
+(R171) never apply to these codes.
+
+**One HTTP client for the APIs (R171).** `api.ApiClient` (httpx2) posts a JSON body and reads a
+server-sent-event stream; it is the one place a request to the three providers leaves the
+process, and the test guard refuses it unless built on an `httpx2.MockTransport`, as Ollama's.
+It retries 429, 500, 502, 503, 504 and 529 up to `MAX_RETRIES` (6) times with exponential
+backoff and jitter, honouring `Retry-After`, except a 429 whose error code says the account's
+quota, credit or spend limit is used up (not retryable; recorded as a model error, as Anthropic's
+credit errors are). A connection lost mid-stream is a `ModelCallError`. Each provider's stream
+must end with its own end marker (below); a stream that ends without it is a `ModelCallError`
+carrying `models.SERVER_STOP`, so R166's rate covers it. Keys come from the environment:
+`OPENAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, wired through `.envrc` with `use_pass`
+(`api/openai`, `api/google`, `api/mistral`); a missing key refuses the run before any call. The
+new backends have no default model: `--model` is required.
+
+**OpenAI (R172).** `POST /v1/responses`, `stream: true`, `store: false`,
+`max_output_tokens`, `reasoning.effort`; no seed (the API takes none; `backend.seeded` false).
+The answer is the concatenated `output_text` of the output's message items; terminal events
+`response.completed` (stop `end_turn`), `response.incomplete` (`max_output_tokens` gives
+`max_tokens`, `content_filter` gives `refusal` with that category), `response.failed` and `error`
+(a `ModelCallError`). A `refusal` content part makes the stop `refusal`, category `refusal`. A
+later turn sends back every output item of earlier answers unchanged, the reasoning items with
+their `encrypted_content` included. Tokens: `usage.input_tokens`, `output_tokens`,
+`output_tokens_details.reasoning_tokens`, `input_tokens_details.cached_tokens`. *To verify:* the
+terminal event of a truncated stream and the usage field names.
+
+**Gemini (R173).** `POST /v1beta/models/{model}:streamGenerateContent?alt=sse` with
+`x-goog-api-key`; `generationConfig` with `maxOutputTokens`, `seed` (seeded: true) and
+`thinkingConfig` (`thinkingLevel`, or `thinkingBudget` 0 for off; thoughts not requested). The
+answer is the text of the non-thought parts; the stream ends normally with a chunk carrying
+`finishReason`. `STOP` is `end_turn`, `MAX_TOKENS` is `max_tokens`; `SAFETY`, `RECITATION`,
+`BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII`, `LANGUAGE` and a `promptFeedback.blockReason` are
+`refusal` with the reason, lower-cased, as category; any other is a `ModelCallError`. A later
+turn sends earlier answers' parts back unchanged, `thoughtSignature`s included. Tokens:
+`usageMetadata.promptTokenCount`, `candidatesTokenCount` + `thoughtsTokenCount` as output,
+`thoughtsTokenCount` as thinking, `cachedContentTokenCount`; the served model is `modelVersion`.
+*To verify:* `seed` accepted, `thinkingBudget` 0 on Gemini 3 models (refused there is R170, not
+a substitution), and `maxOutputTokens` including thoughts.
+
+**Mistral (R174).** `POST /v1/chat/completions`, `stream: true`, `max_tokens`,
+`random_seed` (seeded: true), `reasoning_effort`. The stream's deltas carry content as a string
+or as chunks; `thinking` chunks are thinking, `text` chunks and strings are the answer; it ends
+with `data: [DONE]` after a chunk with `finish_reason`: `stop` is `end_turn`, `length` and
+`model_length` are `max_tokens`, `error` is a `ModelCallError`. A later turn sends earlier answers
+back as the assistant message with its thinking chunks. Tokens: `usage.prompt_tokens`,
+`completion_tokens`. *To verify:* the `finish_reason` values, whether `max_tokens` includes
+thinking, a thinking-token count, and how a refusal shows (none documented; until one is seen
+Mistral has no refusal stop).
+
+**Per-call accounting (R175).** `Completion` gains, each `None` where the provider does not
+report it and omitted from the JSON when `None` (so older results rewrite byte for byte):
+`thinking_tokens` (included in `output_tokens`; Anthropic `output_tokens_details.thinking_tokens`,
+OpenAI `reasoning_tokens`, Gemini `thoughtsTokenCount`; Ollama reports no count), `cache_read_tokens`
+and `cache_write_tokens`, `first_token_s` (time to the first streamed chunk of any kind),
+`request_id` (the provider's response or request id), and `retries` (attempts after the first).
+`Completion.model` is the served model or snapshot the provider names. The manifest gains
+`finished_at`. `report` prints, per pooled suite, median and 95th-percentile latency, median
+time to first token, thinking tokens per answer where known, and the runs' wall-clock time.
+
+**Cost (R176).** `data/prices.toml` is a versioned table of USD per million tokens (input,
+output, cache read, cache write) per backend and model, each entry with the date it applies from
+and the pricing page it was read from. Cost is computed at report time from the recorded tokens
+at the price valid on the run's `started_at` (thinking billed as output), never stored in a
+result, so a corrected price corrects every report. `report` prints the cost per pooled suite and
+per model with the table's version; a model with no price prints `cost n/a`, and Ollama runs
+print none (local).
+
+**Results per level (R177).** `pool` groups by model, reasoning level and suite; a pooled line
+names its model as `model@level` (`gpt-oss:20b@medium`). Under a headline set bound to protocol 2
+each model has a headline per level at which it has compliant runs of every headline suite. The
+criterion (R157) is applied at `high` on the reference models. Headline version "4" (protocol 2)
+follows when gpt-oss has runs at `high`; until then version "3" stands.
+
+### D16. Paired comparisons and repeat sampling (added 2026-10-11)
+
+Decided by the user on 2026-10-11 with D15: compare models on the instances they share, and
+measure how much of a score is sampling noise (R151, deferred in D13).
+
+**Units are instances, identified (R178).** Every unit (an instance; a conversation for turns)
+has a key: the SHA-256 of its instance's canonical JSON. Two runs of one fingerprint and seed
+mint the same instances (D2), so their units pair by key.
+
+**Paired comparison (R179).** `report --compare A B` (each `model` or `model@level`) pairs the
+two models' units per pooled suite on keys both have and prints, per suite and for the headline:
+the paired difference of strict pass rates (A minus B), its 95% interval by a cluster bootstrap
+that resamples rows (`procedure_id`; a conversation's row for turns) with their paired units, and,
+where every unit is one sample, McNemar's exact p on the discordant pairs. The headline
+difference is the equal-weight mean of the suites' differences, its interval from the same
+bootstrap applied to every suite at once. Units only one model has are counted and left out.
+
+**Repeat sampling (R180).** `--samples K` (default 1) asks each instance K times; with K > 1
+each sample is its own chain (repairs and turns included), and a seeded backend seeds sample `s`
+with the instance's call seed mixed with `s` (`CALL_SEED_RULE` extended; sample 0 keeps today's
+seed, so K = 1 runs are unchanged). A record gains `sample` (omitted when K = 1). A unit's
+verdict is the mean of its samples' strict verdicts; pass@1 is their mean as before; with
+K > 1 the interval is a cluster bootstrap over instances instead of Wilson, and `report` splits
+the variance of the unit verdicts into its sampling part (the mean of each unit's
+`p(1 - p) K / (K - 1)`) and its instance part, printing the sampling share. `samples` is not part
+of a suite's fingerprint (it changes precision, not the task), but seeds pool only at one K.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
