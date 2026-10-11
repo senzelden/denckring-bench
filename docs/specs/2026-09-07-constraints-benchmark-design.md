@@ -2035,8 +2035,9 @@ mint the same instances (D2), so their units pair by key.
 
 **Paired comparison (R179).** `report --compare A B` (each `model` or `model@level`) pairs the
 two models' units per pooled suite on keys both have and prints, per suite and for the headline:
-the paired difference of strict pass rates (A minus B), its 95% interval by a cluster bootstrap
-that resamples rows (`procedure_id`; a conversation's row for turns) with their paired units, and,
+the paired difference of strict pass rates (A minus B), its 95% interval by a two-stage bootstrap
+that resamples rows (`procedure_id`; a conversation's row for turns) and then the paired units
+within each drawn row, and,
 where every unit is one sample, McNemar's exact p on the discordant pairs. The headline
 difference is the equal-weight mean of the suites' differences, its interval from the same
 bootstrap applied to every suite at once. Units only one model has are counted and left out.

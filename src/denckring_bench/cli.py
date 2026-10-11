@@ -1189,6 +1189,8 @@ def _compare_line(a: str, b: str, c: compare.SuiteComparison) -> str:
     """One suite's (or the headline's) paired comparison (R179)."""
     head = f"compare {a} - {b} {c.label}:"
     unshared = f"(only A={c.only_a}, only B={c.only_b})"
+    if c.mismatched:
+        return f"{head} different fingerprints (A={c.fingerprint_a} B={c.fingerprint_b})"
     if not c.shared:
         return f"{head} no shared units {unshared}"
     line = (
@@ -1208,12 +1210,10 @@ def _compare_lines(
     lines = [_compare_line(a, b, c) for c in comparisons]
     if not chosen.suites:
         lines.append(f"compare {a} - {b} headline: not yet chosen (spec D13, R158)")
-    elif (head := compare.headline_difference(comparisons, chosen)) is None:
-        lines.append(
-            f"compare {a} - {b} headline v{chosen.version}: none (needs shared units in "
-            f"every headline suite: {', '.join(chosen.suites)})"
-        )
-    else:
+    elif gaps := compare.headline_gaps(comparisons, chosen):
+        why = "; ".join(f"{kind}: {', '.join(labels)}" for kind, labels in gaps.items())
+        lines.append(f"compare {a} - {b} headline v{chosen.version}: none ({why})")
+    elif (head := compare.headline_difference(comparisons, chosen)) is not None:
         lines.append(_compare_line(a, b, head))
     return lines
 
@@ -1246,7 +1246,7 @@ def report(
         typer.Option(
             "--compare",
             metavar="A B",
-            help="Compare two subjects (model@level, or a model with no level) on the instances "
+            help="Compare two subjects (model@level, or a model with one subject) on the instances "
             "they share: per suite and for the headline, the paired difference A - B, its "
             "cluster-bootstrap interval and McNemar's p (spec D16, R179).",
         ),
@@ -1287,14 +1287,17 @@ def report(
     # newest.
     judged_under = chosen.protocol or PROTOCOL_VERSION
     subjects = list(dict.fromkeys(suite.subject for suite in pooled))
+    paired: tuple[str, str] | None = None
     if compare_subjects is not None:
-        for subject in compare_subjects:
-            if subject not in subjects:
-                typer.echo(
-                    f"error: no subject {subject}; subjects present: {', '.join(sorted(subjects))}",
-                    err=True,
-                )
-                raise typer.Exit(2)
+        try:
+            first, second = (compare.resolve_subject(n, pooled) for n in compare_subjects)
+        except compare.UnknownSubject as error:
+            typer.echo(f"error: {error}", err=True)
+            raise typer.Exit(2) from error
+        if first == second:
+            typer.echo(f"error: --compare names the same subject twice ({first})", err=True)
+            raise typer.Exit(2)
+        paired = (first, second)
     table = prices.load()
     costs: dict[tuple[str, ReasoningLevel | None, str], float | None] = {}
     scored = {s: headline.headline(s, pooled, chosen) for s in subjects} if chosen.suites else {}
@@ -1316,8 +1319,8 @@ def report(
     if criterion:
         for line in _criterion_lines(pooled):
             typer.echo(line)
-    if compare_subjects is not None:
-        for line in _compare_lines(*compare_subjects, pooled, chosen):
+    if paired is not None:
+        for line in _compare_lines(*paired, pooled, chosen):
             typer.echo(line)
     if out is not None:
         data = {

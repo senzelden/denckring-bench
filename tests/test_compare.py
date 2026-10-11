@@ -9,13 +9,22 @@ from test_headline import _fake_path
 from typer.testing import CliRunner
 
 from denckring_bench.cli import app
-from denckring_bench.compare import SuiteComparison, compare, headline_difference
+from denckring_bench.compare import (
+    SuiteComparison,
+    UnknownSubject,
+    compare,
+    headline_difference,
+    headline_gaps,
+    resolve_subject,
+)
 from denckring_bench.headline import HeadlineSet
 from denckring_bench.manifest import Aggregates, RunResult
+from denckring_bench.mint import Instance
 from denckring_bench.pooling import PooledSuite, pool
 from denckring_bench.protocol import versions
 from denckring_bench.reasoning import Level
 from denckring_bench.stats import cluster_bootstrap_interval, mcnemar_exact_p
+from denckring_bench.turns import is_conversation
 
 FP = "0123456789abcdef"
 
@@ -27,6 +36,7 @@ def _suite(
     keys: list[str],
     rows: list[str] | None = None,
     level: Level | None = "high",
+    fp: str = FP,
 ) -> PooledSuite:
     return PooledSuite(
         model_id=model,
@@ -41,7 +51,7 @@ def _suite(
         strict_low=None,
         strict_high=None,
         per_seed_strict={1: None},
-        fingerprint=FP,
+        fingerprint=fp,
         backend="fake",
         departures=(),
         departures_by_protocol=dict.fromkeys(versions(), ()),
@@ -202,12 +212,68 @@ def test_no_headline_difference_without_every_chosen_suite_shared() -> None:
 
 
 def test_turns_pairs_conversations(tmp_path: Path) -> None:
-    paths = [_fake_path(tmp_path, 1, m, "--suite", "turns") for m in ("a", "b")]
-    pooled = pool([RunResult.load(p) for p in paths])
-    [c] = compare("a@high", "b@high", pooled)
-    [a, _] = pooled
-    assert c.label == "turns" and c.shared == len(a.units) > 0
+    paths = [_fake_path(tmp_path, 1, m, "--suite", "turns", "--n", "2") for m in ("a", "b")]
+    results = [RunResult.load(p) for p in paths]
+    records = results[0].records
+    conversations = sum(
+        1 for r in records if isinstance(r.instance, Instance) and is_conversation(r.instance)
+    )
+    turns = conversations + sum(len(r.later_turns or []) for r in records)
+    # Controls are not units, and a conversation is one unit however many turns it has.
+    assert conversations < len(records) and conversations < turns
+    [c] = compare("a@high", "b@high", pool(results))
+    assert c.label == "turns" and c.shared == conversations
     assert (c.only_a, c.only_b, c.difference) == (0, 0, 0.0)
+
+
+# --- fingerprints and subjects ----------------------------------------------------------------
+
+OTHER = "fedcba9876543210"
+
+
+def test_a_label_under_different_fingerprints_is_not_paired() -> None:
+    pooled = [
+        _suite("a", "s", [T, F], ["k1", "k2"]),
+        _suite("b", "s", [F, F], ["k1", "k2"], fp=OTHER),
+    ]
+    [c] = compare("a@high", "b@high", pooled)
+    assert (c.fingerprint_a, c.fingerprint_b) == (FP, OTHER) and c.mismatched
+    assert (c.shared, c.difference, c.low, c.high, c.mcnemar_p) == (0, None, None, None, None)
+
+
+def test_no_headline_difference_off_the_sets_fingerprint() -> None:
+    pooled = [
+        _suite("a", "chronogram", [T], ["k"]),
+        _suite("b", "chronogram", [F], ["k"]),
+        _suite("a", "vigilance", [T], ["k"], fp=OTHER),
+        _suite("b", "vigilance", [F], ["k"], fp=OTHER),
+    ]
+    comparisons = compare("a@high", "b@high", pooled)
+    # The subjects agree on vigilance, but not with the set (as headline.headline).
+    assert not comparisons[1].mismatched and comparisons[1].shared == 1
+    chosen = _set("chronogram", "vigilance", "lipograms")
+    assert headline_difference(comparisons, chosen) is None
+    assert headline_gaps(comparisons, chosen) == {
+        "missing": ("lipograms",),
+        "mismatched": ("vigilance",),
+    }
+    assert headline_gaps(comparisons, _set("chronogram")) == {}
+
+
+def test_a_plain_model_id_resolves_to_its_only_subject() -> None:
+    pooled = [
+        _suite("a", "s", [T], ["k"]),
+        _suite("f", "s", [T], ["k"], level=None),
+        _suite("m", "s", [T], ["k"], level="high"),
+        _suite("m", "s", [T], ["k"], level="low"),
+    ]
+    assert resolve_subject("a", pooled) == "a@high"
+    assert resolve_subject("a@high", pooled) == "a@high"
+    assert resolve_subject("f", pooled) == "f"
+    with pytest.raises(UnknownSubject, match=r"m has several subjects \(m@high, m@low\)"):
+        resolve_subject("m", pooled)
+    with pytest.raises(UnknownSubject, match="no subject x; subjects present: a@high, f, m@high"):
+        resolve_subject("x", pooled)
 
 
 # --- report --compare -----------------------------------------------------------------------
@@ -250,6 +316,42 @@ def test_report_compare_says_when_a_suite_shares_no_unit(tmp_path: Path) -> None
         out.output,
         re.MULTILINE,
     )
+
+
+def test_report_compare_prints_different_fingerprints(tmp_path: Path) -> None:
+    paths = [
+        _fake_path(tmp_path, 1, "a", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "b", "--suite", "vigilance", "--n", "2"),
+    ]
+    a, b = (s.fingerprint for s in pool([RunResult.load(p) for p in paths]))
+    assert a != b
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
+    assert out.exit_code == 0, out.output
+    assert f"compare a@high - b@high vigilance: different fingerprints (A={a} B={b})" in (
+        out.output.splitlines()
+    )
+
+
+def test_report_compare_says_why_there_is_no_headline_difference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = [_fake_path(tmp_path, 1, m, "--suite", "vigilance") for m in ("a", "b")]
+    monkeypatch.setattr(
+        "denckring_bench.cli.headline.load_set", lambda: _set("vigilance", "chronogram")
+    )
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
+    assert out.exit_code == 0, out.output
+    assert out.output.splitlines()[-1] == (
+        "compare a@high - b@high headline v1: none (missing: chronogram; mismatched: vigilance)"
+    )
+
+
+def test_report_compare_refuses_one_subject_twice(tmp_path: Path) -> None:
+    paths = [_fake_path(tmp_path, 1, m, "--suite", "vigilance") for m in ("a", "b")]
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "a@high"])
+    assert out.exit_code == 2
+    assert "error: --compare names the same subject twice (a@high)" in out.output
+    assert "model=" not in out.output
 
 
 def test_report_compare_refuses_an_unknown_subject(tmp_path: Path) -> None:

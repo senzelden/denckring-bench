@@ -2,16 +2,20 @@
 
 `compare` pairs two subjects' (`PooledSuite.subject`, `model@level`) units of each suite both
 pooled by key (`pooling.unit_key`, R178): a fixture suite's seeds mint one key more than once,
-so the k-th occurrence of a key in A pairs with the k-th in B. Units only one subject has are
-counted and left out. Per suite it gives the paired difference of strict pass rates (A minus B),
-its interval by a cluster bootstrap over rows (`pooling.unit_row`; a conversation's row for
-turns) with their paired units (`stats.cluster_bootstrap_interval`), and, where every paired unit
-of both is exactly 0 or 1, McNemar's exact p on the discordant pairs. Units are numbers, not
-verdicts: with repeat sampling (R180) a unit is a mean of samples, and McNemar no longer applies.
+so the k-th occurrence of a key in A pairs with the k-th in B, and only when both ran the
+label under one definition (`PooledSuite.fingerprint`). Units only one subject has are counted
+and left out. Per suite it gives the paired difference of strict pass rates (A minus B),
+its interval by a two-stage bootstrap over rows (`pooling.unit_row`; a conversation's row for
+turns) and the paired units within each (`stats.cluster_bootstrap_interval`), and, where every
+paired unit of both is exactly 0 or 1, McNemar's exact p on the discordant pairs. Units are
+numbers, not verdicts: with repeat sampling (R180) a unit is a mean of samples, and McNemar no
+longer applies.
 
 `headline_difference` is the equal-weight mean of the headline set's suites' differences, its
-interval from one bootstrap resampling every chosen suite's rows in each replicate
-(`stats.cluster_bootstrap_mean_interval`).
+interval from one bootstrap drawing every chosen suite in each replicate
+(`stats.cluster_bootstrap_mean_interval`); like `headline.headline`, it needs both subjects' suites
+at the set's recorded fingerprints (`headline_gaps`). `resolve_subject` reads a plain model id as
+that model's only subject.
 """
 
 from collections import Counter
@@ -52,6 +56,14 @@ class SuiteComparison(BaseModel):
     discordant: tuple[int, int] | None
     #: The paired units `(a, b)` by row, in first-seen order: what the bootstrap resamples.
     clusters: tuple[tuple[Pair, ...], ...] = Field(default=(), repr=False)
+    #: Each subject's suite definition (`PooledSuite.fingerprint`); `None` for the headline.
+    fingerprint_a: str | None = None
+    fingerprint_b: str | None = None
+
+    @property
+    def mismatched(self) -> bool:
+        """The subjects ran the label under different definitions: nothing is paired."""
+        return self.fingerprint_a != self.fingerprint_b
 
 
 def _mean(values: Iterable[float]) -> float | None:
@@ -72,7 +84,9 @@ def _occurrences(keys: list[str]) -> list[tuple[str, int]]:
 def _compare_suite(a: PooledSuite, b: PooledSuite) -> SuiteComparison:
     b_at = {occurrence: j for j, occurrence in enumerate(_occurrences(b.unit_keys))}
     rows: dict[str, list[Pair]] = {}
-    for i, occurrence in enumerate(_occurrences(a.unit_keys)):
+    # Units pair only under one suite definition (R179 pairs per pooled suite).
+    same = a.fingerprint == b.fingerprint
+    for i, occurrence in enumerate(_occurrences(a.unit_keys) if same else []):
         j = b_at.get(occurrence)
         if j is not None:
             rows.setdefault(a.unit_rows[i], []).append((float(a.units[i]), float(b.units[j])))
@@ -95,6 +109,8 @@ def _compare_suite(a: PooledSuite, b: PooledSuite) -> SuiteComparison:
         mcnemar_p=p,
         discordant=discordant,
         clusters=tuple(tuple(cluster) for cluster in rows.values()),
+        fingerprint_a=a.fingerprint,
+        fingerprint_b=b.fingerprint,
     )
 
 
@@ -106,20 +122,39 @@ def compare(a: str, b: str, pooled: list[PooledSuite]) -> list[SuiteComparison]:
     return [_compare_suite(own_a[label], own_b[label]) for label in sorted(own_a.keys() & own_b)]
 
 
+def headline_gaps(
+    comparisons: list[SuiteComparison], chosen: HeadlineSet
+) -> dict[str, tuple[str, ...]]:
+    """Why `chosen`'s suites give no headline difference, as `headline.headline` judges a
+    headline: `missing` (a label not compared), `mismatched` (either subject's suite off the
+    set's recorded fingerprint) and `no shared units`, each in set order; only the non-empty."""
+    by_label = {c.label: c for c in comparisons}
+    gaps: dict[str, list[str]] = {"missing": [], "mismatched": [], "no shared units": []}
+    for label, recorded in chosen.suites.items():
+        c = by_label.get(label)
+        if c is None:
+            gaps["missing"].append(label)
+        elif c.fingerprint_a != recorded or c.fingerprint_b != recorded:
+            gaps["mismatched"].append(label)
+        elif not c.shared:
+            gaps["no shared units"].append(label)
+    return {kind: tuple(labels) for kind, labels in gaps.items() if labels}
+
+
 def headline_difference(
     comparisons: list[SuiteComparison], chosen: HeadlineSet
 ) -> SuiteComparison | None:
     """The equal-weight mean of `chosen`'s suites' differences (`headline v<version>`), its
-    interval from one bootstrap over every chosen suite's rows (R179); `None` unless every
-    chosen suite is compared with shared units. Its counts are the suites' sums; McNemar is not
+    interval from one two-stage bootstrap over every chosen suite at once (R179); `None` with
+    no chosen suite or any `headline_gaps`. Its counts are the suites' sums; McNemar is not
     given."""
-    by_label = {c.label: c for c in comparisons}
-    picked = [by_label.get(label) for label in chosen.suites]
-    if not picked or any(c is None or not c.shared for c in picked):
+    if not chosen.suites or headline_gaps(comparisons, chosen):
         return None
-    suites = [c for c in picked if c is not None]
+    by_label = {c.label: c for c in comparisons}
+    suites = [by_label[label] for label in chosen.suites]
     interval = cluster_bootstrap_mean_interval([c.clusters for c in suites])
-    assert interval is not None  # every suite has a pair
+    if interval is None:
+        raise ValueError("a headline suite with shared units has no paired cluster")
     return SuiteComparison(
         label=f"headline v{chosen.version}",
         shared=sum(c.shared for c in suites),
@@ -134,3 +169,21 @@ def headline_difference(
         discordant=None,
         clusters=tuple(cluster for c in suites for cluster in c.clusters),
     )
+
+
+class UnknownSubject(ValueError):
+    """A `--compare` name that is no subject, or a model with several."""
+
+
+def resolve_subject(name: str, pooled: list[PooledSuite]) -> str:
+    """The subject `name` means (R179, "each `model` or `model@level`"): itself if a subject,
+    else the only subject of model `name` (a fake's is the plain id, R177)."""
+    subjects = sorted({suite.subject for suite in pooled})
+    if name in subjects:
+        return name
+    own = sorted({suite.subject for suite in pooled if suite.model_id == name})
+    if len(own) == 1:
+        return own[0]
+    if own:
+        raise UnknownSubject(f"{name} has several subjects ({', '.join(own)}); name one")
+    raise UnknownSubject(f"no subject {name}; subjects present: {', '.join(subjects)}")

@@ -160,9 +160,13 @@ def test_the_cluster_bootstrap_is_reproducible_and_holds_the_estimate() -> None:
     assert first[0] < first[1]
 
 
-def test_the_cluster_bootstrap_resamples_whole_clusters() -> None:
-    # One cluster: every replicate draws it alone, so the interval is the point itself.
-    assert cluster_bootstrap_interval([CLUSTERS[2]]) == (0.0, 0.0)
+def test_one_row_with_mixed_differences_has_a_nonzero_interval() -> None:
+    # Two stages (R179): a single-row suite still resamples its pairs, so the interval is an
+    # instance bootstrap's, not the point redrawn every time.
+    interval = cluster_bootstrap_interval([CLUSTERS[2]])
+    assert interval is not None and interval[0] < 0.0 < interval[1]
+    assert interval == cluster_bootstrap_interval([CLUSTERS[2]])
+    # Pairs that all differ alike give the point itself.
     assert cluster_bootstrap_interval([CLUSTERS[1]]) == (1.0, 1.0)
 
 
@@ -191,7 +195,7 @@ def test_the_mean_of_one_groups_differences_is_that_groups_interval() -> None:
 
 
 def test_the_mean_interval_averages_the_groups_and_needs_each() -> None:
-    both = cluster_bootstrap_mean_interval([[CLUSTERS[1]], [CLUSTERS[2]]])
+    both = cluster_bootstrap_mean_interval([[CLUSTERS[1]], [[(0.0, 0.0), (1.0, 1.0)]]])
     assert both == (0.5, 0.5)
     assert cluster_bootstrap_mean_interval([[CLUSTERS[1]], []]) is None
     assert cluster_bootstrap_mean_interval([]) is None
