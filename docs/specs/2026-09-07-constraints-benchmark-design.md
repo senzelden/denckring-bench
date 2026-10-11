@@ -1933,7 +1933,9 @@ at `high`, gemma4 at `high` and gpt-oss at `medium`.
 **Protocol 2, kept beside protocol 1 (R169).** `data/protocol.toml` holds every protocol version
 (`[versions."1"]`, `[versions."2"]`); a version's values are never edited, and
 `protocol.departures(manifest, version)` judges a run against the version asked for. Headline
-version "3" stays bound to protocol "1" and is judged under it. Protocol 2: `max_tokens` 32000
+version "3" stays bound to protocol "1" and is judged under it. Protocol 1 names settings for
+Anthropic and Ollama only, so a run on another backend departs it (`backend openai not in protocol
+1`). Protocol 2: `max_tokens` 32000
 on every backend (thinking and answer together); the run's reasoning level is a recorded
 parameter, not a fixed value, and a run complies at the level it recorded (a run with no level,
 R168, does not comply); Ollama's `num_ctx` at least `max_tokens` + `PROMPT_RESERVE`. Runs default

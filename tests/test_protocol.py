@@ -189,3 +189,15 @@ def test_protocol_2_keeps_the_budget_and_the_context_floor() -> None:
 
 def test_protocol_2_judges_a_fake_run_on_its_sampling_alone(manifest: Manifest) -> None:
     assert protocol.departures(manifest, protocol.load("2")) == ()
+
+
+@pytest.mark.parametrize("name", ["openai", "gemini", "mistral"])
+def test_protocol_1_does_not_name_the_new_backends(name: str) -> None:
+    # Final review: protocol 1 names settings for Anthropic and Ollama only, so a run on another
+    # backend departs it, and complies with protocol 2 at the level it recorded.
+    run = _manifest(
+        SamplingParams(max_tokens=32000, reasoning="high"),
+        Backend(name=name, reasoning_sent="x"),  # type: ignore[arg-type]
+    )
+    assert departures(run) == (f"backend {name} not in protocol 1",)
+    assert protocol.departures(run, protocol.load("2")) == ()

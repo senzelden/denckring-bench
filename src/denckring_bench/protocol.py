@@ -4,7 +4,8 @@
 thinking-plus-answer token budget, Anthropic's effort, and Ollama's `think` for a model that can
 think. Protocol 2 keeps the budget and makes the reasoning level a recorded parameter.
 `departures` reads a run's recorded settings and says how they differ from a version, so a result
-made at other settings is labelled rather than silently compared.
+made at other settings is labelled rather than silently compared. A version that names
+per-backend settings (protocol 1) covers only the backends it names.
 """
 
 import tomllib
@@ -80,6 +81,15 @@ def departures(manifest: Manifest, chosen: Protocol | None = None) -> tuple[str,
     backend = manifest.backend
     if backend is None:
         return tuple(found)
+    named = {
+        name
+        for name, setting in (("anthropic", p.anthropic_effort), ("ollama", p.ollama_think))
+        if setting is not None
+    }
+    if named and backend.name not in named | {"fake"}:
+        # A protocol that names per-backend settings (protocol 1) says nothing of another
+        # backend's, so a run there is not at its settings (final review).
+        found.append(f"backend {backend.name} not in protocol {p.version}")
     if p.reasoning == "recorded" and backend.name != "fake" and level_of(manifest) is None:
         found.append("no reasoning level")
     if (
