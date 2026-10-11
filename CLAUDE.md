@@ -79,7 +79,8 @@ rule is a new protocol version; never edit a version's values. Suites a provider
 
 The reasoning scale (spec D15, R167-R177) is `--reasoning off|low|medium|high` (default `high`),
 mapped to one provider setting per backend in `src/denckring_bench/reasoning.py`; a level a model
-lacks is refused, never replaced. The OpenAI, Gemini and Mistral backends are
+lacks is refused, never replaced, also when the provider takes the setting and ignores it (an
+answer with thinking at `off` stops the run, R181). The OpenAI, Gemini and Mistral backends are
 `openai_backend.py`, `gemini.py` and `mistral.py`, each requiring `--model` and its key from the
 environment (`.envrc`, `use_pass_optional`). `api.ApiClient` is the one guarded network exit for
 them (the test guard refuses it off a `MockTransport`), and a refused request stops the run
