@@ -258,7 +258,7 @@ def _stop(finish: str | None, done: bool) -> str:
     if not done:
         raise ModelCallError(f"Mistral answer not finished normally ({SERVER_STOP})")
     if finish is None:
-        raise ModelCallError("Mistral stream ended without a finish reason")
+        raise ModelCallError(f"Mistral stream ended without a finish reason ({SERVER_STOP})")
     stop = _STOPS.get(finish)
     if stop is None:
         raise ModelCallError(f"Mistral answer finished {finish!r}")

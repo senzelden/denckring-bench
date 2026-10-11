@@ -157,8 +157,10 @@ def test_another_finish_reason_is_a_call_error(finish: str) -> None:
 
 def test_done_without_a_finish_reason_is_a_call_error() -> None:
     body = _sse(_chunk("a"), _chunk("b", usage=USAGE))
-    with pytest.raises(ModelCallError, match="ended without a finish reason"):
+    with pytest.raises(ModelCallError, match="ended without a finish reason") as info:
         _model(body).complete("p", params=PARAMS)
+    # Final review: it ended abnormally, so R166's server-stop rate counts it.
+    assert SERVER_STOP in str(info.value)
 
 
 def test_a_stream_without_done_is_a_server_stop() -> None:
