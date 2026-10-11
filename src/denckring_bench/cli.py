@@ -34,6 +34,7 @@ from denckring_bench.models import (
     AnthropicModel,
     Model,
     ModelCallError,
+    ModelSetupError,
     OllamaClient,
     OllamaModel,
     OllamaSetupError,
@@ -614,6 +615,11 @@ def run_command(
     except FirstAnswersMismatch as error:
         # Raised before any model call and before the journal is opened: nothing written.
         typer.echo(f"error: --first-answers {first_answers}: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
+    except ModelSetupError as error:
+        typer.echo(
+            f"error: {client.id}: {error}; the journal {journal} keeps any records made", err=True
+        )
         raise typer.Exit(2) from error
     result.write(path)
     journal.unlink()

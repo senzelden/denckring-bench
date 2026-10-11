@@ -59,6 +59,14 @@ class ModelCallError(Exception):
     """
 
 
+class ModelSetupError(Exception):
+    """A model cannot be used as configured: a missing key, a refused request, an unknown model.
+
+    Not a `ModelCallError`, so the run loop's per-instance catch never records it: the run
+    stops, and the CLI exits 2 keeping the journal (R171).
+    """
+
+
 class Completion(BaseModel):
     """One model response as stored in a per-instance record."""
 

@@ -5,10 +5,12 @@ import httpx2
 import pytest
 from anthropic.types import MessageParam
 
+from denckring_bench.api import ApiClient
 from denckring_bench.models import AnthropicModel, OllamaClient, SamplingParams, _Sent
 
 _real_send = AnthropicModel._send
 _real_ollama_send = OllamaClient._send
+_real_api_send = ApiClient._send
 
 
 @pytest.fixture(autouse=True)
@@ -44,5 +46,18 @@ def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
             pytest.fail(f"test reached the network: OllamaClient._send {method} {path}")
         return _real_ollama_send(self, method, path, body, stream=stream)
 
+    def guarded_api(
+        self: ApiClient,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        *,
+        stream: bool = False,
+    ) -> httpx2.Response:
+        if not isinstance(self._transport, httpx2.MockTransport):
+            pytest.fail(f"test reached the network: ApiClient._send {method} {path}")
+        return _real_api_send(self, method, path, body, stream=stream)
+
     monkeypatch.setattr(AnthropicModel, "_send", guarded)
     monkeypatch.setattr(OllamaClient, "_send", guarded_ollama)
+    monkeypatch.setattr(ApiClient, "_send", guarded_api)
