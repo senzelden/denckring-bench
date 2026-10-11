@@ -1928,23 +1928,25 @@ level, or derives it for an older run from what it recorded: Anthropic, its `sam
 `think` false, `off`; with `think` true, `high` for a model without thinking levels (gemma4) and
 the model's default level for one with levels, `medium` for the `gptoss` family (Ollama's
 documented default), the only such family among recorded runs. So the protocol 1 runs are Sonnet
-at `high`, gemma4 at `high` and gpt-oss at `medium`.
+at `high`, gemma4 at `high` and gpt-oss at `medium`. A fake run records no level, as before the
+scale: it pools under its plain model id and is never a reference for the criterion (R177).
 
 **Protocol 2, kept beside protocol 1 (R169).** `data/protocol.toml` holds every protocol version
 (`[versions."1"]`, `[versions."2"]`); a version's values are never edited, and
 `protocol.departures(manifest, version)` judges a run against the version asked for. Headline
 version "3" stays bound to protocol "1" and is judged under it. Protocol 1 names settings for
 Anthropic and Ollama only, so a run on another backend departs it (`backend openai not in protocol
-1`). Protocol 2: `max_tokens` 32000
-on every backend (thinking and answer together); the run's reasoning level is a recorded
+1`). Protocol 2: `max_tokens` 32000 on every backend (thinking and answer together); the run's reasoning level is a recorded
 parameter, not a fixed value, and a run complies at the level it recorded (a run with no level,
 R168, does not comply); Ollama's `num_ctx` at least `max_tokens` + `PROMPT_RESERVE`. Runs default
 to the newest version. A headline set bound to protocol 2 is scored per level (R177).
 
 **A refused request stops the run (R170).** On Anthropic and the three new backends a 400, 401,
 403 or 404 (and on the new backends a 422, Mistral's validation error) is a `ModelSetupError`: a
-level the model does not take, a wrong model id, a missing or bad key. An Anthropic 400 about the credit balance is not: it stays a recorded error (R171).
-It is the same for every call, so the run loop does not record it per instance: the run stops,
+level the model does not take, a wrong model id, a missing or bad key. Two 400s are not: an
+Anthropic 400 about the credit balance stays a recorded error (R171), and an OpenAI 400 whose code
+judges the one prompt (`invalid_prompt`, `api.PROMPT_CODES`) is a `ModelCallError` for that
+instance. It is the same for every call, so the run loop does not record it per instance: the run stops,
 the journal keeps the records made so far (none, when the first call fails), and `run` exits 2
 naming the provider's message. Every other failure stays a recorded model error (R22). Retries
 (R171) never apply to these codes.
@@ -1955,7 +1957,8 @@ process, and the test guard refuses it unless built on an `httpx2.MockTransport`
 It retries 429, 500, 502, 503, 504 and 529 up to `MAX_RETRIES` (6) times with exponential
 backoff and jitter, honouring `Retry-After`, except a 429 whose error code says the account's
 quota, credit or spend limit is used up (not retryable; recorded as a model error, as Anthropic's
-credit errors are). A connection lost mid-stream is a `ModelCallError`. Each provider's stream
+credit errors are). A connection refused or timed out before any response is retried the same
+way (nothing was sent). A connection lost mid-stream is a `ModelCallError`. Each provider's stream
 must end with its own end marker (below); a stream that ends without it is a `ModelCallError`
 carrying `models.SERVER_STOP`, so R166's rate covers it. Keys come from the environment:
 `OPENAI_API_KEY`, `GEMINI_API_KEY`, `MISTRAL_API_KEY`, wired through `.envrc` with `use_pass`
@@ -1974,7 +1977,8 @@ their `encrypted_content` included. Tokens: `usage.input_tokens`, `output_tokens
 terminal event of a truncated stream and the usage field names.
 
 **Gemini (R173).** `POST /v1beta/models/{model}:streamGenerateContent?alt=sse` with
-`x-goog-api-key`; `generationConfig` with `maxOutputTokens`, `seed` (seeded: true) and
+`x-goog-api-key`; `generationConfig` with `maxOutputTokens`, `seed` (seeded: true; an int32, so the call seed
+reduced `% 2**31`, a rule the manifest's call-seed rule records) and
 `thinkingConfig` (`thinkingLevel`, or `thinkingBudget` 0 for off; thoughts not requested). The
 answer is the text of the non-thought parts; the stream ends normally with a chunk carrying
 `finishReason`. `STOP` is `end_turn`, `MAX_TOKENS` is `max_tokens`; `SAFETY`, `RECITATION`,
@@ -1987,7 +1991,7 @@ turn sends earlier answers' parts back unchanged, `thoughtSignature`s included. 
 a substitution), and `maxOutputTokens` including thoughts.
 
 **Mistral (R174).** `POST /v1/chat/completions`, `stream: true`, `max_tokens`,
-`random_seed` (seeded: true), `reasoning_effort`. The stream's deltas carry content as a string
+`random_seed` (seeded: true; reduced `% 2**31` as Gemini's), `reasoning_effort`. The stream's deltas carry content as a string
 or as chunks; `thinking` chunks are thinking, `text` chunks and strings are the answer; it ends
 with `data: [DONE]` after a chunk with `finish_reason`: `stop` is `end_turn`, `length` and
 `model_length` are `max_tokens`, `error` is a `ModelCallError`. A later turn sends earlier answers
