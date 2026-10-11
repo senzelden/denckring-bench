@@ -51,7 +51,8 @@ class SuiteComparison(BaseModel):
     difference: float | None
     low: float | None
     high: float | None
-    #: McNemar's exact p, only when every shared unit of both is 0 or 1; never for the headline.
+    #: McNemar's exact p, only when both subjects have one sample per instance (`samples` = 1);
+    #: never for the headline.
     mcnemar_p: float | None
     #: The discordant pairs: A passes and B fails, and the reverse; with `mcnemar_p`.
     discordant: tuple[int, int] | None

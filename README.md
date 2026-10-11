@@ -153,6 +153,11 @@ in strict pass rate (A minus B) with a two-stage bootstrap 95% interval and, whe
 sample per instance, McNemar's exact p. A suite whose fingerprints differ is left out; the
 headline difference needs the set's fingerprints and protocol.
 
+The `--out` JSON of D16 and later writes each pooled suite's units as floats (sample means, 1.0
+and 0.0 at K = 1) and adds `unit_keys`, `unit_rows`, `samples` and `sampling_share`, so it differs
+from an earlier `--out` of the same runs in those fields only. At K > 1 the positions gap's
+`pairs=` counts sample pairs (K per instance pair) and prints no McNemar p.
+
 `--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a
 format message for an answer with no text to check, up to K times, and reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
 run can make up to `(1 + K)` times as many calls; the live run prints that range before it starts.

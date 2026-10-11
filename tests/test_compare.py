@@ -8,7 +8,7 @@ import pytest
 from test_headline import _fake_path
 from typer.testing import CliRunner
 
-from denckring_bench.cli import app
+from denckring_bench.cli import _compare_line, app
 from denckring_bench.compare import (
     SuiteComparison,
     UnknownSubject,
@@ -417,3 +417,13 @@ def test_report_compare_refuses_an_unknown_subject(tmp_path: Path) -> None:
     assert out.exit_code == 2
     assert "error: no subject c; subjects present: a@high, b@high" in out.output
     assert "model=" not in out.output
+
+
+def test_a_comparisons_mcnemar_p_prints_to_three_figures() -> None:
+    # Final review: the comparison line formats p like every other p (`cli._p`), so a small one
+    # keeps three figures.
+    c = SuiteComparison(
+        label="x", shared=2, only_a=0, only_b=0, a=1.0, b=0.0, difference=1.0, low=0.5,
+        high=1.0, mcnemar_p=0.000123456, discordant=(2, 0),
+    )  # fmt: skip
+    assert "McNemar p=0.000123 (discordant 2/0)" in _compare_line("a", "b", c)

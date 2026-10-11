@@ -1219,7 +1219,7 @@ def _compare_line(a: str, b: str, c: compare.SuiteComparison) -> str:
         f"difference={_signed(c.difference)} ({_signed(c.low)}..{_signed(c.high)})"
     )
     if c.mcnemar_p is not None and c.discordant is not None:
-        line += f" McNemar p={c.mcnemar_p:.2g} (discordant {c.discordant[0]}/{c.discordant[1]})"
+        line += f" McNemar p={_p(c.mcnemar_p)} (discordant {c.discordant[0]}/{c.discordant[1]})"
     return line
 
 
