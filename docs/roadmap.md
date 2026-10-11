@@ -85,8 +85,8 @@ Findings worth carrying forward, all on one seed and so provisional:
 Workstreams 1, 3 and 4 are built as spec D13 (R150-R158, plan
 `docs/plans/2026-10-07-power-refusals-headline.md`) and done through headline version "2"; the
 protocol of workstream 2 and the per-provider exclusions of workstream 3 are built as D14
-(`docs/plans/2026-10-09-protocol-exclusions.md`), with headline version "3". The split of instance from sampling
-noise (R151) and paired model comparison are built as D16 (R178-R180). Left of them: the Ollama
+(`docs/plans/2026-10-09-protocol-exclusions.md`), with headline version "3". The split of
+instance from sampling noise (R151) and paired model comparison are built as D16 (R178-R180). Left of them: the Ollama
 server stops on gpt-oss's chronograms (R166), which a later Ollama release may end.
 
 ### 1. Statistical power (cheap, mostly local)
