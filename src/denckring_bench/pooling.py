@@ -32,7 +32,7 @@ from denckring_bench.manifest import (
     passed,
 )
 from denckring_bench.mint import Instance
-from denckring_bench.protocol import departures
+from denckring_bench.protocol import departures, load, versions
 from denckring_bench.stats import wilson_interval
 from denckring_bench.turns import is_control, is_conversation
 
@@ -153,6 +153,8 @@ class PooledSuite(BaseModel):
     #: (`protocol.departures`, R160); empty when it complies. Seeds share sampling and backend
     #: (`_check`), so the first run speaks for all.
     departures: tuple[str, ...]
+    #: The same, against each protocol version (a headline set is judged by its own, R161).
+    departures_by_protocol: dict[str, tuple[str, ...]] = {}
 
 
 def _mean(units: list[bool]) -> float | None:
@@ -216,6 +218,7 @@ def _pool_group(model_id: str, label: str, runs: list[RunResult]) -> PooledSuite
         fingerprint=fingerprint(runs[0].manifest),
         backend=backend.name if (backend := runs[0].manifest.backend) else "unknown",
         departures=departures(runs[0].manifest),
+        departures_by_protocol={v: departures(runs[0].manifest, load(v)) for v in versions()},
     )
 
 

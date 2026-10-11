@@ -273,13 +273,13 @@ def test_a_label_with_a_run_off_the_protocol_gets_no_verdict() -> None:  # R165
     off = _pooled("b", "s", 0.1).model_copy(update={"departures": ("max_tokens 16000, not 32000",)})
     pooled = [_pooled("a", "s", 0.6), off]
     assert criterion(pooled) == []
-    assert unjudged(pooled) == {"s": "run off protocol 1 by b"}
+    assert unjudged(pooled) == {"s": "run off protocol 2 by b"}
 
 
 def test_the_off_protocol_reason_names_every_such_model() -> None:
     departed = {"departures": ("think off, not on",)}
     pooled = [_pooled(m, "s", 0.5).model_copy(update=departed) for m in ("b", "a", "b")]
-    assert unjudged(pooled) == {"s": "run off protocol 1 by a, b"}
+    assert unjudged(pooled) == {"s": "run off protocol 2 by a, b"}
 
 
 def test_a_label_excluded_on_a_backend_gets_no_verdict() -> None:  # R164
@@ -411,7 +411,7 @@ def test_report_criterion_skips_a_suite_run_off_the_protocol(tmp_path: Path) -> 
     ]
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--criterion"])
     assert out.exit_code == 0, out.output
-    assert "vigilance skipped: run off protocol 1 by b" in out.output
+    assert "vigilance skipped: run off protocol 2 by b" in out.output
     assert "vigilance fingerprint=" not in out.output
 
 
@@ -514,6 +514,17 @@ def test_an_off_protocol_suite_gets_no_headline() -> None:
     assert h.mean is None and h.off_protocol == ("vigilance",)
 
 
+def test_a_set_is_judged_by_the_protocol_it_names() -> None:  # R161
+    both = {"1": (), "2": ("no reasoning level",)}
+    suite = _pooled("m", "vigilance", 0.5).model_copy(
+        update={"departures": both["2"], "departures_by_protocol": both}
+    )
+    on_1 = _set("vigilance").model_copy(update={"protocol": "1"})
+    on_2 = _set("vigilance").model_copy(update={"protocol": "2"})
+    assert headline("m", [suite], on_1).mean == pytest.approx(0.5)
+    assert headline("m", [suite], on_2).off_protocol == ("vigilance",)
+
+
 def test_an_unbound_set_ignores_departures() -> None:
     off = _pooled("m", "vigilance", 0.5).model_copy(
         update={"departures": ("max_tokens 16000, not 32000",)}
@@ -524,7 +535,7 @@ def test_an_unbound_set_ignores_departures() -> None:
 def test_report_prints_each_suites_protocol(tmp_path: Path) -> None:
     paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
-    assert re.search(r"^vigilance seeds=1 .* protocol 1$", out.output, re.MULTILINE)
+    assert re.search(r"^vigilance seeds=1 .* protocol 2$", out.output, re.MULTILINE)
 
 
 def test_report_names_an_off_protocol_headline_suite(
@@ -544,5 +555,5 @@ def test_report_names_an_off_protocol_headline_suite(
     assert out.exit_code == 0, out.output
     assert "headline v3: none (off protocol: vigilance)" in out.output.splitlines()
     assert re.search(
-        r"^vigilance .* off protocol 1: max_tokens 16000, not 32000$", out.output, re.MULTILINE
+        r"^vigilance .* off protocol 2: max_tokens 16000, not 32000$", out.output, re.MULTILINE
     )

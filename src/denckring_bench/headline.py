@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench import exclusions
 from denckring_bench.pooling import SUITE_LABELS, PooledSuite
-from denckring_bench.protocol import PROTOCOL_VERSION
+from denckring_bench.protocol import PROTOCOL_VERSION, versions
 from denckring_bench.stats import bootstrap_mean_interval
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
@@ -76,8 +76,10 @@ class HeadlineSet(BaseModel):
             if self.suites or self.reference_models:
                 raise ValueError(f'version "{UNCHOSEN}" has no suites and no reference models')
             return self
-        if int(self.version) >= 3 and self.protocol != PROTOCOL_VERSION:
-            raise ValueError(f'version "{self.version}" names protocol "{PROTOCOL_VERSION}" (R161)')
+        if int(self.version) >= 3 and self.protocol not in versions():
+            raise ValueError(
+                f'version "{self.version}" names a protocol of {", ".join(versions())} (R161)'
+            )
         if int(self.version) < 3 and self.protocol is not None:
             raise ValueError("versions before 3 have no protocol")
         if not self.suites:
@@ -132,6 +134,12 @@ class Headline(BaseModel):
     off_protocol: tuple[str, ...] = ()
 
 
+def _departures_under(suite: PooledSuite, version: str | None) -> tuple[str, ...]:
+    """The suite's departures from protocol `version`: a set is judged by the protocol it names
+    (R161), not the newest."""
+    return suite.departures_by_protocol.get(version or "", suite.departures)
+
+
 def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> Headline:
     """`model_id`'s headline over `chosen`'s suites, from its entries in `pooled`."""
     own = {suite.label: suite for suite in pooled if suite.model_id == model_id}
@@ -147,7 +155,7 @@ def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> H
         if chosen.protocol is not None
         and label not in missing
         and label not in mismatched
-        and own[label].departures
+        and _departures_under(own[label], chosen.protocol)
     )
     mean = low = high = None
     if not missing and not mismatched and not off_protocol:

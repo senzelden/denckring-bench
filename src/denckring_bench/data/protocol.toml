@@ -1,9 +1,16 @@
-# The run protocol (spec D14, R159): what every model is run at, so results compare. A new
-# rule (a new provider's, a new budget) is a new version; never edit a version's values.
-version = "1"
+# The run protocols (spec D14, R159; D15, R169): what a model is run at, so results compare.
+# Every version is kept; a new rule is a new version, and a version's values are never edited.
+
+[versions."1"]
 # Thinking and answer together, on every backend.
 max_tokens = 32000
 # Anthropic's effort.
 anthropic_effort = "high"
 # Ollama: think on for a model that reports the thinking capability.
 ollama_think = true
+
+[versions."2"]
+max_tokens = 32000
+# The reasoning level is a run parameter (`--reasoning`), recorded in the manifest (R167); a run
+# complies at the level it recorded, and results are kept apart per level (R177).
+reasoning = "recorded"

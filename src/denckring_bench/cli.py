@@ -558,7 +558,12 @@ def run_command(
         assert model is not None  # checked above
         ollama = _connect_ollama(model, ollama_url or DEFAULT_OLLAMA_URL, think, context, num_gpu)
         client, info = ollama, ollama.info
-        thinking = {True: ", think on", False: ", think off", None: ""}[info.think]
+        sent = info.think
+        thinking = (
+            ""
+            if sent is None
+            else f", think {'on' if sent is True else 'off' if sent is False else sent}"
+        )
         if info.num_gpu is not None:
             thinking += f", num_gpu {info.num_gpu}"
         typer.echo(

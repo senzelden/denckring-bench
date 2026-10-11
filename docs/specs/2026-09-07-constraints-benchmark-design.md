@@ -1914,7 +1914,9 @@ test and recorded under "Validation" before any matrix run.
 | low, medium, high | `output_config.effort` | `reasoning.effort` | `thinkingLevel` | `reasoning_effort` | the level as `think`, for a model whose `/api/show` lists thinking levels; `think: true` for `high` on a model with thinking but no levels |
 
 A level a model does not take is never replaced by another. On Ollama, `connect` refuses it
-before any call (it reads the levels from `/api/show`): gemma4 has `high` (think on) and `off`
+before any call: levels come from `/api/show` where the server reports them, and otherwise from
+`reasoning.OLLAMA_LEVELS` by model family (Ollama 0.24.0 reports none; `gptoss` takes low, medium
+and high, default medium); a thinking model of another family has `high` (think on) and `off`
 only. On the APIs, the provider's 400 refuses it (Opus and Sonnet 5.5 reject thinking `disabled`;
 `gpt-6.1-sol` rejects `none`), and R170 stops the run. The manifest records the level
 (`SamplingParams.reasoning`) and the value sent (`Backend.reasoning_sent`, e.g. `effort=high`,

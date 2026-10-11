@@ -26,7 +26,15 @@ import anthropic
 import httpx2
 from anthropic.lib.streaming import MessageStreamManager
 from anthropic.types import ContentBlock, Message, MessageParam, TextBlock
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    model_serializer,
+)
+
+from denckring_bench.reasoning import Level
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -73,6 +81,16 @@ class SamplingParams(BaseModel):
     #: Not a run's budget: that comes from the protocol (`protocol.toml`, R159) via the CLI.
     max_tokens: int = 16000
     effort: Effort | None = None
+    #: The run's reasoning level (R167); omitted when `None`, so a result written before the
+    #: scale rewrites byte for byte.
+    reasoning: Level | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and data.get("reasoning") is None:
+            data.pop("reasoning", None)
+        return data
 
 
 @dataclass(frozen=True)
@@ -108,9 +126,10 @@ class OllamaInfo(BaseModel):
     context_length: int | None
     #: `/api/show` `capabilities`, e.g. `completion`, `thinking`.
     capabilities: list[str]
-    #: `think` as sent: `True`/`False` for a model with the `thinking` capability, `None` for one
-    #: without, to which the field is not sent (ruling R58).
-    think: bool | None
+    #: `think` as sent: a level name for a model with levels (R167), else `True`/`False` for a
+    #: model with the `thinking` capability, `None` for one without, to which the field is not
+    #: sent (ruling R58).
+    think: bool | str | None
     #: `options.num_ctx` sent with every request.
     num_ctx: int
     #: `options.num_gpu` (layers offloaded to the GPU) sent with every request; `None` when not
@@ -126,11 +145,21 @@ class Backend(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    name: Literal["anthropic", "ollama", "fake"]
+    name: Literal["anthropic", "ollama", "openai", "gemini", "mistral", "fake"]
     #: The backend sends each call's seed to the model (`Manifest.call_seed_rule` then says how
     #: it is derived); `False` means the seed is ignored.
     seeded: bool = False
     ollama: OllamaInfo | None = None
+    #: The provider setting the reasoning level was sent as, e.g. `effort=high` (R167); omitted
+    #: when `None`, so a result written before the scale rewrites byte for byte.
+    reasoning_sent: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and data.get("reasoning_sent") is None:
+            data.pop("reasoning_sent", None)
+        return data
 
 
 ANTHROPIC_BACKEND = Backend(name="anthropic")
