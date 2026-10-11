@@ -65,16 +65,28 @@ def test_a_dated_snapshot_matches_its_entry_and_a_longer_entry_wins() -> None:
     assert table.price("openai", "m", on) is None
 
 
-def test_cost_subtracts_cache_tokens_from_input_once() -> None:
+def test_anthropic_input_is_billed_in_full_beside_its_cache_tokens() -> None:
+    # Anthropic's usage.input_tokens excludes cache_read_input_tokens and
+    # cache_creation_input_tokens.
     c = _completion(cache_read_tokens=400_000, cache_write_tokens=100_000)
-    # input 500k*2 + read 400k*0.2 + write 100k*2.5 + output 100k*10, per million
-    assert prices.cost([c], _price()) == pytest.approx(1.0 + 0.08 + 0.25 + 1.0)
-    assert prices.cost([c, c], _price()) == pytest.approx(2 * 2.33)
+    # input 1M*2 + read 400k*0.2 + write 100k*2.5 + output 100k*10, per million
+    assert prices.cost([c], _price()) == pytest.approx(2.0 + 0.08 + 0.25 + 1.0)
+    assert prices.cost([c, c], _price()) == pytest.approx(2 * 3.33)
+
+
+@pytest.mark.parametrize("backend", ["openai", "gemini"])
+def test_openai_and_gemini_input_includes_cache_so_it_is_subtracted_once(backend: str) -> None:
+    # OpenAI's input_tokens includes cached_tokens; Gemini's promptTokenCount includes
+    # cachedContentTokenCount.
+    c = _completion(cache_read_tokens=400_000)
+    price = _price(backend=backend, cache_write=None)
+    # input 600k*2 + read 400k*0.2 + output 100k*10, per million
+    assert prices.cost([c], price) == pytest.approx(1.2 + 0.08 + 1.0)
 
 
 def test_cost_without_cache_tokens_or_cache_prices() -> None:
     assert prices.cost([_completion()], _price()) == pytest.approx(2.0 + 1.0)
-    free = _price(cache_read=None, cache_write=None)
+    free = _price(backend="openai", cache_read=None, cache_write=None)
     c = _completion(cache_read_tokens=1_000_000)
     assert prices.cost([c], free) == pytest.approx(1.0)
 

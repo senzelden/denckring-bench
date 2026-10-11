@@ -20,6 +20,13 @@ from denckring_bench.templates import data_dir
 UNPRICED_BACKENDS: frozenset[str] = frozenset({"ollama", "fake"})
 
 
+#: Backends whose recorded `input_tokens` already counts the cached tokens (OpenAI
+#: `usage.input_tokens` with `input_tokens_details.cached_tokens`; Gemini `promptTokenCount`
+#: with `cachedContentTokenCount`). Anthropic's `usage.input_tokens` excludes
+#: `cache_read_input_tokens` and `cache_creation_input_tokens`, which are billed beside it.
+INPUT_INCLUDES_CACHE: frozenset[str] = frozenset({"openai", "gemini"})
+
+
 class Price(BaseModel):
     """One entry: USD per million tokens from `since` for a backend's model."""
 
@@ -63,13 +70,15 @@ def load() -> PriceTable:
 
 
 def cost(completions: Iterable[Completion], price: Price) -> float:
-    """USD for `completions`: input less the cache tokens at `input`, cache reads and writes at
-    their own rate (free where the entry has none), output (thinking included) at `output`."""
+    """USD for `completions`: input at `input` (less the cache tokens where the backend's input
+    count includes them, `INPUT_INCLUDES_CACHE`; else in full), cache reads and writes at their
+    own rate (free where the entry has none), output (thinking included) at `output`."""
+    includes = price.backend in INPUT_INCLUDES_CACHE
     total = 0.0
     for c in completions:
         read = c.cache_read_tokens or 0
         write = c.cache_write_tokens or 0
-        total += (c.input_tokens - read - write) * price.input
+        total += (c.input_tokens - (read + write if includes else 0)) * price.input
         total += read * (price.cache_read or 0.0)
         total += write * (price.cache_write or 0.0)
         total += c.output_tokens * price.output
