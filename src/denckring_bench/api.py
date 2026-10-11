@@ -22,7 +22,7 @@ import httpx2
 from denckring_bench.models import ModelCallError, ModelSetupError
 
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504, 529})
-SETUP_STATUS = frozenset({400, 401, 403, 404})
+SETUP_STATUS = frozenset({400, 401, 403, 404, 422})
 MAX_RETRIES = 6
 #: The longest this client waits before one retry, whatever `Retry-After` asks.
 MAX_WAIT_S = 120.0

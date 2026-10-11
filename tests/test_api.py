@@ -188,3 +188,11 @@ def test_a_setup_error_stops_the_run_and_keeps_the_journal(
     assert "error:" in result.output and "bad model" in result.output
     assert not out.exists()
     assert (tmp_path / "run.json.jsonl").exists()
+
+
+def test_a_422_stops_the_run() -> None:
+    # R170 (final review): Mistral answers a request it cannot validate with 422.
+    transport, seen = flaky(422)
+    with pytest.raises(ModelSetupError, match="HTTP 422"):
+        client(transport).stream("/p", {})
+    assert seen == [422]
