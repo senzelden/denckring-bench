@@ -129,10 +129,18 @@ def test_each_level_is_sent_as_a_thinking_config(
     assert model.backend.reasoning_sent == sent
 
 
-@pytest.mark.parametrize("model_id", ["a/b", "a?b", "a b", "a\tb", "a\nb", "a#b", ""])
+@pytest.mark.parametrize(
+    "model_id", ["a/b", "a?b", "a b", "a\tb", "a\nb", "a#b", "", "a%2Fb", "..", ".a", "-a", "a:b"]
+)
 def test_a_model_id_that_would_alter_the_url_is_refused(model_id: str) -> None:
+    # Final review: an allowlist, not a denylist, so an escape or a dot segment cannot pass.
     with pytest.raises(ModelSetupError, match="model id"):
         _model(model_id=model_id)
+
+
+@pytest.mark.parametrize("model_id", ["gemini-3.5-pro", "gemini_x", "G1"])
+def test_a_plain_model_id_is_taken(model_id: str) -> None:
+    assert _model(model_id=model_id).id == model_id
 
 
 def test_a_finished_stream() -> None:

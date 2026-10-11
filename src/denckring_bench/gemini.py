@@ -46,8 +46,9 @@ REFUSAL_REASONS = frozenset(
 )
 _STOPS: dict[str, str] = {"STOP": "end_turn", "MAX_TOKENS": "max_tokens"}
 
-#: What a model id cannot hold: it goes into the request path, and must not change the URL.
-_URL_ALTERING = re.compile(r"[/?#\s]")
+#: What a model id may be: it goes into the request path, and must not change the URL (an
+#: allowlist, so no escape, dot segment or separator gets through).
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 @dataclass(frozen=True)
@@ -138,9 +139,10 @@ class GeminiModel:
     `thinkingConfig` and recorded in `backend.reasoning_sent`."""
 
     def __init__(self, model_id: str, *, client: ApiClient, reasoning: Level = DEFAULT) -> None:
-        if not model_id or _URL_ALTERING.search(model_id):
+        if not _MODEL_ID.fullmatch(model_id):
             raise ModelSetupError(
-                f"model id {model_id!r} cannot go into a URL path (no '/', '?', '#' or spaces)"
+                f"model id {model_id!r} cannot go into a URL path (letters, digits, '.', '_' "
+                "and '-' only, starting with a letter or digit)"
             )
         self.id = model_id
         self.reasoning = reasoning
