@@ -361,9 +361,9 @@ class FirstAnswers(BaseModel):
     started_at: str
     #: SHA-256 of the source's records as canonical JSON (`records_digest`).
     records_sha256: str
-    #: `dropped` when the backend's replay leaves out the first answer's thinking (Anthropic);
-    #: `None`, and omitted from the JSON, when nothing is dropped (Ollama never replays
-    #: thinking, R58; a fake has none).
+    #: `dropped` when the backend's replay leaves out the first answer's thinking (an API
+    #: backend, `models.API_BACKENDS`); `None`, and omitted from the JSON, when nothing is
+    #: dropped (Ollama never replays thinking, R58; a fake has none).
     thinking: Literal["dropped"] | None = None
 
     @model_serializer(mode="wrap")

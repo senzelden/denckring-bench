@@ -40,6 +40,7 @@ from denckring_bench.models import (
     OllamaSetupError,
     SamplingParams,
 )
+from denckring_bench.openai_backend import OpenAIModel
 from denckring_bench.pooling import PooledSuite
 from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
 from denckring_bench.positions import NoPositionsDraw, positions_rows
@@ -59,7 +60,7 @@ from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw, vigilanc
 #: The run protocol's token budget, the `--max-tokens` default (spec D14, R159).
 PROTOCOL_MAX_TOKENS = load_protocol().max_tokens
 
-BACKENDS = ("anthropic", "ollama")
+BACKENDS = ("anthropic", "ollama", "openai")
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
 
@@ -169,11 +170,12 @@ def run_command(
     model: Annotated[
         str | None,
         typer.Option(
-            help="Model id: an Anthropic model (default claude-sonnet-5-5) or, with --backend "
-            "ollama, a model the Ollama server lists (required)."
+            help="Model id: an Anthropic model (default claude-sonnet-5-5), with --backend "
+            "openai an OpenAI model (required), or, with --backend ollama, a model the Ollama "
+            "server lists (required)."
         ),
     ] = None,
-    backend: Annotated[str, typer.Option(help="anthropic or ollama (a local server).")] = (
+    backend: Annotated[str, typer.Option(help="anthropic, openai or ollama (a local server).")] = (
         "anthropic"
     ),
     ollama_url: Annotated[
@@ -323,7 +325,7 @@ def run_command(
 ) -> None:
     """Run the benchmark and write the result JSON.
 
-    Without --fake this spends API money (Anthropic) or local compute (--backend ollama).
+    Without --fake this spends API money (Anthropic, OpenAI) or local compute (--backend ollama).
     """
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
@@ -350,8 +352,9 @@ def run_command(
     vigilance = checked_suite == "vigilance"
     turned = checked_suite == "turns"
     positioned = checked_suite == "positions"
-    local = _backend(backend) == "ollama"
-    if fake and local:
+    checked_backend = _backend(backend)
+    local = checked_backend == "ollama"
+    if fake and checked_backend != "anthropic":
         raise typer.BadParameter("a fake run has no backend; omit it", param_hint="--backend")
     if not local:
         for given, hint in (
@@ -362,8 +365,10 @@ def run_command(
             if given:
                 raise typer.BadParameter("only with --backend ollama", param_hint=hint)
     checked_reasoning = _reasoning(reasoning)
-    if local and model is None:
-        raise typer.BadParameter("--backend ollama needs a model name", param_hint="--model")
+    if checked_backend != "anthropic" and model is None:
+        raise typer.BadParameter(
+            f"--backend {checked_backend} needs a model name", param_hint="--model"
+        )
     context = num_ctx if num_ctx is not None else DEFAULT_NUM_CTX
     if local and context < max_tokens + PROMPT_RESERVE:
         raise typer.BadParameter(
@@ -448,8 +453,11 @@ def run_command(
             )
     params = SamplingParams(
         max_tokens=max_tokens,
-        # Protocol 1 reads Anthropic's effort, so a level still sets it there (`off` sends none).
-        effort=None if local or checked_reasoning == "off" else checked_reasoning,
+        # Protocol 1 reads Anthropic's effort, so a level still sets it there (`off` sends none);
+        # another backend records its setting in `backend.reasoning_sent` alone.
+        effort=None
+        if checked_backend != "anthropic" or checked_reasoning == "off"
+        else checked_reasoning,
         reasoning=checked_reasoning,
     )
     origin: Origin = "fixture" if fixture_params else "minted"
@@ -567,6 +575,17 @@ def run_command(
             f"planned: {len(plan)} instances against {info.model} ({info.digest[:12]}) on "
             f"Ollama {info.server_version} at {info.url}, num_ctx {info.num_ctx}{thinking} "
             f"({calls} local calls)"
+        )
+    elif checked_backend == "openai":
+        assert model is not None  # checked above
+        try:
+            client = OpenAIModel.from_env(model, checked_reasoning)
+        except ModelSetupError as error:
+            typer.echo(f"error: {model}: {error}; nothing written", err=True)
+            raise typer.Exit(2) from error
+        typer.echo(
+            f"planned: {len(plan)} instances against {model} on OpenAI ({calls} real API "
+            f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
         )
     else:
         anthropic_model = model or "claude-sonnet-5-5"

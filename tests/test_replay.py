@@ -39,8 +39,9 @@ from denckring_bench.models import (
     Turn,
     replay_turn,
 )
+from denckring_bench.openai_backend import text_replay
 from denckring_bench.positions import positions_rows
-from denckring_bench.prompts import FEEDBACK_MODES, is_feedback, render_prompt
+from denckring_bench.prompts import FEEDBACK_MODES, is_feedback, render_prompt, turn_placeholder
 from denckring_bench.run import (
     REPLAY_MAY_DIFFER,
     FirstAnswersMismatch,
@@ -337,6 +338,30 @@ def test_an_anthropic_replay_records_its_thinking_dropped_and_sends_text_only(
     for history in model.histories:
         (first,) = history
         assert first.replay == [TextBlock(type="text", text=first.completion.text)]
+
+
+class _OpenAIShaped(_AnthropicShaped):
+    backend = Backend(name="openai", reasoning_sent="effort=high")
+
+
+def test_an_openai_replay_drops_thinking_and_sends_an_empty_answer_as_the_placeholder(
+    tmp_path: Path,
+) -> None:
+    # An API backend (R172): the saved answer goes back as its text alone, and one with no text
+    # as the turn placeholder (R125, R135), as on Anthropic.
+    def answers(prompt: str) -> str:
+        return prompt if prompt.startswith("```") else ""
+
+    saved = _saved(_run(_OpenAIShaped(FakeModel(answers))), tmp_path)
+    model = _OpenAIShaped(FakeModel(answers))
+    replayed = _run(model, repair_rounds=1, first_answers=saved, limit=2)
+    replay = replayed.manifest.first_answers_from
+    assert replay is not None and replay.thinking == "dropped"
+    assert len(model.histories) == 2
+    for history in model.histories:
+        (first,) = history
+        assert first.completion.text == ""
+        assert first.replay == text_replay(turn_placeholder("en"))
 
 
 # --- the CLI ---------------------------------------------------------------------------------

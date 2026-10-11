@@ -100,6 +100,7 @@ from denckring_bench.manifest import (
 )
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
 from denckring_bench.models import (
+    API_BACKENDS,
     Completion,
     Model,
     ModelCallError,
@@ -423,14 +424,15 @@ def _replayed(task: Task, model: Model, prompt: str, source: InstanceRecord) -> 
     """A saved first answer as this run's round 0 (ruling R116): no call; its completion as the
     source recorded it, extracted and graded afresh, as a turn `model`'s backend can continue.
 
-    On Anthropic, where a replayed answer is its text alone, one with no text (or a refusal)
-    goes back as `prompts.TURN_PLACEHOLDER`, as a turns conversation sends it (ruling R125), so
-    its format repair is a request the Messages API takes (ruling R135). The record keeps the
+    On an API backend (`models.API_BACKENDS`), where a replayed answer is its text alone, one
+    with no text (or a refusal) goes back as `prompts.TURN_PLACEHOLDER`, as a turns
+    conversation sends it (ruling R125), so its format repair is a request the provider takes
+    (ruling R135). The record keeps the
     saved completion; Ollama's replay stays faithful, as its live chain is."""
     if source.completion is None:
         return None, source.error, None, None, None
     turn = replay_turn(model.backend, prompt, source.completion)
-    if model.backend.name == "anthropic" and _needs_placeholder(turn):
+    if model.backend.name in API_BACKENDS and _needs_placeholder(turn):
         turn = placeholder_turn(model.backend, turn, turn_placeholder(task.lang))
     return _graded_attempt(task, turn, None)
 
@@ -900,7 +902,7 @@ def run(
             model_id=first_answers.manifest.model_id,
             started_at=first_answers.manifest.started_at,
             records_sha256=records_digest(first_answers.records),
-            thinking="dropped" if model.backend.name == "anthropic" else None,
+            thinking="dropped" if model.backend.name in API_BACKENDS else None,
         )
         # Before the first model call (and before the journal): a mismatch costs nothing.
         sources = list(_first_answers(first_answers, manifest(fallback_provenance), plan))
