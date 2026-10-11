@@ -1175,6 +1175,13 @@ def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
         )
     for label, reason in headline.unjudged(pooled).items():
         lines.append(f"{label} skipped: {reason}")
+    for subject, reason in headline.not_at_criterion_level(pooled).items():
+        lines.append(f"{subject} skipped: {reason}")
+    for model in headline.without_criterion_level(pooled):
+        lines.append(
+            f"{model}: no run at reasoning {headline.CRITERION_LEVEL}; "
+            "it leaves the reference set (R177)"
+        )
     return lines
 
 

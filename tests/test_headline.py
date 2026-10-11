@@ -16,7 +16,9 @@ from denckring_bench.headline import (
     criterion,
     headline,
     load_set,
+    not_at_criterion_level,
     unjudged,
+    without_criterion_level,
 )
 from denckring_bench.manifest import Aggregates, RunResult
 from denckring_bench.models import Backend, OllamaInfo
@@ -339,13 +341,18 @@ def test_a_set_naming_a_transforms_suite_is_refused() -> None:  # R155
 
 
 def _fake_path(
-    tmp_path: Path, seed: int, model: str, *args: str, source: BenchSource | None = None
+    tmp_path: Path,
+    seed: int,
+    model: str,
+    *args: str,
+    source: BenchSource | None = None,
+    level: Level = "high",
 ) -> Path:
     """A real result file, written by `run --fake` with `args`, under the model id `model`,
-    from a clean bench checkout unless `source` says otherwise, and recorded at reasoning high
-    (a fake records no level, so the criterion, applied at high, R177, would pass it by)."""
+    from a clean bench checkout unless `source` says otherwise, and recorded at `level` (a fake
+    records no level, so the criterion, applied at high, R177, would pass it by)."""
     name = re.sub(r"[^A-Za-z0-9]+", "_", " ".join(args)) or "default"
-    out = tmp_path / f"{model}-{name}-seed{seed}.json"
+    out = tmp_path / f"{model}-{level}-{name}-seed{seed}.json"
     raw = tmp_path / f"raw-{name}-seed{seed}.json"
     if not raw.exists():
         argv = ["run", "--fake", "--seed", str(seed), *args, "--out", str(raw)]
@@ -353,7 +360,7 @@ def _fake_path(
         assert result.exit_code == 0, result.output
     loaded = RunResult.load(raw)
     clean = BenchSource(git_head="0" * 40, dirty=False)
-    sampling = loaded.manifest.sampling.model_copy(update={"reasoning": "high"})
+    sampling = loaded.manifest.sampling.model_copy(update={"reasoning": level})
     manifest = loaded.manifest.model_copy(
         update={"model_id": model, "bench_source": source or clean, "sampling": sampling}
     )
@@ -618,6 +625,35 @@ def test_the_criterion_is_applied_at_reasoning_high_only() -> None:  # R177
     ]
     assert [v.label for v in criterion(pooled)] == ["s"]
     assert unjudged(pooled) == {}
+
+
+def test_the_subjects_and_models_the_criterion_passes_by_are_named() -> None:  # R177
+    pooled = [
+        _pooled("a", "s", 0.6),
+        _pooled("b", "s", 0.1),
+        _pooled("b", "s", 0.1, level="low"),
+        _pooled("c", "s", 0.3, level="medium"),
+        _pooled("c", "t", 0.3, level="medium"),
+    ]
+    assert not_at_criterion_level(pooled) == {
+        "b@low": "not pooled at reasoning high (R177)",
+        "c@medium": "not pooled at reasoning high (R177)",
+    }
+    assert without_criterion_level(pooled) == ["c"]
+
+
+def test_report_criterion_names_a_model_without_a_high_run(tmp_path: Path) -> None:  # R177
+    paths = [
+        _fake_path(tmp_path, 1, "a", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "b", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "c", "--suite", "vigilance", level="medium"),
+    ]
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--criterion"])
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    assert "c@medium skipped: not pooled at reasoning high (R177)" in lines
+    assert "c: no run at reasoning high; it leaves the reference set (R177)" in lines
+    assert not any(line.startswith(("a@high skipped", "a: no run")) for line in lines)
 
 
 def _as_gptoss(path: Path) -> Path:

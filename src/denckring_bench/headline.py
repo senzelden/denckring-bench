@@ -239,6 +239,26 @@ def _at_criterion_level(pooled: Iterable[PooledSuite]) -> list[PooledSuite]:
     return [suite for suite in pooled if suite.level == CRITERION_LEVEL]
 
 
+#: Why the criterion passes by a subject pooled at another level only (R177).
+OFF_LEVEL_REASON = f"not pooled at reasoning {CRITERION_LEVEL} (R177)"
+
+
+def not_at_criterion_level(pooled: list[PooledSuite]) -> dict[str, str]:
+    """The subjects (`model@level`) the criterion passes by, each with why: pooled at a level
+    other than `CRITERION_LEVEL`, in subject order."""
+    return {
+        subject: OFF_LEVEL_REASON
+        for subject in sorted({s.subject for s in pooled if s.level != CRITERION_LEVEL})
+    }
+
+
+def without_criterion_level(pooled: list[PooledSuite]) -> list[str]:
+    """The models with no suite pooled at `CRITERION_LEVEL`: they leave the criterion's
+    reference set (R177), sorted."""
+    at_level = {s.model_id for s in _at_criterion_level(pooled)}
+    return sorted({s.model_id for s in pooled} - at_level)
+
+
 def criterion(pooled: list[PooledSuite]) -> list[Verdict]:
     """One verdict per label pooled at `CRITERION_LEVEL` (R177) for at least two models under one
     definition and not `never_headline`, in label order; each model is a reference model (pass
