@@ -141,6 +141,18 @@ runs. Beside the refusal rate, `run` and `report` print the share of calls stopp
 failure). `run` refuses a suite excluded for its provider (`data/exclusions.toml`) unless
 `--allow-excluded` is given, and `report` names the excluded suites a model has no result for.
 
+`--samples K` (default 1, spec D16, R180) asks each instance K times, each sample its own chain,
+so a live run makes K times the calls; a unit is then the mean of its samples, intervals are
+Wilson's over the units, and `report` prints `samples=K` and the sampling share, the part of the
+variance of unit verdicts that is sampling noise rather than difference between instances.
+`samples` is not part of a suite's fingerprint; seeds pool only at one K.
+
+`report --compare A B` (each `model` or `model@level`, R179) pairs two models on the instances
+they share, by unit key (R178), and prints per suite and for the headline the paired difference
+in strict pass rate (A minus B) with a two-stage bootstrap 95% interval and, where both have one
+sample per instance, McNemar's exact p. A suite whose fingerprints differ is left out; the
+headline difference needs the set's fingerprints and protocol.
+
 `--repair-rounds K` feeds back each failed answer's violations (its word-floor miss first), or a
 format message for an answer with no text to check, up to K times, and reports `repair@0..K`. Each round is another API call per instance still unsatisfied, so a live
 run can make up to `(1 + K)` times as many calls; the live run prints that range before it starts.

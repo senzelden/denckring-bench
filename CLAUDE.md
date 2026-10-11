@@ -86,6 +86,11 @@ them (the test guard refuses it off a `MockTransport`), and a refused request st
 (R170). `data/prices.toml` is versioned like the other tables: add an entry with a later `since`,
 never edit an old one; cost is computed at report time and never stored.
 
+Paired comparison and repeat sampling (spec D16, R178-R180): a unit's key is
+`pooling.unit_key` (the instance's canonical JSON, never the model), so `compare.py` pairs two
+subjects' units by (key, occurrence) and only under one suite fingerprint; `--samples K` is
+outside the fingerprint (precision, not task) and seeds pool only at one K.
+
 Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
 moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
 reporting across the pin.

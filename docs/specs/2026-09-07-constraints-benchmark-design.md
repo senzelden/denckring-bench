@@ -2030,8 +2030,10 @@ Decided by the user on 2026-10-11 with D15: compare models on the instances they
 measure how much of a score is sampling noise (R151, deferred in D13).
 
 **Units are instances, identified (R178).** Every unit (an instance; a conversation for turns)
-has a key: the SHA-256 of its instance's canonical JSON. Two runs of one fingerprint and seed
-mint the same instances (D2), so their units pair by key.
+has a key: the first 16 hex digits of the SHA-256 of its instance's canonical JSON (sorted keys,
+compact separators, non-ASCII kept). Two runs of one fingerprint and seed mint the same instances
+(D2), so their units pair by key. A key may repeat within a pooled suite (fixture instances), so
+pairing is by (key, occurrence): the k-th unit of a key in A with the k-th in B.
 
 **Paired comparison (R179).** `report --compare A B` (each `model` or `model@level`) pairs the
 two models' units per pooled suite on keys both have and prints, per suite and for the headline:
@@ -2041,6 +2043,12 @@ within each drawn row, and,
 where every unit is one sample, McNemar's exact p on the discordant pairs. The headline
 difference is the equal-weight mean of the suites' differences, its interval from the same
 bootstrap applied to every suite at once. Units only one model has are counted and left out.
+A label is compared only when both subjects' pooled suites have the same fingerprint; otherwise
+its line says "different fingerprints" and the suite is left out. The headline difference needs
+each chosen suite at the set's recorded fingerprint and both subjects' runs compliant with the
+set's protocol, as `headline.headline` does (R161). A plain model id means that model's only
+subject (`model@its one level`); a model with several levels exits 2, listing them. McNemar's p
+is printed only when both subjects have `samples` = 1.
 
 **Repeat sampling (R180).** `--samples K` (default 1) asks each instance K times; with K > 1
 each sample is its own chain (repairs and turns included), and a seeded backend seeds sample `s`
@@ -2057,7 +2065,8 @@ variance of the unit verdicts by the one-way random-effects model into its sampl
 σw² (the mean of each unit's `p(1 - p) K / (K - 1)`) and its instance part
 σb² = max(0, var(unit means) - σw² / K), printing the sampling share σw² / (σw² + σb²), which
 lies in [0, 1]. `samples` is not part of a suite's fingerprint (it changes precision, not the
-task), but seeds pool only at one K.
+task), but seeds pool only at one K. A run at K > 1 complies with protocols 1 and 2 (samples is
+precision, not task) and may count toward a headline.
 
 ## Risks, stated rather than discovered later
 
