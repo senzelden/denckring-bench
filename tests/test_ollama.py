@@ -27,6 +27,7 @@ from denckring_bench.models import (
     Turn,
 )
 from denckring_bench.prompts import TURN_PLACEHOLDER, render_prompt
+from denckring_bench.reasoning import Level
 from denckring_bench.run import CALL_SEED_RULE, call_seed, plan_instances, run
 from denckring_bench.turns import turn_instance, turns_rows
 from denckring_bench.turns import witness as turns_witness
@@ -35,7 +36,12 @@ from denckring_bench.upstream import UpstreamSource
 PARAMS = SamplingParams(max_tokens=64)
 THINKER = "gemma4:e4b-it-q4_K_M"
 PLAIN = "apertus-8b:latest"
-DIGESTS = {THINKER: "c6eb396dbd59" + "0" * 52, PLAIN: "4d665be9317f" + "1" * 52}
+LEVELLED = "gpt-oss:20b"
+DIGESTS = {
+    THINKER: "c6eb396dbd59" + "0" * 52,
+    PLAIN: "4d665be9317f" + "1" * 52,
+    LEVELLED: "17052f91a42e" + "2" * 52,
+}
 
 
 def _tag(name: str, family: str, size: str, quant: str) -> dict[str, Any]:
@@ -60,6 +66,7 @@ TAGS = {
     "models": [
         _tag(THINKER, "gemma4", "8.0B", "Q4_K_M"),
         _tag(PLAIN, "apertus", "8.1B", "Q8_0"),
+        _tag(LEVELLED, "gptoss", "20.9B", "MXFP4"),
     ]
 }
 #: As the 0.24.0 server returns them for the two models (apertus's are `num_gpu 0` and stops).
@@ -83,6 +90,11 @@ SHOW = {
         "model_info": {"general.architecture": "apertus", "apertus.context_length": 65536},
         "parameters": APERTUS_PARAMETERS,
         "details": TAGS["models"][1]["details"],
+    },
+    LEVELLED: {
+        "capabilities": ["completion", "tools", "thinking"],
+        "model_info": {"general.architecture": "gptoss", "gptoss.context_length": 131072},
+        "details": TAGS["models"][2]["details"],
     },
 }
 
@@ -195,12 +207,12 @@ def _model(
     server: Server,
     model_id: str = THINKER,
     *,
-    think: bool = False,
+    reasoning: Level = "off",
     num_ctx: int = 4096,
     num_gpu: int | None = None,
 ) -> OllamaModel:
     return OllamaModel.connect(
-        model_id, client=server.client(), think=think, num_ctx=num_ctx, num_gpu=num_gpu
+        model_id, client=server.client(), reasoning=reasoning, num_ctx=num_ctx, num_gpu=num_gpu
     )
 
 
@@ -209,7 +221,7 @@ def _model(
 
 def test_connect_records_what_reproduces_a_local_run() -> None:
     server = Server()
-    model = _model(server, think=True, num_ctx=32768)
+    model = _model(server, reasoning="high", num_ctx=32768)
     info = model.info
     assert model.id == THINKER
     assert (info.url, info.server_version, info.model) == ("http://ollama.test", "0.24.0", THINKER)
@@ -237,30 +249,68 @@ def test_the_modelfile_parameters_are_recorded_as_returned_or_none() -> None:
         SHOW[PLAIN] = original
 
 
-def test_think_is_refused_for_a_model_without_the_thinking_capability() -> None:
-    with pytest.raises(OllamaSetupError, match="thinking capability") as info:
-        _model(Server(), PLAIN, think=True)
-    assert info.value.option == "--think"
+def test_a_level_is_refused_for_a_model_without_the_thinking_capability() -> None:
+    for level in ("low", "medium", "high"):
+        with pytest.raises(OllamaSetupError, match="has no thinking") as info:
+            _model(Server(), PLAIN, reasoning=level)
+        assert info.value.option == "--reasoning"
 
 
-def test_a_model_without_thinking_gets_no_think_field() -> None:
+def test_a_model_without_thinking_takes_off_and_gets_no_think_field() -> None:
     server = Server()
-    model = _model(server, PLAIN)
-    assert model.info.think is None
+    model = _model(server, PLAIN, reasoning="off")
+    assert model.info.think is None and model.info.think_levels is None
+    assert model.backend.reasoning_sent is None
     model.complete("p", params=PARAMS, seed=1)
     assert "think" not in server.chats[0]
 
 
-def test_think_off_is_sent_explicitly_to_a_thinking_model() -> None:
+def test_off_is_sent_explicitly_to_a_thinking_model() -> None:
     server = Server()
-    _model(server).complete("p", params=PARAMS, seed=1)
-    assert server.chats[0]["think"] is False
+    model = _model(server, reasoning="off")
+    model.complete("p", params=PARAMS, seed=1)
+    assert server.chats[0]["think"] is False and model.backend.reasoning_sent == "think=false"
 
 
-def test_think_on_is_sent_when_asked() -> None:
+def test_high_is_think_true_on_a_thinking_model_without_levels() -> None:
     server = Server()
-    _model(server, think=True).complete("p", params=PARAMS, seed=1)
-    assert server.chats[0]["think"] is True
+    model = _model(server, reasoning="high")
+    model.complete("p", params=PARAMS, seed=1)
+    assert server.chats[0]["think"] is True and model.info.think_levels is None
+    assert model.backend.reasoning_sent == "think=true"
+
+
+@pytest.mark.parametrize("level", ["low", "medium"])
+def test_a_thinking_model_without_levels_refuses_the_middle_levels(level: Level) -> None:
+    with pytest.raises(OllamaSetupError, match=r"takes off, high") as info:
+        _model(Server(), reasoning=level)
+    assert info.value.option == "--reasoning"
+
+
+@pytest.mark.parametrize(
+    ("level", "sent"),
+    [("off", False), ("low", "low"), ("medium", "medium"), ("high", "high")],
+)
+def test_a_model_with_levels_gets_the_level_name(level: Level, sent: bool | str) -> None:
+    server = Server()
+    model = _model(server, LEVELLED, reasoning=level)
+    model.complete("p", params=PARAMS, seed=1)
+    assert server.chats[0]["think"] == sent and model.info.think == sent
+    assert model.info.think_levels == ["low", "medium", "high"]
+    assert model.backend.reasoning_sent == f"think={json.dumps(sent)}"
+
+
+def test_the_servers_reported_levels_decide_regardless_of_family() -> None:
+    original = SHOW[THINKER]
+    SHOW[THINKER] = {**original, "thinking": {"values": ["low", "high", True]}}
+    try:
+        server = Server()
+        model = _model(server, reasoning="low")
+        assert (model.info.think, model.info.think_levels) == ("low", ["low", "high"])
+        with pytest.raises(OllamaSetupError, match=r"takes off, low, high"):
+            _model(server, reasoning="medium")
+    finally:
+        SHOW[THINKER] = original
 
 
 def test_num_ctx_beyond_the_models_context_length_is_refused() -> None:
@@ -323,7 +373,7 @@ def test_an_effort_is_a_bench_bug() -> None:
 
 def test_a_repair_chain_replays_each_answers_content_and_never_its_thinking() -> None:
     server = Server([_chat("draft one", thinking="t1"), _chat("draft two", thinking="t2"), _chat()])
-    model = _model(server, think=True)
+    model = _model(server, reasoning="high")
     turn1 = model.converse((), "write", params=PARAMS, seed=5)
     turn2 = model.converse([turn1], "fix it", params=PARAMS, seed=5)
     model.converse([turn1, turn2], "again", params=PARAMS, seed=5)
@@ -350,7 +400,7 @@ def test_a_turns_conversation_carries_its_four_turn_history() -> None:
     tasks = [*(turn_instance(conversation, t) for t in range(1, 5)), control]
     answers = [f"```\n{turns_witness(task)}\n```" for task in tasks]
     server = Server([_chat(answer, thinking=f"t{i}") for i, answer in enumerate(answers)])
-    model = _model(server, think=True, num_ctx=32768)
+    model = _model(server, reasoning="high", num_ctx=32768)
     result = run(rows, model, PARAMS, lang="en", seed=1, n=1, origin="minted", limit=None,
                  excluded=[], suite="turns")  # fmt: skip
     prompts = [render_prompt(task) for task in tasks]
@@ -404,7 +454,7 @@ def test_a_turn_from_another_model_cannot_be_replayed() -> None:
 
 def test_an_answer_records_its_content_tokens_and_model() -> None:
     server = Server([_chat("Hello, world", prompt_eval_count=19, eval_count=16)])
-    c = _model(server, think=True).complete("p", params=PARAMS, seed=1)
+    c = _model(server, reasoning="high").complete("p", params=PARAMS, seed=1)
     assert (c.text, c.stop_reason, c.refusal_category) == ("Hello, world", "end_turn", None)
     assert (c.input_tokens, c.output_tokens, c.model) == (19, 16, THINKER)
     assert c.latency_s >= 0.0
@@ -574,7 +624,7 @@ def _answer_every_prompt(body: dict[str, Any]) -> httpx.Response:
 def test_a_local_run_seeds_every_call_and_records_the_backend(origin: str) -> None:
     rows, excluded = mintable_pool("en")
     server = Server(_answer_every_prompt)
-    model = _model(server, think=True)
+    model = _model(server, reasoning="high")
     result = run(
         rows,
         model,
@@ -670,11 +720,11 @@ def test_a_local_run_needs_no_upstream_flag_and_says_local_calls(
     local_server: Server, tmp_path: Path
 ) -> None:
     out = tmp_path / "run.json"
-    args = ["run", "--backend", "ollama", "--model", THINKER, "--think", "--seed", "1"]
+    args = ["run", "--backend", "ollama", "--model", THINKER, "--reasoning", "high", "--seed", "1"]
     result = CliRunner().invoke(app, [*args, "--limit", "2", "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert "(2 local calls)" in result.output and "API" not in result.output
-    assert "Ollama 0.24.0" in result.output and "think on" in result.output
+    assert "Ollama 0.24.0" in result.output and "think=true" in result.output
     manifest = RunResult.load(out).manifest
     assert manifest.backend is not None and manifest.backend.ollama is not None
     info = manifest.backend.ollama
@@ -691,7 +741,8 @@ def test_a_local_run_with_num_gpu_sends_and_records_it(
     local_server: Server, tmp_path: Path
 ) -> None:
     out = tmp_path / "run.json"
-    args = ["run", "--backend", "ollama", "--model", PLAIN, "--num-gpu", "99", "--seed", "1"]
+    args = ["run", "--backend", "ollama", "--model", PLAIN, "--reasoning", "off", "--num-gpu", "99"]
+    args += ["--seed", "1"]
     result = CliRunner().invoke(app, [*args, "--limit", "2", "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert "num_gpu 99" in result.output
@@ -703,14 +754,27 @@ def test_a_local_run_with_num_gpu_sends_and_records_it(
     assert all(b["options"]["num_gpu"] == 99 for b in local_server.chats)
 
 
-def test_the_cli_refuses_think_for_a_model_without_it(local_server: Server, tmp_path: Path) -> None:
+def test_the_cli_refuses_a_level_for_a_model_without_thinking(
+    local_server: Server, tmp_path: Path
+) -> None:
     out = tmp_path / "run.json"
-    args = ["run", "--backend", "ollama", "--model", PLAIN, "--think", "--seed", "1"]
+    args = ["run", "--backend", "ollama", "--model", PLAIN, "--reasoning", "low", "--seed", "1"]
     result = CliRunner().invoke(app, [*args, "--out", str(out)])
     assert result.exit_code == 2, result.output
     said = " ".join(result.output.replace("│", " ").split())  # the error box wraps lines
-    assert "--think" in said and "does not report the thinking capability" in said
+    assert "--reasoning" in said and "has no thinking" in said
     assert local_server.chats == [] and not out.exists()
+
+
+def test_a_local_run_records_its_level(local_server: Server, tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--backend", "ollama", "--model", LEVELLED, "--reasoning", "medium"]
+    result = CliRunner().invoke(app, [*args, "--seed", "1", "--limit", "1", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    manifest = RunResult.load(out).manifest
+    assert manifest.sampling.reasoning == "medium" and manifest.sampling.effort is None
+    assert manifest.backend is not None and manifest.backend.reasoning_sent == 'think="medium"'
+    assert local_server.chats[0]["think"] == "medium" and 'think="medium"' in result.output
 
 
 def test_the_cli_reports_an_unreachable_server_without_a_traceback(
@@ -735,12 +799,10 @@ def test_the_cli_reports_an_unreachable_server_without_a_traceback(
 @pytest.mark.parametrize(
     ("args", "hint"),
     [
-        (["--backend", "ollama", "--model", PLAIN, "--effort", "high"], "--effort"),
         (["--backend", "ollama"], "--model"),
         (["--backend", "ollama", "--model", PLAIN, "--num-ctx", "16000"], "--num-ctx"),
         (["--backend", "ollama", "--fake"], "--backend"),
         (["--backend", "openai"], "--backend"),
-        (["--think"], "--think"),
         (["--num-ctx", "8192"], "--num-ctx"),
         (["--num-gpu", "99"], "--num-gpu"),
         (["--backend", "anthropic", "--num-gpu", "0"], "--num-gpu"),
@@ -766,14 +828,9 @@ def test_a_turn_is_opaque_outside_its_model() -> None:
         )
 
 
-def test_think_defaults_to_on_for_a_thinking_model() -> None:
+def test_reasoning_defaults_to_high() -> None:
     server = Server()
     model = OllamaModel.connect(THINKER, client=server.client(), num_ctx=4096)
     assert model.info.think is True
-
-
-def test_think_defaults_to_unsent_for_a_model_that_cannot_think() -> None:
-    server = Server([_chat()])
-    model = OllamaModel.connect(PLAIN, client=server.client(), num_ctx=4096)
-    model.complete("p", params=PARAMS, seed=1)
-    assert model.info.think is None and "think" not in server.chats[-1]
+    with pytest.raises(OllamaSetupError, match="has no thinking"):
+        OllamaModel.connect(PLAIN, client=server.client(), num_ctx=4096)

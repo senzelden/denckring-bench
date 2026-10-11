@@ -28,7 +28,9 @@ def _as_level(name: object) -> Level | None:
 
 def level_of(manifest: "Manifest") -> Level | None:
     """The run's reasoning level: recorded, or derived from an older run's settings (R168);
-    `None` for a run with none (a fake, an Anthropic run at the API default or above high)."""
+    `None` for a run with none (a fake, an Anthropic run at the API default or above high). An
+    Ollama run with no `think` was of a model without the thinking capability, which takes only
+    `off`, so it derives `off`."""
     if manifest.sampling.reasoning is not None:
         return manifest.sampling.reasoning
     backend = manifest.backend
@@ -42,5 +44,5 @@ def level_of(manifest: "Manifest") -> Level | None:
             return "off"
         if think is True:
             return _as_level(OLLAMA_DEFAULT_LEVEL.get(family, "high"))
-        return _as_level(think)
+        return "off" if think is None else _as_level(think)
     return None

@@ -125,11 +125,11 @@ def test_golden_fake_gives_minted_instances_the_placeholder() -> None:
     "args",
     [
         ["run", "--fake", "--seed", "1", "--lang", "xx"],
-        ["run", "--fake", "--seed", "1", "--effort", "extreme"],
+        ["run", "--fake", "--seed", "1", "--reasoning", "max"],
         ["pool", "--lang", "xx"],
     ],
 )
-def test_bad_lang_or_effort_is_a_usage_error_not_a_traceback(args: list[str]) -> None:
+def test_bad_lang_or_reasoning_is_a_usage_error_not_a_traceback(args: list[str]) -> None:
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2, result.output
     assert "Invalid value" in result.output
@@ -215,6 +215,33 @@ def test_a_rerun_refuses_to_overwrite_a_crashed_runs_journal(tmp_path: Path) -> 
     assert not out.exists()
 
 
+def test_a_bad_reasoning_level_lists_the_four() -> None:
+    result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--reasoning", "max"])
+    assert result.exit_code == 2
+    assert "off, low, medium, high" in " ".join(result.output.replace("│", " ").split())
+
+
+@pytest.mark.parametrize("option", ["--effort", "--think", "--no-think"])
+def test_the_old_reasoning_options_are_gone(option: str) -> None:
+    args = ["run", "--fake", "--seed", "1", option, *([] if "think" in option else ["high"])]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 2 and "No such option" in result.output
+
+
+@pytest.mark.parametrize(
+    ("level", "effort"), [("low", "low"), ("medium", "medium"), ("high", "high"), ("off", None)]
+)
+def test_reasoning_is_recorded_and_sets_the_anthropic_effort(
+    tmp_path: Path, level: str, effort: str | None
+) -> None:
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--limit", "1", "--reasoning", level]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    sampling = RunResult.load(out).manifest.sampling
+    assert (sampling.reasoning, sampling.effort) == (level, effort)
+
+
 def test_effort_defaults_to_an_explicit_high_in_the_manifest(tmp_path: Path) -> None:
     # Ruling R27: the API default is model-dependent, so the manifest states the knob.
     out = tmp_path / "run.json"
@@ -249,8 +276,9 @@ class _Constructed:
     made: list[str] = []
     backend = FAKE_BACKEND
 
-    def __init__(self, model_id: str) -> None:
+    def __init__(self, model_id: str, *, reasoning: str = "high") -> None:
         self.id = model_id
+        self.reasoning = reasoning
         _Constructed.made.append(model_id)
 
     def complete(

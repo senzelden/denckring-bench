@@ -24,6 +24,7 @@ from denckring_bench.models import (
     Turn,
 )
 from denckring_bench.prompts import TURN_PLACEHOLDER, render_prompt
+from denckring_bench.reasoning import Level
 from denckring_bench.run import plan_instances, run
 from denckring_bench.turns import turn_instance, turns_rows
 from denckring_bench.turns import witness as turns_witness
@@ -75,9 +76,9 @@ class _StubClient:
         self.messages = _Messages(response)
 
 
-def _model(response: Message) -> tuple[AnthropicModel, _Messages]:
+def _model(response: Message, reasoning: Level = "high") -> tuple[AnthropicModel, _Messages]:
     stub = _StubClient(response)
-    model = AnthropicModel(client=cast(anthropic.Anthropic, stub))
+    model = AnthropicModel(client=cast(anthropic.Anthropic, stub), reasoning=reasoning)
     return model, stub.messages
 
 
@@ -85,23 +86,35 @@ def _text(t: str) -> dict[str, Any]:
     return {"type": "text", "text": t}
 
 
-def test_request_shape_without_effort() -> None:
+def test_request_shape_at_the_default_level() -> None:
     model, messages = _model(_message([_text("hi")]))
     model.complete("Say hi", params=SamplingParams(max_tokens=123))
     (call,) = messages.calls
     assert call["model"] == "claude-sonnet-5-5"
     assert call["messages"] == [{"role": "user", "content": "Say hi"}]
     assert call["max_tokens"] == 123
-    assert "output_config" not in call
+    assert call["output_config"] == {"effort": "high"} and "thinking" not in call
+    assert model.backend.reasoning_sent == "effort=high"
     for forbidden in ("fallbacks", "temperature", "top_p", "stream"):
         assert forbidden not in call
 
 
-def test_effort_sent_when_set() -> None:
-    model, messages = _model(_message([_text("hi")]))
-    model.complete("p", params=SamplingParams(effort="high"))
-    assert messages.calls[0]["output_config"] == {"effort": "high"}
-    assert messages.calls[0]["max_tokens"] == 16000
+@pytest.mark.parametrize("level", ["low", "medium", "high"])
+def test_a_level_is_sent_as_effort(level: Level) -> None:
+    model, messages = _model(_message([_text("hi")]), level)
+    model.complete("p", params=SamplingParams())
+    assert messages.calls[0]["output_config"] == {"effort": level}
+    assert "thinking" not in messages.calls[0] and messages.calls[0]["max_tokens"] == 16000
+    assert model.backend.reasoning_sent == f"effort={level}"
+    assert model.backend.name == "anthropic" and not model.backend.seeded
+
+
+def test_off_disables_thinking_and_sends_no_effort() -> None:
+    model, messages = _model(_message([_text("hi")]), "off")
+    model.complete("p", params=SamplingParams())
+    assert messages.calls[0]["thinking"] == {"type": "disabled"}
+    assert "output_config" not in messages.calls[0]
+    assert model.backend.reasoning_sent == "thinking=disabled"
 
 
 def test_custom_model_id() -> None:
@@ -223,10 +236,12 @@ class _Sequence:
         return _Stream(self.responses[len(self.calls) - 1])
 
 
-def _conversing(responses: list[Message]) -> tuple[AnthropicModel, _Sequence]:
+def _conversing(
+    responses: list[Message], reasoning: Level = "high"
+) -> tuple[AnthropicModel, _Sequence]:
     messages = _Sequence(responses)
     stub = type("Stub", (), {"messages": messages})()
-    return AnthropicModel(client=cast(anthropic.Anthropic, stub)), messages
+    return AnthropicModel(client=cast(anthropic.Anthropic, stub), reasoning=reasoning), messages
 
 
 def _thinking(text: str, signature: str) -> dict[str, Any]:
@@ -334,10 +349,10 @@ def test_a_refused_or_empty_turn_goes_back_as_the_placeholder(refused: bool) -> 
 
 
 def test_a_conversation_is_append_only() -> None:
-    model, messages = _conversing([_message([_text(str(i))]) for i in range(3)])
+    model, messages = _conversing([_message([_text(str(i))]) for i in range(3)], "low")
     history: list[Turn] = []
     for prompt in ("a", "b", "c"):
-        history.append(model.converse(history, prompt, params=SamplingParams(effort="low")))
+        history.append(model.converse(history, prompt, params=SamplingParams()))
     sent = [call["messages"] for call in messages.calls]
     for earlier, later in zip(sent, sent[1:], strict=False):
         assert later[: len(earlier)] == earlier
@@ -495,7 +510,7 @@ def test_replayed_blocks_reach_the_wire_as_the_api_sent_them() -> None:
 def test_a_streamed_answer_records_what_the_message_says() -> None:
     returned = [_returned([_thinking("hm", "sig"), _text("Hello, "), _text("world")])]
     bodies: list[dict[str, Any]] = []
-    c = _streaming(returned, bodies).complete("p", params=SamplingParams(effort="high"))
+    c = _streaming(returned, bodies).complete("p", params=SamplingParams())
     assert (c.text, c.stop_reason, c.refusal_category) == ("Hello, world", "end_turn", None)
     assert (c.input_tokens, c.output_tokens, c.model) == (13, 29, "claude-sonnet-5-5-20260101")
     assert c.latency_s >= 0.0

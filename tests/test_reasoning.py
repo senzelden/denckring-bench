@@ -49,7 +49,7 @@ def test_an_old_anthropic_run_at_xhigh_has_no_level() -> None:
 @pytest.mark.parametrize(
     ("family", "think", "level"),
     [("gemma4", True, "high"), ("gemma4", False, "off"), ("gptoss", True, "medium"),
-     ("gptoss", False, "off"), ("gptoss", "high", "high"), ("llama", None, None)],
+     ("gptoss", False, "off"), ("gptoss", "high", "high"), ("llama", None, "off")],
 )  # fmt: skip
 def test_an_old_ollama_run_is_at_what_its_think_meant(
     family: str, think: bool | str | None, level: str | None

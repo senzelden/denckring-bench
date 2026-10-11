@@ -52,7 +52,7 @@ uv run denckring-bench run --fake --seed 1 --suite turns      # offline, a lette
 uv run denckring-bench run --fake --seed 1 --suite positions  # offline, word telestich vs acrostic
 uv run denckring-bench run --fake --seed 1 --suite lipograms --repair-rounds 1 --feedback count \
     --first-answers runs/earlier.json                        # repairs only, on saved answers
-uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --think --seed 1
+uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --reasoning high --seed 1
                                                              # local: a model Ollama serves
 uv run denckring-bench report runs/power-*.json              # pool seeds per model and suite
 uv run denckring-bench report runs/power-*.json --criterion --out runs/report-power.json
@@ -85,10 +85,12 @@ given.
 `http://localhost:11434`) instead: each model's own sampling defaults, the instance's seed as
 `options.seed`, `--max-tokens` as `num_predict` (thinking included; default 32000, run protocol
 1) and `--num-ctx` (default 40960, at least `--max-tokens` + 1024 and at most the model's context
-length). Thinking is on by default for a model that reports the capability; `--no-think` turns it
-off. Replies are streamed. `--num-gpu N` sets the layers offloaded to
+length). `--reasoning off|low|medium|high` (default `high`, spec D15) is the level on every
+backend: a model that reports levels (or a known family, gpt-oss) gets it as `think`, one that
+only thinks takes `off` (`think: false`) or `high` (`think: true`), and one that cannot think
+takes `off` only; a level the model lacks is refused. Replies are streamed. `--num-gpu N` sets the layers offloaded to
 the GPU (unset: the model's own setting; apertus-8b's is 0, CPU only, so pass e.g. `--num-gpu
-99`). `--effort` is Anthropic's only. The manifest records the server version, the model's
+99`). The manifest records the server version, the model's
 digest, family, size, quantisation and Modelfile `parameters` (its sampling defaults); check that
 nothing else is loaded (`ollama ps`) before a run you mean to time.
 

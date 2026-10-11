@@ -154,7 +154,7 @@ chronograms (R166), which a later Ollama release may end.
 
 ## Operations notes for whoever continues
 
-- **Local runs:** `uv run denckring-bench run --backend ollama --model <m> [--think] --seed 1
+- **Local runs:** `uv run denckring-bench run --backend ollama --model <m> [--reasoning <level>] --seed 1
   --suite <s> --n <n> --out runs/local-<model>-<suite>-seed1-n<n>-v040.json`. Check `ollama ps`
   is idle first. Run each under a memory cap so a runaway cannot take the desktop down:
   `systemd-run --user --scope -p MemoryMax=8G -p MemorySwapMax=0 <command>`. (The 2026-10-07

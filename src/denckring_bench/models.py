@@ -34,7 +34,7 @@ from pydantic import (
     model_serializer,
 )
 
-from denckring_bench.reasoning import Level
+from denckring_bench.reasoning import DEFAULT, OLLAMA_LEVELS, Level
 
 Effort = Literal["low", "medium", "high", "xhigh", "max"]
 
@@ -130,6 +130,9 @@ class OllamaInfo(BaseModel):
     #: model with the `thinking` capability, `None` for one without, to which the field is not
     #: sent (ruling R58).
     think: bool | str | None
+    #: The level names the decision rested on (the server's `thinking.values`, else the family's
+    #: table, R167); `None` for a model without levels, and then omitted.
+    think_levels: list[str] | None = None
     #: `options.num_ctx` sent with every request.
     num_ctx: int
     #: `options.num_gpu` (layers offloaded to the GPU) sent with every request; `None` when not
@@ -138,6 +141,13 @@ class OllamaInfo(BaseModel):
     #: The Modelfile `parameters` as `/api/show` returns them (one `name value` per line, e.g.
     #: `temperature 1`), i.e. the defaults the server applied; `None` if it reports none.
     parameters: str | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
+        data = handler(self)
+        if isinstance(data, dict) and data.get("think_levels") is None:
+            data.pop("think_levels", None)
+        return data
 
 
 class Backend(BaseModel):
@@ -191,12 +201,23 @@ class Model(Protocol):
 
 
 class AnthropicModel:
-    backend = ANTHROPIC_BACKEND
+    """Claude through the Messages API. The reasoning level (R167) is the model's, not the
+    request's: `off` sends `thinking={"type": "disabled"}`, a level sends `output_config`
+    `effort`, and `backend.reasoning_sent` records which."""
 
     def __init__(
-        self, model_id: str = "claude-sonnet-5-5", client: anthropic.Anthropic | None = None
+        self,
+        model_id: str = "claude-sonnet-5-5",
+        client: anthropic.Anthropic | None = None,
+        *,
+        reasoning: Level = DEFAULT,
     ) -> None:
         self.id = model_id
+        self.reasoning = reasoning
+        self.backend = Backend(
+            name="anthropic",
+            reasoning_sent="thinking=disabled" if reasoning == "off" else f"effort={reasoning}",
+        )
         self._client = (
             client if client is not None else anthropic.Anthropic(max_retries=MAX_RETRIES)
         )
@@ -262,15 +283,18 @@ class AnthropicModel:
         return message
 
     def _stream(self, messages: list[MessageParam], params: SamplingParams) -> MessageStreamManager:
-        if params.effort is None:
+        if self.reasoning == "off":
             return self._client.messages.stream(
-                model=self.id, max_tokens=params.max_tokens, messages=messages
+                model=self.id,
+                max_tokens=params.max_tokens,
+                messages=messages,
+                thinking={"type": "disabled"},
             )
         return self._client.messages.stream(
             model=self.id,
             max_tokens=params.max_tokens,
             messages=messages,
-            output_config={"effort": params.effort},
+            output_config={"effort": self.reasoning},
         )
 
 
@@ -429,8 +453,14 @@ class _Tags(_Strict):
     models: list[_Tag]
 
 
+class _Thinking(_Strict):
+    #: A newer server's levels (`true`/`false` entries are not level names and are dropped).
+    values: list[str | bool] = []
+
+
 class _Show(_Strict):
     capabilities: list[str] = []
+    thinking: _Thinking | None = None
     model_info: dict[str, Any] = {}
     parameters: str | None = None
 
@@ -489,7 +519,8 @@ class OllamaModel:
     def __init__(self, info: OllamaInfo, *, client: OllamaClient) -> None:
         self.id = info.model
         self.info = info
-        self.backend = Backend(name="ollama", seeded=True, ollama=info)
+        sent = None if info.think is None else f"think={json.dumps(info.think)}"
+        self.backend = Backend(name="ollama", seeded=True, ollama=info, reasoning_sent=sent)
         self._client = client
 
     @classmethod
@@ -498,15 +529,17 @@ class OllamaModel:
         model_id: str,
         *,
         client: OllamaClient,
-        think: bool | None = None,
+        reasoning: Level = DEFAULT,
         num_ctx: int = DEFAULT_NUM_CTX,
         num_gpu: int | None = None,
     ) -> OllamaModel:
         """Ask the server what `model_id` is and check it can serve the run as asked.
 
         Raises `ModelCallError` if the server cannot be asked (or does not know the model), and
-        `OllamaSetupError` for `think=True` without the `thinking` capability, or a `num_ctx` beyond
-        the model's context length.
+        `OllamaSetupError` for a `reasoning` level the model does not take (R167), or a `num_ctx`
+        beyond the model's context length. A model with levels (the server's `thinking.values`,
+        else `OLLAMA_LEVELS` for its family) takes `off` and those; a thinking model without
+        takes `off` and `high` (`think: true`); one without thinking takes `off` only.
         """
         version = _parse(_Version, client.get("/api/version"), "/api/version")
         tags = _parse(_Tags, client.get("/api/tags"), "/api/tags")
@@ -516,12 +549,30 @@ class OllamaModel:
         if tag is None:
             raise ModelCallError(f"Ollama at {client.url} does not list {model_id!r}")
         thinks = "thinking" in show.capabilities
-        if think and not thinks:
-            raise OllamaSetupError(
-                f"{tag.name} does not report the thinking capability "
-                f"(capabilities: {', '.join(show.capabilities) or 'none'})",
-                option="--think",
+        levels: list[str] | None = None
+        if thinks:
+            reported = [
+                v for v in (show.thinking.values if show.thinking else []) if isinstance(v, str)
+            ]
+            levels = reported or list(OLLAMA_LEVELS.get(tag.details.family, ())) or None
+        think: bool | str | None
+        if not thinks:
+            takes = ["off"]
+            think = None
+        elif levels is not None:
+            takes = ["off", *levels]
+            think = False if reasoning == "off" else reasoning
+        else:
+            takes = ["off", "high"]
+            think = reasoning == "high" if reasoning in takes else None
+        if reasoning not in takes:
+            what = (
+                f"{tag.name} has no thinking (capabilities: "
+                f"{', '.join(show.capabilities) or 'none'}); it takes only off"
+                if not thinks
+                else f"{tag.name} takes {', '.join(takes)}, not {reasoning}"
             )
+            raise OllamaSetupError(what, option="--reasoning")
         context_length = next(
             (
                 value
@@ -545,7 +596,8 @@ class OllamaModel:
             quantization_level=tag.details.quantization_level,
             context_length=context_length,
             capabilities=show.capabilities,
-            think=(thinks if think is None else think) if thinks else None,
+            think=think,
+            think_levels=levels,
             num_ctx=num_ctx,
             num_gpu=num_gpu,
             parameters=show.parameters,

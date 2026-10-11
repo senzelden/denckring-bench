@@ -32,7 +32,6 @@ from denckring_bench.models import (
     DEFAULT_NUM_CTX,
     DEFAULT_OLLAMA_URL,
     AnthropicModel,
-    Effort,
     Model,
     ModelCallError,
     OllamaClient,
@@ -46,6 +45,9 @@ from denckring_bench.positions import NoPositionsDraw, positions_rows
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
 from denckring_bench.protocol import PROMPT_RESERVE, PROTOCOL_VERSION
 from denckring_bench.protocol import load as load_protocol
+from denckring_bench.reasoning import DEFAULT as DEFAULT_REASONING
+from denckring_bench.reasoning import LEVELS as REASONING_LEVELS
+from denckring_bench.reasoning import Level as ReasoningLevel
 from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
@@ -119,12 +121,13 @@ def _backend(value: str) -> str:
     return value
 
 
-def _effort(value: str) -> Effort:
-    if value not in get_args(Effort):
-        raise typer.BadParameter(
-            f"must be one of {', '.join(get_args(Effort))}", param_hint="--effort"
-        )
-    return cast(Effort, value)
+def _reasoning(value: str) -> ReasoningLevel:
+    for level in REASONING_LEVELS:
+        if level == value:
+            return level
+    raise typer.BadParameter(
+        f"must be one of {', '.join(REASONING_LEVELS)}", param_hint="--reasoning"
+    )
 
 
 @app.command()
@@ -175,14 +178,6 @@ def run_command(
     ollama_url: Annotated[
         str | None, typer.Option(help=f"Ollama server URL (default {DEFAULT_OLLAMA_URL}).")
     ] = None,
-    think: Annotated[
-        bool | None,
-        typer.Option(
-            "--think/--no-think",
-            help="Ollama only: on by default for a model with the thinking capability "
-            "(protocol 1); --no-think turns it off.",
-        ),
-    ] = None,
     num_ctx: Annotated[
         int | None,
         typer.Option(
@@ -221,12 +216,14 @@ def run_command(
             "model's own setting).",
         ),
     ] = None,
-    # Ruling R27: an explicit default, because the API's own default is model-dependent and
-    # the manifest should state the knob a number was measured at. Ollama has no effort.
-    effort: Annotated[
-        str | None,
-        typer.Option(help="Anthropic only: low, medium, high (default), xhigh or max."),
-    ] = None,
+    # Ruling R167: one scale for every backend; the default is explicit because a provider's own
+    # default is model-dependent, and the manifest states the knob a number was measured at.
+    reasoning: Annotated[
+        str,
+        typer.Option(
+            help="Reasoning level: off, low, medium or high (spec D15, R167); default high."
+        ),
+    ] = DEFAULT_REASONING,
     max_tokens: Annotated[
         int,
         typer.Option(min=1, help="Thinking and answer together (default: protocol 1's 32000)."),
@@ -358,14 +355,12 @@ def run_command(
     if not local:
         for given, hint in (
             (ollama_url is not None, "--ollama-url"),
-            (think is not None, "--think"),
             (num_ctx is not None, "--num-ctx"),
             (num_gpu is not None, "--num-gpu"),
         ):
             if given:
                 raise typer.BadParameter("only with --backend ollama", param_hint=hint)
-    if local and effort is not None:
-        raise typer.BadParameter("Ollama has no effort setting; omit it", param_hint="--effort")
+    checked_reasoning = _reasoning(reasoning)
     if local and model is None:
         raise typer.BadParameter("--backend ollama needs a model name", param_hint="--model")
     context = num_ctx if num_ctx is not None else DEFAULT_NUM_CTX
@@ -451,7 +446,10 @@ def run_command(
                 param_hint="--suite",
             )
     params = SamplingParams(
-        max_tokens=max_tokens, effort=None if local else _effort(effort or "high")
+        max_tokens=max_tokens,
+        # Protocol 1 reads Anthropic's effort, so a level still sets it there (`off` sends none).
+        effort=None if local or checked_reasoning == "off" else checked_reasoning,
+        reasoning=checked_reasoning,
     )
     origin: Origin = "fixture" if fixture_params else "minted"
     if transforms:
@@ -556,14 +554,12 @@ def run_command(
         client = golden_fake(plan) if golden else witness_fake(plan)
     elif local:
         assert model is not None  # checked above
-        ollama = _connect_ollama(model, ollama_url or DEFAULT_OLLAMA_URL, think, context, num_gpu)
-        client, info = ollama, ollama.info
-        sent = info.think
-        thinking = (
-            ""
-            if sent is None
-            else f", think {'on' if sent is True else 'off' if sent is False else sent}"
+        ollama = _connect_ollama(
+            model, ollama_url or DEFAULT_OLLAMA_URL, checked_reasoning, context, num_gpu
         )
+        client, info = ollama, ollama.info
+        sent = ollama.backend.reasoning_sent
+        thinking = f", reasoning {checked_reasoning} ({sent or 'no think sent'})"
         if info.num_gpu is not None:
             thinking += f", num_gpu {info.num_gpu}"
         typer.echo(
@@ -573,9 +569,10 @@ def run_command(
         )
     else:
         anthropic_model = model or "claude-sonnet-5-5"
-        client = AnthropicModel(anthropic_model)
+        client = AnthropicModel(anthropic_model, reasoning=checked_reasoning)
         typer.echo(
-            f"planned: {len(plan)} instances against {anthropic_model} ({calls} real API calls)"
+            f"planned: {len(plan)} instances against {anthropic_model} ({calls} real API calls), "
+            f"reasoning {checked_reasoning}"
         )
     path = out if out is not None else _default_out(client.id, seed)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -624,12 +621,12 @@ def run_command(
 
 
 def _connect_ollama(
-    model: str, url: str, think: bool | None, num_ctx: int, num_gpu: int | None
+    model: str, url: str, reasoning: ReasoningLevel, num_ctx: int, num_gpu: int | None
 ) -> OllamaModel:
     """The Ollama model, checked against the server before any instance runs."""
     try:
         return OllamaModel.connect(
-            model, client=OllamaClient(url), think=think, num_ctx=num_ctx, num_gpu=num_gpu
+            model, client=OllamaClient(url), reasoning=reasoning, num_ctx=num_ctx, num_gpu=num_gpu
         )
     except OllamaSetupError as error:
         raise typer.BadParameter(str(error), param_hint=error.option) from error
