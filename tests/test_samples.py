@@ -32,6 +32,7 @@ from denckring_bench.manifest import (
     Aggregates,
     InstanceRecord,
     RunResult,
+    _clusters,
     conversation_passed,
     passed,
 )
@@ -647,3 +648,13 @@ def test_per_run_intervals_count_a_repeated_instance_twice() -> None:
     assert agg.vigilance is not None
     [row] = agg.vigilance.by_row.values()
     assert (row.pass_at_1_low, row.pass_at_1_high) == expected
+
+
+def test_an_instance_missing_from_one_sample_keeps_the_others_aligned() -> None:
+    # Fix round 3: a subset (a turn of conversations that ended early in one sample) lacks
+    # instance 0's second sample; instance 1's two samples are still one instance.
+    result, _ = _vigilance(2, limit=2)
+    first, _, second, again = result.records
+    clusters = _clusters([first, second, again])
+    assert clusters is not None
+    assert clusters[1] == clusters[2] != clusters[0]

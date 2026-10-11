@@ -946,16 +946,17 @@ def _sampled(records: Sequence["InstanceRecord"]) -> bool:
     return any(r.sample is not None for r in records)
 
 
-def _positions(records: Sequence["InstanceRecord"]) -> list[int]:
-    """Which instance of `records` each one answers, by position: the k-th record of each
-    sample index is a sample of the k-th instance (R180; every sample lists the plan's
-    instances in plan order, `RunResult._records_match_samples`). A plan that repeats an
-    instance has two (fix round 2)."""
-    seen: Counter[int | None] = Counter()
+def _positions(records: Sequence["InstanceRecord"]) -> list[tuple[str, int]]:
+    """Which instance of `records` each one answers: its canonical JSON and, among the records
+    of its sample index with that JSON, its occurrence (R180). A plan that repeats an instance
+    has two (fix round 2), and a subset missing one sample's record (a conversation that ended
+    early in that sample) still lines the others up (fix round 3)."""
+    seen: Counter[tuple[int | None, str]] = Counter()
     positions = []
     for record in records:
-        positions.append(seen[record.sample])
-        seen[record.sample] += 1
+        key = json.dumps(record.instance.model_dump(mode="json"), sort_keys=True)
+        positions.append((key, seen[record.sample, key]))
+        seen[record.sample, key] += 1
     return positions
 
 
@@ -976,7 +977,7 @@ def _pass_interval(
     return wilson_interval(passes / answered * instances, instances)
 
 
-def _clusters(records: Sequence["InstanceRecord"]) -> list[int] | None:
+def _clusters(records: Sequence["InstanceRecord"]) -> list[tuple[str, int]] | None:
     """Each of `records`' scored round-0 answers' instance (`_positions`), in order, for
     `LetterAvoidance.from_answers`' clusters in a run with `--samples` K > 1 (R180); `None`
     otherwise, every answer its own unit."""
