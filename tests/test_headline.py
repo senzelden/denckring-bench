@@ -19,7 +19,10 @@ from denckring_bench.headline import (
     unjudged,
 )
 from denckring_bench.manifest import Aggregates, RunResult
+from denckring_bench.models import Backend, OllamaInfo
 from denckring_bench.pooling import PooledSuite, pool
+from denckring_bench.protocol import versions
+from denckring_bench.reasoning import Level
 from denckring_bench.stats import bootstrap_mean_interval, wilson_interval
 from denckring_bench.upstream import BenchSource
 
@@ -89,12 +92,14 @@ def _pooled(
     n: int = 100,
     refusal: float | None = 0.0,
     fp: str = FP,
+    level: Level | None = "high",
 ) -> PooledSuite:
     hits = round(rate * n)
     units = [True] * hits + [False] * (n - hits)
     wilson = wilson_interval(hits, n)
     return PooledSuite(
         model_id=model,
+        level=level,
         label=label,
         seeds=(1,),
         aggregates=Aggregates.from_records([]).model_copy(update={"refusal_rate": refusal}),
@@ -106,6 +111,14 @@ def _pooled(
         fingerprint=fp,
         backend="fake",
         departures=(),
+        departures_by_protocol=dict.fromkeys(versions(), ()),
+    )
+
+
+def _departing(suite: PooledSuite, *found: str) -> PooledSuite:
+    """`suite` departing from every protocol version by `found`."""
+    return suite.model_copy(
+        update={"departures": found, "departures_by_protocol": dict.fromkeys(versions(), found)}
     )
 
 
@@ -190,7 +203,7 @@ def test_a_chosen_suite_records_a_fingerprint(fp: str) -> None:
 def test_the_headline_is_the_mean_of_the_sets_suites_only() -> None:
     chosen = _set("vigilance", "turns")
     pooled = [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.6), _pooled("m", "z", 1.0)]
-    h = headline("m", pooled, chosen)
+    h = headline("m@high", pooled, chosen)
     assert h.mean == pytest.approx(0.4) and h.missing == ()
     assert h.low is not None and h.high is not None and h.low < 0.4 < h.high
     assert (h.version, h.provisional) == ("1", True)
@@ -199,19 +212,21 @@ def test_the_headline_is_the_mean_of_the_sets_suites_only() -> None:
 def test_the_headline_reads_only_its_models_suites() -> None:
     chosen = _set("vigilance", provisional=False)
     pooled = [_pooled("other", "vigilance", 1.0), _pooled("m", "vigilance", 0.2)]
-    assert headline("m", pooled, chosen).mean == pytest.approx(0.2)
+    assert headline("m@high", pooled, chosen).mean == pytest.approx(0.2)
 
 
 def test_a_model_missing_a_headline_suite_gets_no_number() -> None:  # Review Focus 3
     chosen = _set("vigilance", "turns")
-    h = headline("m", [_pooled("m", "vigilance", 0.2)], chosen)
+    h = headline("m@high", [_pooled("m", "vigilance", 0.2)], chosen)
     assert h.mean is None and h.missing == ("turns",) and h.mismatched == ()
     assert h.low is None and h.high is None
 
 
 def test_a_headline_suite_with_no_units_counts_as_missing() -> None:
     chosen = _set("vigilance", "turns")
-    h = headline("m", [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.0, n=0)], chosen)
+    h = headline(
+        "m@high", [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.0, n=0)], chosen
+    )
     assert h.mean is None and h.missing == ("turns",)
 
 
@@ -219,7 +234,7 @@ def test_a_suite_run_under_another_definition_is_mismatched() -> None:
     chosen = _set("vigilance", "turns", "chronogram")
     other = "fedcba9876543210"
     pooled = [_pooled("m", "vigilance", 0.2), _pooled("m", "turns", 0.6, fp=other)]
-    h = headline("m", pooled, chosen)
+    h = headline("m@high", pooled, chosen)
     assert h.mean is None and h.low is None and h.high is None
     assert h.missing == ("chronogram",) and h.mismatched == ("turns",)
 
@@ -270,15 +285,14 @@ def test_a_label_pooled_for_one_model_gets_no_verdict() -> None:
 
 
 def test_a_label_with_a_run_off_the_protocol_gets_no_verdict() -> None:  # R165
-    off = _pooled("b", "s", 0.1).model_copy(update={"departures": ("max_tokens 16000, not 32000",)})
+    off = _departing(_pooled("b", "s", 0.1), "max_tokens 16000, not 32000")
     pooled = [_pooled("a", "s", 0.6), off]
     assert criterion(pooled) == []
     assert unjudged(pooled) == {"s": "run off protocol 2 by b"}
 
 
 def test_the_off_protocol_reason_names_every_such_model() -> None:
-    departed = {"departures": ("think off, not on",)}
-    pooled = [_pooled(m, "s", 0.5).model_copy(update=departed) for m in ("b", "a", "b")]
+    pooled = [_departing(_pooled(m, "s", 0.5), "think off, not on") for m in ("b", "a", "b")]
     assert unjudged(pooled) == {"s": "run off protocol 2 by a, b"}
 
 
@@ -388,6 +402,7 @@ def test_report_names_a_mismatched_headline_suite(
     assert "headline v1: none (mismatched: vigilance)" in out.output.splitlines()
     [written] = json.loads(target.read_text(encoding="utf-8"))["headlines"]
     assert written["mismatched"] == ["vigilance"] and written["missing"] == []
+    assert written["subject"] == "a@high"  # R177
 
 
 def test_report_criterion_prints_one_line_per_label_and_the_skipped(tmp_path: Path) -> None:
@@ -402,6 +417,10 @@ def test_report_criterion_prints_one_line_per_label_and_the_skipped(tmp_path: Pa
         re.MULTILINE,
     )
     assert "turns skipped: pooled for 1 model (a); the criterion needs at least 2" in out.output
+    assert (
+        "criterion (spec D13, R157; at reasoning high, D15 R177; compliance under protocol 2):"
+        in out.output.splitlines()
+    )
 
 
 def test_report_criterion_skips_a_suite_run_off_the_protocol(tmp_path: Path) -> None:
@@ -507,10 +526,8 @@ def test_versions_before_3_are_unbound_and_3_needs_a_protocol() -> None:
 
 def test_an_off_protocol_suite_gets_no_headline() -> None:
     chosen = _set("vigilance").model_copy(update={"protocol": "1"})
-    off = _pooled("m", "vigilance", 0.5).model_copy(
-        update={"departures": ("max_tokens 16000, not 32000",)}
-    )
-    h = headline("m", [off], chosen)
+    off = _departing(_pooled("m", "vigilance", 0.5), "max_tokens 16000, not 32000")
+    h = headline("m@high", [off], chosen)
     assert h.mean is None and h.off_protocol == ("vigilance",)
 
 
@@ -521,21 +538,24 @@ def test_a_set_is_judged_by_the_protocol_it_names() -> None:  # R161
     )
     on_1 = _set("vigilance").model_copy(update={"protocol": "1"})
     on_2 = _set("vigilance").model_copy(update={"protocol": "2"})
-    assert headline("m", [suite], on_1).mean == pytest.approx(0.5)
-    assert headline("m", [suite], on_2).off_protocol == ("vigilance",)
+    assert headline("m@high", [suite], on_1).mean == pytest.approx(0.5)
+    assert headline("m@high", [suite], on_2).off_protocol == ("vigilance",)
 
 
 def test_an_unbound_set_ignores_departures() -> None:
-    off = _pooled("m", "vigilance", 0.5).model_copy(
-        update={"departures": ("max_tokens 16000, not 32000",)}
-    )
-    assert headline("m", [off], _set("vigilance")).mean == pytest.approx(0.5)
+    off = _departing(_pooled("m", "vigilance", 0.5), "max_tokens 16000, not 32000")
+    assert headline("m@high", [off], _set("vigilance")).mean == pytest.approx(0.5)
 
 
-def test_report_prints_each_suites_protocol(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("chosen", "named"), [(None, "1"), (UNCHOSEN_SET, "2")])
+def test_report_judges_each_suite_under_the_sets_protocol_else_the_newest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen: HeadlineSet | None, named: str
+) -> None:  # R161: the shipped set (v3) names protocol 1; a set with none, the newest
+    if chosen is not None:
+        monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
     paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
-    assert re.search(r"^vigilance seeds=1 .* protocol 2$", out.output, re.MULTILINE)
+    assert re.search(rf"^vigilance seeds=1 .* protocol {named}$", out.output, re.MULTILINE)
 
 
 def test_report_names_an_off_protocol_headline_suite(
@@ -554,6 +574,92 @@ def test_report_names_an_off_protocol_headline_suite(
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
     assert "headline v3: none (off protocol: vigilance)" in out.output.splitlines()
+    # The pooled line is judged under the loaded set's protocol, as its headline is (R161).
     assert re.search(
-        r"^vigilance .* off protocol 2: max_tokens 16000, not 32000$", out.output, re.MULTILINE
+        r"^vigilance .* off protocol 1: max_tokens 16000, not 32000$", out.output, re.MULTILINE
     )
+
+
+# --- per reasoning level (spec D15, R177) ----------------------------------------------------
+
+
+def test_a_headline_is_per_subject() -> None:  # R177
+    chosen = _set("vigilance")
+    pooled = [_pooled("m", "vigilance", 0.2), _pooled("m", "vigilance", 0.6, level="medium")]
+    assert headline("m@high", pooled, chosen).mean == pytest.approx(0.2)
+    assert headline("m@medium", pooled, chosen).mean == pytest.approx(0.6)
+    assert headline("m", pooled, chosen).missing == ("vigilance",)
+
+
+def test_a_suite_missing_the_sets_protocol_is_refused_not_judged_by_another() -> None:
+    chosen = _set("vigilance").model_copy(update={"protocol": "1"})
+    partial = _pooled("m", "vigilance", 0.5).model_copy(
+        update={"departures_by_protocol": {"2": ()}}
+    )
+    with pytest.raises(ValueError, match="protocol 1"):
+        headline("m@high", [partial], chosen)
+
+
+def test_a_pooled_suite_carries_every_protocols_departures() -> None:
+    whole = _pooled("m", "vigilance", 0.5)
+    for by in ({"2": ()}, {**whole.departures_by_protocol, "2": ("no reasoning level",)}):
+        with pytest.raises(ValueError, match="departures"):
+            PooledSuite.model_validate({**whole.model_dump(), "departures_by_protocol": by})
+
+
+def test_the_criterion_is_applied_at_reasoning_high_only() -> None:  # R177
+    pooled = [
+        _pooled("a", "s", 0.6),
+        _pooled("b", "s", 0.1),
+        _pooled("a", "t", 0.6, level="medium"),
+        _pooled("b", "t", 0.1, level="medium"),
+    ]
+    assert [v.label for v in criterion(pooled)] == ["s"]
+    assert unjudged(pooled) == {}
+
+
+def _as_gptoss(path: Path) -> Path:
+    """`path` rewritten as a run of gpt-oss under protocol 1: an Ollama run of the gptoss family
+    with `think` true and no recorded level, as those runs were saved (R168)."""
+    loaded = RunResult.load(path)
+    info = OllamaInfo(
+        url="http://localhost:11434",
+        server_version="0.12.0",
+        model="gpt-oss:20b",
+        digest="0" * 64,
+        family="gptoss",
+        parameter_size="20.9B",
+        quantization_level="MXFP4",
+        context_length=131072,
+        capabilities=["completion", "thinking"],
+        think=True,
+        num_ctx=33024,
+    )
+    manifest = loaded.manifest.model_copy(
+        update={
+            "model_id": "gpt-oss:20b",
+            "backend": Backend(name="ollama", seeded=True, ollama=info),
+            "sampling": loaded.manifest.sampling.model_copy(
+                update={"reasoning": None, "effort": None}
+            ),
+        }
+    )
+    path.write_text(loaded.model_copy(update={"manifest": manifest}).model_dump_json())
+    return path
+
+
+def test_report_names_the_level_and_judges_the_v3_line_under_protocol_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # R177, R161
+    paths = [_as_gptoss(_fake_path(tmp_path, s, "g", "--suite", "vigilance")) for s in (1, 2)]
+    [pooled] = pool([RunResult.load(p) for p in paths])
+    chosen = HeadlineSet.model_validate(
+        {**HISTORY["3"], "suites": {"vigilance": pooled.fingerprint}}
+    )
+    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    assert lines[0] == "model=gpt-oss:20b@medium"
+    assert re.fullmatch(r"vigilance seeds=1,2 .* protocol 1", lines[1])
+    assert re.fullmatch(r"headline v3: \d\.\d{3} \(\d\.\d{3}-\d\.\d{3}\)", lines[-1])

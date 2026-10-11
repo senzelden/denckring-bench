@@ -52,6 +52,7 @@ from denckring_bench.protocol import load as load_protocol
 from denckring_bench.reasoning import DEFAULT as DEFAULT_REASONING
 from denckring_bench.reasoning import LEVELS as REASONING_LEVELS
 from denckring_bench.reasoning import Level as ReasoningLevel
+from denckring_bench.reasoning import level_of
 from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS, transform_rows
@@ -1046,15 +1047,17 @@ def _summary(result: RunResult, path: Path) -> None:
     typer.echo(f"wrote {path}")
 
 
-def _pooled_line(pooled: PooledSuite) -> str:
+def _pooled_line(pooled: PooledSuite, protocol_version: str) -> str:
     """A pooled suite's headline line: the strict rate over every seed's units, its Wilson
-    interval and each seed's own (spec D13, R150)."""
+    interval and each seed's own (spec D13, R150), and its compliance with protocol
+    `protocol_version`, which the line names (R161)."""
     agg = pooled.aggregates
     per_seed = " ".join(f"{seed}={_pct(p)}" for seed, p in pooled.per_seed_strict.items())
+    found = pooled.departures_by_protocol[protocol_version]
     protocol = (
-        f" protocol {PROTOCOL_VERSION}"
-        if not pooled.departures
-        else f" off protocol {PROTOCOL_VERSION}: {'; '.join(pooled.departures)}"
+        f" protocol {protocol_version}"
+        if not found
+        else f" off protocol {protocol_version}: {'; '.join(found)}"
     )
     return (
         f"{pooled.label} seeds={','.join(map(str, pooled.seeds))} units={len(pooled.units)} "
@@ -1096,7 +1099,10 @@ def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
     def ok(clause: bool) -> str:
         return "ok" if clause else "NO"
 
-    lines = ["criterion (spec D13, R157):"]
+    lines = [
+        f"criterion (spec D13, R157; at reasoning {headline.CRITERION_LEVEL}, D15 R177; "
+        f"compliance under protocol {PROTOCOL_VERSION}):"
+    ]
     for v in headline.criterion(pooled):
         lines.append(
             f"{v.label} fingerprint={v.fingerprint} refusal={ok(v.refusal_ok)} "
@@ -1158,20 +1164,25 @@ def report(
         typer.echo(f"error: {error}; nothing pooled", err=True)
         raise typer.Exit(2) from error
     manifests = {
-        (r.manifest.model_id, pooling.suite_label(r.manifest)): r.manifest for r in results
+        (r.manifest.model_id, level_of(r.manifest), pooling.suite_label(r.manifest)): r.manifest
+        for r in results
     }
     chosen = headline.load_set()
-    models = list(dict.fromkeys(suite.model_id for suite in pooled))
-    scored = {m: headline.headline(m, pooled, chosen) for m in models} if chosen.suites else {}
-    for model_id in models:
-        typer.echo(f"model={model_id}")
-        for suite in pooled:
-            if suite.model_id == model_id:
-                typer.echo(_pooled_line(suite))
-                _suite_summary(manifests[(suite.model_id, suite.label)], suite.aggregates)
-        for line in _not_run_lines([s for s in pooled if s.model_id == model_id]):
+    # A pooled line is judged under the protocol its headline is (R161): the set's, else the
+    # newest.
+    judged_under = chosen.protocol or PROTOCOL_VERSION
+    subjects = list(dict.fromkeys(suite.subject for suite in pooled))
+    scored = {s: headline.headline(s, pooled, chosen) for s in subjects} if chosen.suites else {}
+    for subject in subjects:
+        typer.echo(f"model={subject}")
+        own = [suite for suite in pooled if suite.subject == subject]
+        for suite in own:
+            typer.echo(_pooled_line(suite, judged_under))
+            key = (suite.model_id, suite.level, suite.label)
+            _suite_summary(manifests[key], suite.aggregates)
+        for line in _not_run_lines(own):
             typer.echo(line)
-        typer.echo(_headline_line(scored.get(model_id)))
+        typer.echo(_headline_line(scored.get(subject)))
     if criterion:
         for line in _criterion_lines(pooled):
             typer.echo(line)

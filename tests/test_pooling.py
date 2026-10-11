@@ -202,7 +202,7 @@ def test_report_prints_the_pooled_line_and_the_suites_summary(tmp_path: Path) ->
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     # A run from a dirty checkout (this one, while editing) is warned of first.
     lines = [line for line in out.output.splitlines() if not line.startswith("warning:")]
-    assert lines[0] == f"model={pooled.model_id}"
+    assert lines[0] == f"model={pooled.subject}"
     assert lines[1].startswith(f"vigilance seeds=1,2 units={len(pooled.units)} strict=")
     assert "per seed: 1=" in lines[1] and "refusal rate=" in lines[1]
     assert "stopped by server=" in lines[1]
@@ -308,3 +308,57 @@ def test_a_pooled_suite_carries_its_backend_and_protocol_departures(tmp_path: Pa
     assert complying.backend == "fake" and complying.departures == ()
     [departing] = pool([_fake(tmp_path, 1, "--suite", "vigilance", "--max-tokens", "16000")])
     assert departing.departures == ("max_tokens 16000, not 32000",)
+
+
+# --- per reasoning level (spec D15, R177) ----------------------------------------------------
+
+
+def _at(result: RunResult, seed: int, **sampling: Any) -> RunResult:
+    """`result` as seed `seed`, its sampling updated by `sampling`."""
+    updated = result.manifest.sampling.model_copy(update=sampling)
+    return _with_manifest(result, seed=seed, sampling=updated)
+
+
+def test_runs_at_two_levels_pool_apart(tmp_path: Path) -> None:  # R177
+    # Before R177 these were one group, refused because their sampling differs.
+    a = _fake(tmp_path, 1, "--suite", "vigilance")
+    low, high = _at(a, 1, reasoning="low"), _at(a, 2, reasoning="high")
+    model = a.manifest.model_id
+    assert [(p.subject, p.level, p.seeds) for p in pool([low, high])] == [
+        (f"{model}@high", "high", (2,)),
+        (f"{model}@low", "low", (1,)),
+    ]
+
+
+def test_a_run_with_no_level_is_named_by_its_model_alone(tmp_path: Path) -> None:
+    a = _fake(tmp_path, 1, "--suite", "vigilance")
+    [pooled] = pool([_at(a, 1, reasoning=None)])
+    assert (pooled.level, pooled.subject) == (None, a.manifest.model_id)
+
+
+def _sonnet(result: RunResult, seed: int, reasoning: str | None) -> RunResult:
+    """`result` as an Anthropic run at effort high, its level recorded or (before the scale)
+    not."""
+    backend = result.manifest.backend
+    assert backend is not None
+    sampling = result.manifest.sampling.model_copy(
+        update={"effort": "high", "reasoning": reasoning}
+    )
+    return _with_manifest(
+        result,
+        model_id="claude-x",
+        seed=seed,
+        backend=backend.model_copy(update={"name": "anthropic"}),
+        sampling=sampling,
+    )
+
+
+def test_an_old_and_a_new_recording_of_one_level_do_not_pool(tmp_path: Path) -> None:  # R168
+    a = _fake(tmp_path, 1, "--suite", "vigilance")
+    old, new = _sonnet(a, 1, None), _sonnet(a, 2, "high")
+    with pytest.raises(IncompatibleRuns) as refused:
+        pool([old, new])
+    assert str(refused.value) == (
+        "claude-x@high vigilance: seeds 1 and 2 differ in sampling, not only in the per-run fields"
+    )
+    assert [p.subject for p in (*pool([old]), *pool([new]))] == ["claude-x@high"] * 2

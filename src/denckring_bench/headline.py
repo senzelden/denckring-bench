@@ -2,18 +2,20 @@
 
 The headline set (`data/headline.toml`) names the suites whose strict pass@1 the headline
 averages, equally weighted, over a model's suites pooled over seeds (`pooling.pool`; turns by
-conversation). Its interval is `stats.bootstrap_mean_interval` over each suite's units. The set
-records each suite's definition, its `pooling.fingerprint`, and a model's result counts only
-under that definition. A model without a pooled result for every set suite, or with one under
-another definition, or whose runs of a suite depart from the set's run protocol (from version
-"3", R161), gets no number, only the suites it is missing, the mismatched and the off-protocol.
+conversation), at one reasoning level: a headline is a subject's (`PooledSuite.subject`,
+`model@level`, spec D15 R177). Its interval is `stats.bootstrap_mean_interval` over each suite's
+units. The set records each suite's definition, its `pooling.fingerprint`, and a model's result
+counts only under that definition. A model without a pooled result for every set suite, or with
+one under another definition, or whose runs of a suite depart from the set's run protocol (from
+version "3", R161), gets no number, only the suites it is missing, the mismatched and the
+off-protocol.
 
-The set is chosen by `criterion` on the reference models' pooled runs, never by hand (R157): a
-suite enters if no reference model refuses more than `MAX_REFUSAL` of it, the best scores at
-most `HEADROOM`, some model reaches `FLOOR`, and two models' 95% Wilson intervals do not
-overlap; a label whose models ran different definitions is not judged. Transforms keep their
-own headline and never enter this one (R155): `never_headline`. A new set is a new version; a
-version's suites never change (R158).
+The set is chosen by `criterion` on the reference models' pooled runs at reasoning `high`
+(R177), never by hand (R157): a suite enters if no reference model refuses more than
+`MAX_REFUSAL` of it, the best scores at most `HEADROOM`, some model reaches `FLOOR`, and two
+models' 95% Wilson intervals do not overlap; a label whose models ran different definitions is
+not judged. Transforms keep their own headline and never enter this one (R155):
+`never_headline`. A new set is a new version; a version's suites never change (R158).
 """
 
 import re
@@ -25,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from denckring_bench import exclusions
 from denckring_bench.pooling import SUITE_LABELS, PooledSuite
 from denckring_bench.protocol import PROTOCOL_VERSION, versions
+from denckring_bench.reasoning import Level
 from denckring_bench.stats import bootstrap_mean_interval
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
@@ -42,6 +45,9 @@ FLOOR = 0.15
 
 #: A `pooling.fingerprint`: 16 lower-case hex digits.
 _FINGERPRINT = re.compile(r"[0-9a-f]{16}")
+
+#: The reasoning level the criterion is applied at (spec D15, R177).
+CRITERION_LEVEL: Level = "high"
 
 #: Why `never_headline` labels get no verdict (R155).
 NEVER_HEADLINE_REASON = "never a headline suite (R155)"
@@ -112,11 +118,12 @@ def load_set() -> HeadlineSet:
 
 
 class Headline(BaseModel):
-    """One model's headline under one set."""
+    """One subject's headline under one set."""
 
     model_config = ConfigDict(frozen=True)
 
-    model_id: str
+    #: The model and reasoning level (`PooledSuite.subject`, R177).
+    subject: str
     version: str
     provisional: bool
     #: The equal-weight mean of the set's suites' strict pass@1 and its bootstrap interval;
@@ -134,15 +141,17 @@ class Headline(BaseModel):
     off_protocol: tuple[str, ...] = ()
 
 
-def _departures_under(suite: PooledSuite, version: str | None) -> tuple[str, ...]:
+def _departures_under(suite: PooledSuite, version: str) -> tuple[str, ...]:
     """The suite's departures from protocol `version`: a set is judged by the protocol it names
-    (R161), not the newest."""
-    return suite.departures_by_protocol.get(version or "", suite.departures)
+    (R161), never by another."""
+    if version not in suite.departures_by_protocol:
+        raise ValueError(f"{suite.subject} {suite.label}: no departures from protocol {version}")
+    return suite.departures_by_protocol[version]
 
 
-def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> Headline:
-    """`model_id`'s headline over `chosen`'s suites, from its entries in `pooled`."""
-    own = {suite.label: suite for suite in pooled if suite.model_id == model_id}
+def headline(subject: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> Headline:
+    """`subject`'s headline over `chosen`'s suites, from its entries in `pooled` (R177)."""
+    own = {suite.label: suite for suite in pooled if suite.subject == subject}
     missing = tuple(label for label in chosen.suites if label not in own or not own[label].units)
     mismatched = tuple(
         label
@@ -165,7 +174,7 @@ def headline(model_id: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> H
         if interval is not None:
             low, high = interval
     return Headline(
-        model_id=model_id,
+        subject=subject,
         version=chosen.version,
         provisional=chosen.provisional,
         mean=mean,
@@ -225,23 +234,30 @@ def _verdict(label: str, suites: list[PooledSuite]) -> Verdict:
     )
 
 
+def _at_criterion_level(pooled: Iterable[PooledSuite]) -> list[PooledSuite]:
+    """The suites pooled at `CRITERION_LEVEL` (R177): the criterion sees no other."""
+    return [suite for suite in pooled if suite.level == CRITERION_LEVEL]
+
+
 def criterion(pooled: list[PooledSuite]) -> list[Verdict]:
-    """One verdict per label pooled for at least two models under one definition and not
-    `never_headline`, in label order; each model is a reference model (pass only theirs)."""
+    """One verdict per label pooled at `CRITERION_LEVEL` (R177) for at least two models under one
+    definition and not `never_headline`, in label order; each model is a reference model (pass
+    only theirs)."""
     skipped = unjudged(pooled)
     return [
         _verdict(label, suites)
-        for label, suites in _by_label(pooled).items()
+        for label, suites in _by_label(_at_criterion_level(pooled)).items()
         if label not in skipped
     ]
 
 
 def unjudged(pooled: list[PooledSuite]) -> dict[str, str]:
-    """The labels `criterion` gives no verdict, each with why: never a headline suite (R155),
-    excluded for a provider (R164), run off the protocol (R165), pooled for one model only, or
-    run under different definitions by different models."""
+    """The labels pooled at `CRITERION_LEVEL` that `criterion` gives no verdict, each with why:
+    never a headline suite (R155), excluded for a provider (R164), run off the newest protocol
+    (R165), pooled for one model only, or run under different definitions by different models.
+    A label pooled at other levels only is not the criterion's (R177)."""
     reasons: dict[str, str] = {}
-    for label, suites in _by_label(pooled).items():
+    for label, suites in _by_label(_at_criterion_level(pooled)).items():
         models = sorted({s.model_id for s in suites})
         if never_headline(label):
             reasons[label] = NEVER_HEADLINE_REASON

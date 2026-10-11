@@ -1,12 +1,12 @@
 """Pooling runs over seeds (spec D13, ruling R150).
 
-A run stays one seed (D7). `pool` groups saved runs by model and suite (`suite_label`), refuses a
-group whose manifests differ in anything a second seed does not change (`PER_RUN_FIELDS`,
-`PER_RUN_NESTED`) or that repeats a seed, and recomputes the suite's own aggregates from the
-concatenated records with the same `Aggregates.from_records` a run uses, so a pooled number
-means exactly what a run's number means. Beside them it keeps the headline units
-(`strict_units`), their strict pass rate with its Wilson interval, and each seed's own rate:
-the spread across seeds.
+A run stays one seed (D7). `pool` groups saved runs by model, reasoning level
+(`reasoning.level_of`, spec D15 R177) and suite (`suite_label`), refuses a group whose manifests
+differ in anything a second seed does not change (`PER_RUN_FIELDS`, `PER_RUN_NESTED`) or that
+repeats a seed, and recomputes the suite's own aggregates from the concatenated records with the
+same `Aggregates.from_records` a run uses, so a pooled number means exactly what a run's number
+means. Beside them it keeps the headline units (`strict_units`), their strict pass rate with its
+Wilson interval, and each seed's own rate: the spread across seeds.
 
 Each pooled suite also carries a `fingerprint`: its manifest less the per-run and the
 model-specific fields (`MODEL_FIELDS`, `MODEL_NESTED`), hashed. Two models' results of one label
@@ -19,7 +19,7 @@ import json
 from collections.abc import Iterable
 from typing import Any, get_args
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.composition import COMPOSE_SIZES
 from denckring_bench.levels import LEVELS
@@ -32,7 +32,8 @@ from denckring_bench.manifest import (
     passed,
 )
 from denckring_bench.mint import Instance
-from denckring_bench.protocol import departures, load, versions
+from denckring_bench.protocol import PROTOCOL_VERSION, departures, load, versions
+from denckring_bench.reasoning import Level, level_of
 from denckring_bench.stats import wilson_interval
 from denckring_bench.turns import is_control, is_conversation
 
@@ -124,11 +125,13 @@ def strict_units(records: list[InstanceRecord]) -> list[bool]:
 
 
 class PooledSuite(BaseModel):
-    """One model's runs of one suite, pooled over seeds."""
+    """One model's runs of one suite at one reasoning level, pooled over seeds."""
 
     model_config = ConfigDict(frozen=True)
 
     model_id: str
+    #: The runs' reasoning level (`reasoning.level_of`, R177); `None` for runs with none.
+    level: Level | None = None
     #: `suite_label` of the runs' manifests.
     label: str
     #: The pooled runs' seeds, ascending; the records are concatenated in this order.
@@ -149,12 +152,30 @@ class PooledSuite(BaseModel):
     fingerprint: str
     #: The runs' `backend.name` (`unknown` for a run that recorded none).
     backend: str
-    #: How the first run's recorded settings differ from the run protocol
+    #: How the first run's recorded settings differ from the newest run protocol
     #: (`protocol.departures`, R160); empty when it complies. Seeds share sampling and backend
     #: (`_check`), so the first run speaks for all.
     departures: tuple[str, ...]
-    #: The same, against each protocol version (a headline set is judged by its own, R161).
-    departures_by_protocol: dict[str, tuple[str, ...]] = {}
+    #: The same, against every protocol version (a headline set is judged by its own, R161).
+    departures_by_protocol: dict[str, tuple[str, ...]]
+
+    @model_validator(mode="after")
+    def _every_protocol(self) -> "PooledSuite":
+        known = set(versions())
+        if set(self.departures_by_protocol) != known:
+            raise ValueError(
+                f"departures_by_protocol names protocols {sorted(self.departures_by_protocol)}, "
+                f"not every version {sorted(known)}"
+            )
+        if self.departures != self.departures_by_protocol[PROTOCOL_VERSION]:
+            raise ValueError(f"departures are not those from protocol {PROTOCOL_VERSION}")
+        return self
+
+    @property
+    def subject(self) -> str:
+        """What a result is of: `model@level` (`gpt-oss:20b@medium`), or the model alone for
+        runs with no level (R177)."""
+        return _subject(self.model_id, self.level)
 
 
 def _mean(units: list[bool]) -> float | None:
@@ -181,13 +202,13 @@ def fingerprint(manifest: Manifest) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
-def _check(model_id: str, label: str, runs: list[RunResult]) -> None:
+def _check(subject: str, label: str, runs: list[RunResult]) -> None:
     """Refuse a group that repeats a seed or whose manifests differ beyond the per-run fields."""
     seen: set[int] = set()
     for result in runs:
         seed = result.manifest.seed
         if seed in seen:
-            raise IncompatibleRuns(f"{model_id} {label}: seed {seed} is given more than once")
+            raise IncompatibleRuns(f"{subject} {label}: seed {seed} is given more than once")
         seen.add(seed)
     first = _comparable(runs[0].manifest)
     for result in runs[1:]:
@@ -195,18 +216,21 @@ def _check(model_id: str, label: str, runs: list[RunResult]) -> None:
         differ = sorted(k for k in first.keys() | other.keys() if first.get(k) != other.get(k))
         if differ:
             raise IncompatibleRuns(
-                f"{model_id} {label}: seeds {runs[0].manifest.seed} and {result.manifest.seed} "
+                f"{subject} {label}: seeds {runs[0].manifest.seed} and {result.manifest.seed} "
                 f"differ in {', '.join(differ)}, not only in the per-run fields"
             )
 
 
-def _pool_group(model_id: str, label: str, runs: list[RunResult]) -> PooledSuite:
+def _pool_group(
+    model_id: str, level: Level | None, label: str, runs: list[RunResult]
+) -> PooledSuite:
     runs = sorted(runs, key=lambda r: r.manifest.seed)
     records = [record for result in runs for record in result.records]
     units = strict_units(records)
     wilson = wilson_interval(sum(units), len(units))
     return PooledSuite(
         model_id=model_id,
+        level=level,
         label=label,
         seeds=tuple(r.manifest.seed for r in runs),
         aggregates=Aggregates.from_records(records, repair_rounds=runs[0].manifest.repair_rounds),
@@ -222,18 +246,27 @@ def _pool_group(model_id: str, label: str, runs: list[RunResult]) -> PooledSuite
     )
 
 
-def _groups(results: Iterable[RunResult]) -> dict[tuple[str, str], list[RunResult]]:
-    groups: dict[tuple[str, str], list[RunResult]] = {}
+_Key = tuple[str, Level | None, str]
+
+
+def _groups(results: Iterable[RunResult]) -> dict[_Key, list[RunResult]]:
+    groups: dict[_Key, list[RunResult]] = {}
     for result in results:
-        key = (result.manifest.model_id, suite_label(result.manifest))
-        groups.setdefault(key, []).append(result)
-    return dict(sorted(groups.items()))
+        m = result.manifest
+        groups.setdefault((m.model_id, level_of(m), suite_label(m)), []).append(result)
+    # No level sorts first, before the level names.
+    return dict(sorted(groups.items(), key=lambda item: (item[0][0], item[0][1] or "", item[0][2])))
+
+
+def _subject(model_id: str, level: Level | None) -> str:
+    return model_id if level is None else f"{model_id}@{level}"
 
 
 def pool(results: list[RunResult]) -> list[PooledSuite]:
-    """Group by (model_id, suite_label); refuse a group whose manifests differ outside
-    PER_RUN_FIELDS or that repeats a seed (`IncompatibleRuns`); pool each group."""
+    """Group by (model_id, `reasoning.level_of`, suite_label) (R177); refuse a group whose
+    manifests differ outside PER_RUN_FIELDS or that repeats a seed (`IncompatibleRuns`); pool
+    each group."""
     groups = _groups(results)
-    for (model_id, label), runs in groups.items():
-        _check(model_id, label, runs)
-    return [_pool_group(model_id, label, runs) for (model_id, label), runs in groups.items()]
+    for (model_id, level, label), runs in groups.items():
+        _check(_subject(model_id, level), label, runs)
+    return [_pool_group(*key, runs) for key, runs in groups.items()]
