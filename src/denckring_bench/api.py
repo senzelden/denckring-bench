@@ -24,6 +24,9 @@ from denckring_bench.models import ModelCallError, ModelSetupError
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504, 529})
 SETUP_STATUS = frozenset({400, 401, 403, 404, 422})
 MAX_RETRIES = 6
+#: Errors of opening the connection, before any byte of the request was sent: retried with the
+#: same backoff and cap as `RETRY_STATUS`.
+CONNECT_ERRORS = (httpx2.ConnectError, httpx2.ConnectTimeout)
 #: The longest this client waits before one retry, whatever `Retry-After` asks.
 MAX_WAIT_S = 120.0
 TIMEOUT = httpx2.Timeout(connect=10.0, read=600.0, write=60.0, pool=10.0)
@@ -134,6 +137,11 @@ def _retry_after(response: httpx2.Response) -> float | None:
     return max(0.0, (when - datetime.now(UTC)).total_seconds())
 
 
+def _backoff(retries: int) -> float:
+    """Seconds before retry `retries + 1`: exponential, capped, with jitter."""
+    return float(min(60, 2**retries)) * (0.5 + random.random() / 2)
+
+
 def _parse_sse(lines: list[str]) -> list[ServerEvent]:
     events: list[ServerEvent] = []
     event: str | None = None
@@ -183,6 +191,15 @@ class ApiClient:
             wait: float | None = None
             try:
                 response = self._send("POST", path, body, stream=True)
+            except CONNECT_ERRORS as exc:
+                # Nothing was sent: retried as a transient status is (final review).
+                if retries >= MAX_RETRIES:
+                    raise ModelCallError(
+                        f"{type(exc).__name__} from {path} after {retries} retries: {exc}"
+                    ) from exc
+                self._sleep(_backoff(retries))
+                retries += 1
+                continue
             except httpx2.HTTPError as exc:
                 raise ModelCallError(f"{type(exc).__name__} from {path}: {exc}") from exc
             try:
@@ -216,7 +233,7 @@ class ApiClient:
             finally:
                 response.close()
             if wait is None:
-                wait = min(60, 2**retries) * (0.5 + random.random() / 2)
+                wait = _backoff(retries)
             self._sleep(min(wait, MAX_WAIT_S))
             retries += 1
 

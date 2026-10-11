@@ -196,3 +196,45 @@ def test_a_422_stops_the_run() -> None:
     with pytest.raises(ModelSetupError, match="HTTP 422"):
         client(transport).stream("/p", {})
     assert seen == [422]
+
+
+@pytest.mark.parametrize("error", [httpx2.ConnectError, httpx2.ConnectTimeout])
+def test_a_failed_connection_is_retried_after_a_backoff(error: type[httpx2.HTTPError]) -> None:
+    # Final review: nothing was sent, so a refused or timed-out connection is retried as a
+    # transient status is.
+    sleeps: list[float] = []
+    attempts: list[int] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise error("no route", request=request)  # type: ignore[call-arg]
+        return sse("data: ok\n\n")
+
+    streamed = client(httpx2.MockTransport(handler), sleeps).stream("/p", {})
+    assert streamed.retries == 1 and len(attempts) == 2
+    assert len(sleeps) == 1 and 0.5 <= sleeps[0] <= 1.0
+
+
+def test_connection_retries_run_out() -> None:
+    attempts: list[int] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(1)
+        raise httpx2.ConnectError("no route", request=request)
+
+    with pytest.raises(ModelCallError, match="ConnectError.*after 6 retries"):
+        client(httpx2.MockTransport(handler)).stream("/p", {})
+    assert len(attempts) == api.MAX_RETRIES + 1
+
+
+def test_a_read_error_before_the_response_is_not_retried() -> None:
+    attempts: list[int] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(1)
+        raise httpx2.ReadError("reset", request=request)
+
+    with pytest.raises(ModelCallError, match="ReadError"):
+        client(httpx2.MockTransport(handler)).stream("/p", {})
+    assert len(attempts) == 1
