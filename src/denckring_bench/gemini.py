@@ -4,7 +4,8 @@
 `GenerateContentResponse` chunk, with no event names and no end sentinel, so the stream ended
 normally only if a chunk's candidate carries a `finishReason`. The API keeps nothing: every
 request carries the whole conversation, each earlier answer as the exact parts it came as (the
-thought parts and every `thoughtSignature` included). The run's seed is sent.
+thought parts and every `thoughtSignature` included). The run's seed is sent, reduced to
+the 32-bit integer the API takes (`api.int32_seed`).
 """
 
 import json
@@ -21,6 +22,7 @@ from denckring_bench.api import (
     as_count,
     as_dict,
     as_dicts,
+    int32_seed,
     require_key,
 )
 from denckring_bench.models import (
@@ -174,7 +176,7 @@ class GeminiModel:
         contents.append({"role": "user", "parts": [{"text": prompt}]})
         config: dict[str, Any] = {"maxOutputTokens": params.max_tokens}
         if seed is not None:
-            config["seed"] = seed
+            config["seed"] = int32_seed(seed)
         config["thinkingConfig"] = thinking_config(self.reasoning)
         body: dict[str, Any] = {"contents": contents, "generationConfig": config}
         start = time.perf_counter()

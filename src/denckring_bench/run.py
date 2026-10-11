@@ -47,6 +47,7 @@ import anthropic
 from denckring import Lang, Report, check
 
 from denckring_bench import __version__
+from denckring_bench.api import INT32_SEED_BACKENDS, INT32_SEED_RULE
 from denckring_bench.chronograms import PROCEDURE_ID as CHRONOGRAM_ID
 from denckring_bench.chronograms import RUNGS, mint_chronogram
 from denckring_bench.chronograms import constants as chronogram_constants
@@ -101,6 +102,7 @@ from denckring_bench.manifest import (
 from denckring_bench.mint import Instance, from_fixture, mint, word_source
 from denckring_bench.models import (
     API_BACKENDS,
+    Backend,
     Completion,
     Model,
     ModelCallError,
@@ -161,6 +163,7 @@ __all__ = [
     "CALL_SEED_RULE",
     "InstanceRecord",
     "call_seed",
+    "call_seed_rule",
     "instance_seed",
     "plan_instances",
     "run",
@@ -189,6 +192,15 @@ CALL_SEED_RULE = (
     "instance (seed null) with random.Random('fixture:' + procedure_id + ':' + lang + ':' + "
     "json.dumps(params, sort_keys=True)).getrandbits(63)"
 )
+
+
+def call_seed_rule(backend: Backend) -> str | None:
+    """The call-seed rule a run on `backend` records: `None` when the backend sends no seed,
+    else `CALL_SEED_RULE`, with the reduction a 32-bit seed field takes (`api.INT32_SEED_RULE`)
+    appended on Gemini and Mistral (final review)."""
+    if not backend.seeded:
+        return None
+    return CALL_SEED_RULE + (INT32_SEED_RULE if backend.name in INT32_SEED_BACKENDS else "")
 
 
 def call_seed(instance: Instance | Composite) -> int:
@@ -849,7 +861,7 @@ def run(
             model_id=model.id,
             backend=model.backend,
             sampling=params,
-            call_seed_rule=CALL_SEED_RULE if model.backend.seeded else None,
+            call_seed_rule=call_seed_rule(model.backend),
             seed=seed,
             n=n if origin == "minted" else None,
             lang=lang,

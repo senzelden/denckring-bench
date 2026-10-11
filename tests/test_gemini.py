@@ -448,3 +448,12 @@ def test_cli_a_fake_run_takes_no_gemini_backend() -> None:
     args = ["run", "--fake", "--seed", "1", "--backend", "gemini", "--model", "gemini-x"]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2, result.output
+
+
+def test_a_63_bit_seed_is_sent_reduced_to_an_int32() -> None:
+    # Final review: `seed` is an int32; the bench's call seed has 63 bits (`run.call_seed`).
+    seen: list[httpx2.Request] = []
+    _model(FINISHED, seen=seen).complete("p", params=PARAMS, seed=7465495678954453016)
+    sent = json.loads(seen[0].content)["generationConfig"]["seed"]
+    assert sent == 7465495678954453016 % 2**31
+    assert 0 <= sent < 2**31

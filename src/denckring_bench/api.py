@@ -35,6 +35,17 @@ QUOTA_SUFFIXES = ("_spend_limit_exceeded", "_usage_limit_exceeded")
 REQUEST_ID_HEADERS = ("x-request-id", "request-id", "x-goog-request-id")
 ERROR_TEXT_LIMIT = 500
 
+#: The backends whose seed field is a 32-bit integer (Gemini's `seed`, Mistral's `random_seed`):
+#: each call sends `int32_seed` of the bench's 63-bit call seed, and the manifest's recorded
+#: call-seed rule says so (`run.call_seed_rule`).
+INT32_SEED_BACKENDS = frozenset({"gemini", "mistral"})
+INT32_SEED_RULE = "; the API takes a 32-bit seed, so each call sends that seed % 2**31"
+
+
+def int32_seed(seed: int) -> int:
+    """The call seed as the 32-bit integer Gemini and Mistral take (`INT32_SEED_RULE`)."""
+    return seed % 2**31
+
 
 @dataclass(frozen=True)
 class ServerEvent:

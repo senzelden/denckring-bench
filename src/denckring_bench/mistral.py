@@ -5,7 +5,8 @@ with `data: [DONE]`, so it ended normally only if a chunk carried a `finish_reas
 sentinel came. A delta's `content` is a string or a list of chunks: `thinking` chunks are
 thinking, `text` chunks and strings the answer. The API keeps nothing: every request carries the
 whole conversation, each earlier answer as the assistant message with its thinking chunks. The
-run's seed is sent as `random_seed`.
+run's seed is sent as `random_seed`, reduced to the 32-bit integer the API takes
+(`api.int32_seed`).
 """
 
 import json
@@ -21,6 +22,7 @@ from denckring_bench.api import (
     as_count,
     as_dict,
     as_dicts,
+    int32_seed,
     require_key,
 )
 from denckring_bench.models import (
@@ -204,7 +206,7 @@ class MistralModel:
             "max_tokens": params.max_tokens,
         }
         if seed is not None:
-            body["random_seed"] = seed
+            body["random_seed"] = int32_seed(seed)
         body["reasoning_effort"] = EFFORT[self.reasoning]
         start = time.perf_counter()
         streamed = self._client.stream(PATH, body)

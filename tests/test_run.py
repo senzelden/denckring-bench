@@ -466,3 +466,18 @@ def test_a_crash_on_instance_3_leaves_the_first_2_records_and_propagates(
     assert [r.instance for r in records] == plan_instances(
         rows, lang="en", seed=0, n=1, origin="minted"
     )[:2]
+
+
+def test_the_recorded_call_seed_rule_names_the_int32_reduction_on_gemini_and_mistral() -> None:
+    # Final review: only the backends that send `seed % 2**31` say so; every other rule text is
+    # `CALL_SEED_RULE` unchanged, and an unseeded backend records none.
+    from denckring_bench.models import Backend
+    from denckring_bench.run import CALL_SEED_RULE, call_seed_rule
+
+    assert call_seed_rule(Backend(name="ollama", seeded=True)) == CALL_SEED_RULE
+    for name in ("anthropic", "openai", "fake"):
+        assert call_seed_rule(Backend(name=name)) is None
+    for name in ("gemini", "mistral"):
+        rule = call_seed_rule(Backend(name=name, seeded=True))  # type: ignore[arg-type]
+        assert rule is not None and rule.startswith(CALL_SEED_RULE)
+        assert rule != CALL_SEED_RULE and "% 2**31" in rule
