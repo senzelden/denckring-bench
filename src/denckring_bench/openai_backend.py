@@ -68,8 +68,94 @@ def _event_data(event: ServerEvent) -> dict[str, Any]:
     return data
 
 
-def _int(value: object) -> int | None:
-    return value if isinstance(value, int) else None
+class _Unreadable(Exception):
+    """A provider payload not of the documented shape; `converse` reports it as a
+    `ModelCallError` naming the event."""
+
+
+def _dict(value: object, where: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise _Unreadable(f"{where} is not an object")
+    return value
+
+
+def _dicts(value: object, where: str) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+        raise _Unreadable(f"{where} is not a list of objects")
+    return value
+
+
+def _count(usage: dict[str, Any], key: str, where: str) -> int:
+    value = usage.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise _Unreadable(f"{where}.{key} missing or not an integer")
+    return value
+
+
+def _optional_count(details: object, key: str) -> int | None:
+    value = details.get(key) if isinstance(details, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _message(error: object) -> str:
+    """A provider error object as `code: message`, or as it came when not an object."""
+    if isinstance(error, dict):
+        return f"{error.get('code')}: {error.get('message')}"
+    return repr(error)
+
+
+@dataclass(frozen=True)
+class _Answer:
+    text: str
+    stop_reason: str
+    category: str | None
+    output: list[dict[str, Any]]
+    usage: dict[str, Any]
+    model: object
+    id: object
+
+
+def _answer(kind: str, response: dict[str, Any], deltas: list[str]) -> _Answer:
+    """The terminal response read: raises `_Unreadable` for a shape it cannot read and
+    `ModelCallError` for an incomplete reason with no stop of its own."""
+    stop_reason = "end_turn"
+    category: str | None = None
+    if kind == "response.incomplete":
+        details = _dict(response.get("incomplete_details"), "response.incomplete_details")
+        reason = details.get("reason")
+        stop = _INCOMPLETE.get(reason) if isinstance(reason, str) else None
+        if stop is None:
+            raise ModelCallError(f"OpenAI answer incomplete: {reason!r}")
+        stop_reason = stop
+        if stop == "refusal":
+            category = str(reason)
+    raw_output = response.get("output")
+    output = [] if raw_output is None else _dicts(raw_output, "response.output")
+    texts: list[str] = []
+    for index, item in enumerate(output):
+        if item.get("type") != "message":
+            continue
+        where = f"response.output[{index}].content"
+        for part in _dicts(item.get("content", []), where):
+            if part.get("type") == "output_text":
+                text = part.get("text")
+                if not isinstance(text, str):
+                    raise _Unreadable(f"{where} output_text without a string text")
+                texts.append(text)
+            elif part.get("type") == "refusal" and stop_reason != "refusal":
+                stop_reason, category = "refusal", "refusal"
+    usage = _dict(response.get("usage"), "response.usage")
+    for key in ("input_tokens", "output_tokens"):
+        _count(usage, key, "usage")
+    return _Answer(
+        text="".join(texts) if output else "".join(deltas),
+        stop_reason=stop_reason,
+        category=category,
+        output=output,
+        usage=usage,
+        model=response.get("model"),
+        id=response.get("id"),
+    )
 
 
 class OpenAIModel:
@@ -117,73 +203,59 @@ class OpenAIModel:
             "store": False,
             "max_output_tokens": params.max_tokens,
             "reasoning": {"effort": EFFORT[self.reasoning]},
+            # Already the default under `store: false`; asked for so a change of default cannot
+            # drop what a later turn must send back (R172).
+            "include": ["reasoning.encrypted_content"],
         }
         start = time.perf_counter()
         streamed = self._client.stream(PATH, body)
         latency = time.perf_counter() - start
         deltas: list[str] = []
-        kind: str | None = None
+        kind: object = None
         data: dict[str, Any] = {}
         for event in streamed.events:
             data = _event_data(event)
             kind = data.get("type")
             if kind == "response.output_text.delta":
-                deltas.append(str(data.get("delta", "")))
-            elif kind in TERMINAL:
+                delta = data.get("delta")
+                if not isinstance(delta, str):
+                    raise ModelCallError(f"unreadable OpenAI {kind}: delta is not a string")
+                deltas.append(delta)
+            elif isinstance(kind, str) and kind in TERMINAL:
                 break
         else:
             raise ModelCallError(f"OpenAI answer not finished normally ({SERVER_STOP})")
+        assert isinstance(kind, str)  # a terminal event ended the loop
         if kind == "error":
             nested = data.get("error")
-            error = nested if isinstance(nested, dict) else data
-            raise ModelCallError(f"OpenAI stream error {error.get('code')}: {error.get('message')}")
-        response = data.get("response")
-        if not isinstance(response, dict):
-            raise ModelCallError(f"OpenAI {kind} event without a response")
-        if kind == "response.failed":
-            error = response.get("error") or {}
             raise ModelCallError(
-                f"OpenAI response failed {error.get('code')}: {error.get('message')}"
+                f"OpenAI stream error {_message(nested if isinstance(nested, dict) else data)}"
             )
-        stop_reason = "end_turn"
-        category: str | None = None
-        if kind == "response.incomplete":
-            reason = (response.get("incomplete_details") or {}).get("reason")
-            stop = _INCOMPLETE.get(str(reason))
-            if stop is None:
-                raise ModelCallError(f"OpenAI answer incomplete: {reason}")
-            stop_reason = stop
-            if stop == "refusal":
-                category = str(reason)
-        output = response.get("output") or []
-        texts: list[str] = []
-        for item in output:
-            if item.get("type") != "message":
-                continue
-            for part in item.get("content") or []:
-                if part.get("type") == "output_text":
-                    texts.append(part.get("text", ""))
-                elif part.get("type") == "refusal" and stop_reason != "refusal":
-                    stop_reason, category = "refusal", "refusal"
-        text = "".join(texts) if output else "".join(deltas)
-        usage = response.get("usage")
-        if not isinstance(usage, dict):
-            raise ModelCallError(f"OpenAI {kind} response without usage")
-        output_details = usage.get("output_tokens_details") or {}
-        input_details = usage.get("input_tokens_details") or {}
-        request_id = response.get("id")
+        try:
+            response = _dict(data.get("response"), "response")
+            if kind == "response.failed":
+                raise ModelCallError(f"OpenAI response failed {_message(response.get('error'))}")
+            answer = _answer(kind, response, deltas)
+        except _Unreadable as exc:
+            raise ModelCallError(f"unreadable OpenAI {kind}: {exc}") from exc
+        output = answer.output
+        text = answer.text
         completion = Completion(
             text=text,
-            stop_reason=stop_reason,
-            refusal_category=category,
-            input_tokens=usage["input_tokens"],
-            output_tokens=usage["output_tokens"],
+            stop_reason=answer.stop_reason,
+            refusal_category=answer.category,
+            input_tokens=answer.usage["input_tokens"],
+            output_tokens=answer.usage["output_tokens"],
             latency_s=latency,
-            model=str(response.get("model") or self.id),
-            thinking_tokens=_int(output_details.get("reasoning_tokens")),
-            cache_read_tokens=_int(input_details.get("cached_tokens")),
+            model=answer.model if isinstance(answer.model, str) and answer.model else self.id,
+            thinking_tokens=_optional_count(
+                answer.usage.get("output_tokens_details"), "reasoning_tokens"
+            ),
+            cache_read_tokens=_optional_count(
+                answer.usage.get("input_tokens_details"), "cached_tokens"
+            ),
             first_token_s=streamed.first_event_s,
-            request_id=request_id if isinstance(request_id, str) else streamed.request_id,
+            request_id=answer.id if isinstance(answer.id, str) else streamed.request_id,
             retries=streamed.retries,
         )
         replay = _OpenAIReplay(list(output)) if output else text_replay(text)

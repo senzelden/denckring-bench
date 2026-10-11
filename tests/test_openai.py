@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,7 @@ def test_the_request_shape() -> None:
         "store": False,
         "max_output_tokens": 32000,
         "reasoning": {"effort": "low"},
+        "include": ["reasoning.encrypted_content"],
         "input": [{"role": "user", "content": "p"}],
     }
 
@@ -203,6 +205,70 @@ def test_a_failed_response_is_a_call_error() -> None:
 def test_an_error_event_is_a_call_error() -> None:
     body = _sse(("error", {"code": "x", "message": "bad thing", "param": None}))
     with pytest.raises(ModelCallError, match="bad thing"):
+        _model(body).complete("p", params=PARAMS)
+
+
+def _terminal(kind: str, **changes: Any) -> str:
+    response = {**_response(kind.removeprefix("response."), [_message(_text("x"))]), **changes}
+    return _sse((kind, {"response": response}))
+
+
+@pytest.mark.parametrize(
+    ("body", "what"),
+    [
+        (_terminal("response.completed", usage={"output_tokens": 9}), "usage.input_tokens"),
+        (
+            _terminal("response.completed", usage={**USAGE, "input_tokens": None}),
+            "usage.input_tokens",
+        ),
+        (_terminal("response.completed", usage=None), "response.usage"),
+        (_terminal("response.completed", output="text"), "response.output"),
+        (_terminal("response.completed", output=["text"]), "response.output"),
+        (
+            _terminal("response.completed", output=[{"type": "message", "content": "x"}]),
+            "response.output[0].content",
+        ),
+        (
+            _terminal("response.completed", output=[_message({"type": "output_text"})]),
+            "output_text without a string text",
+        ),
+        (
+            _terminal("response.incomplete", incomplete_details="max_output_tokens"),
+            "response.incomplete_details",
+        ),
+        (_sse(("response.completed", {"response": "done"})), "response is not an object"),
+        (
+            _sse(("response.output_text.delta", {"delta": 3})) + _terminal("response.completed"),
+            "delta is not a string",
+        ),
+    ],
+    ids=[
+        "no-input-tokens",
+        "null-input-tokens",
+        "no-usage",
+        "output-not-a-list",
+        "output-of-strings",
+        "content-not-a-list",
+        "text-missing",
+        "incomplete-details-a-string",
+        "response-a-string",
+        "delta-not-a-string",
+    ],
+)
+def test_an_unreadable_payload_is_a_call_error(body: str, what: str) -> None:
+    with pytest.raises(ModelCallError, match=r"unreadable OpenAI .*" + re.escape(what)):
+        _model(body).complete("p", params=PARAMS)
+
+
+def test_a_failed_response_with_a_string_error_is_a_call_error() -> None:
+    body = _terminal("response.failed", error="it broke")
+    with pytest.raises(ModelCallError, match="it broke"):
+        _model(body).complete("p", params=PARAMS)
+
+
+def test_an_unhashable_event_type_is_not_terminal() -> None:
+    body = "data: " + json.dumps({"type": ["x"]}) + "\n\n"
+    with pytest.raises(ModelCallError, match=SERVER_STOP):
         _model(body).complete("p", params=PARAMS)
 
 
