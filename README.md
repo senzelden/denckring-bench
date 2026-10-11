@@ -81,7 +81,8 @@ report time from the recorded tokens and the list prices in `src/denckring_bench
 (versioned; it prints the table's version), never stored in a result. It uses list prices, so it
 is an upper bound during a price promotion. Cached input is billed per backend convention: OpenAI
 and Gemini input counts include the cached tokens, Anthropic's does not. A model with no price
-prints `cost n/a`, and Ollama runs print none. Pooled lines are per reasoning level, named
+prints `cost n/a`, and Ollama runs print none. Prices apply from 2026-10-11, so a run started
+before that date (every protocol 1 run) prints `cost n/a`. Pooled lines are per reasoning level, named
 `model@level` (R177).
 
 Every summary reports a refusal rate (refused answers over instances, R153) beside the
@@ -127,7 +128,9 @@ level:
 
 A level a model does not take is refused, never replaced by another: on the APIs (Anthropic's
 included) the provider's 400 stops the run (R170), exit 2 with its message, and the journal keeps
-the records made so far. Wrong model ids and bad keys stop it the same way. Rate limits and server
+the records made so far. Opus 5.5 and Sonnet 5.5 refuse `--reasoning off` (thinking disabled),
+and `gpt-6.1-sol` refuses `off` (`reasoning.effort` `none`), so such a run stops at its first
+call. Wrong model ids and bad keys stop it the same way. Rate limits and server
 errors are retried with backoff (R171); an exhausted quota, or Anthropic's credit-balance 400, is
 recorded as a model error.
 
