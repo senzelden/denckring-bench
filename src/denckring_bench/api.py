@@ -50,6 +50,30 @@ class Streamed:
     request_id: str | None
 
 
+class Unreadable(Exception):
+    """A provider payload not of the documented shape; a backend reports it as a
+    `ModelCallError` naming what it could not read."""
+
+
+def as_dict(value: object, where: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise Unreadable(f"{where} is not an object")
+    return value
+
+
+def as_dicts(value: object, where: str) -> list[dict[str, Any]]:
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+        raise Unreadable(f"{where} is not a list of objects")
+    return value
+
+
+def as_count(usage: dict[str, Any], key: str, where: str) -> int:
+    value = usage.get(key)
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise Unreadable(f"{where}.{key} missing or not an integer")
+    return value
+
+
 def require_key(variable: str, entry: str) -> str:
     """The API key from the environment, or a setup error saying where it comes from."""
     value = os.environ.get(variable)

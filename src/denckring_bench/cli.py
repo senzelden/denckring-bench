@@ -14,6 +14,7 @@ from denckring_bench import __version__, exclusions, headline, pooling
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
+from denckring_bench.gemini import GeminiModel
 from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.limits import check_plan, limit_refusal
@@ -60,7 +61,7 @@ from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw, vigilanc
 #: The run protocol's token budget, the `--max-tokens` default (spec D14, R159).
 PROTOCOL_MAX_TOKENS = load_protocol().max_tokens
 
-BACKENDS = ("anthropic", "ollama", "openai")
+BACKENDS = ("anthropic", "ollama", "openai", "gemini")
 
 app = typer.Typer(help="denckring-bench: an LLM constraints benchmark.", no_args_is_help=True)
 
@@ -171,13 +172,14 @@ def run_command(
         str | None,
         typer.Option(
             help="Model id: an Anthropic model (default claude-sonnet-5-5), with --backend "
-            "openai an OpenAI model (required), or, with --backend ollama, a model the Ollama "
+            "openai an OpenAI model (required), with --backend gemini a Gemini model "
+            "(required), or, with --backend ollama, a model the Ollama "
             "server lists (required)."
         ),
     ] = None,
-    backend: Annotated[str, typer.Option(help="anthropic, openai or ollama (a local server).")] = (
-        "anthropic"
-    ),
+    backend: Annotated[
+        str, typer.Option(help="anthropic, openai, gemini or ollama (a local server).")
+    ] = "anthropic",
     ollama_url: Annotated[
         str | None, typer.Option(help=f"Ollama server URL (default {DEFAULT_OLLAMA_URL}).")
     ] = None,
@@ -325,7 +327,8 @@ def run_command(
 ) -> None:
     """Run the benchmark and write the result JSON.
 
-    Without --fake this spends API money (Anthropic, OpenAI) or local compute (--backend ollama).
+    Without --fake this spends API money (Anthropic, OpenAI, Gemini) or local compute
+    (--backend ollama).
     """
     checked_lang = _lang(lang, prompts_only=True)
     checked_level = _level(level)
@@ -585,6 +588,17 @@ def run_command(
             raise typer.Exit(2) from error
         typer.echo(
             f"planned: {len(plan)} instances against {model} on OpenAI ({calls} real API "
+            f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
+        )
+    elif checked_backend == "gemini":
+        assert model is not None  # checked above
+        try:
+            client = GeminiModel.from_env(model, checked_reasoning)
+        except ModelSetupError as error:
+            typer.echo(f"error: {model}: {error}; nothing written", err=True)
+            raise typer.Exit(2) from error
+        typer.echo(
+            f"planned: {len(plan)} instances against {model} on Gemini ({calls} real API "
             f"calls), reasoning {checked_reasoning} ({client.backend.reasoning_sent})"
         )
     else:

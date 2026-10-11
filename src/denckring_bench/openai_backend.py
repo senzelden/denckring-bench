@@ -11,7 +11,15 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from denckring_bench.api import ApiClient, ServerEvent, require_key
+from denckring_bench.api import (
+    ApiClient,
+    ServerEvent,
+    Unreadable,
+    as_count,
+    as_dict,
+    as_dicts,
+    require_key,
+)
 from denckring_bench.models import (
     SERVER_STOP,
     Backend,
@@ -68,30 +76,6 @@ def _event_data(event: ServerEvent) -> dict[str, Any]:
     return data
 
 
-class _Unreadable(Exception):
-    """A provider payload not of the documented shape; `converse` reports it as a
-    `ModelCallError` naming the event."""
-
-
-def _dict(value: object, where: str) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise _Unreadable(f"{where} is not an object")
-    return value
-
-
-def _dicts(value: object, where: str) -> list[dict[str, Any]]:
-    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
-        raise _Unreadable(f"{where} is not a list of objects")
-    return value
-
-
-def _count(usage: dict[str, Any], key: str, where: str) -> int:
-    value = usage.get(key)
-    if not isinstance(value, int) or isinstance(value, bool):
-        raise _Unreadable(f"{where}.{key} missing or not an integer")
-    return value
-
-
 def _optional_count(details: object, key: str) -> int | None:
     value = details.get(key) if isinstance(details, dict) else None
     return value if isinstance(value, int) and not isinstance(value, bool) else None
@@ -116,12 +100,12 @@ class _Answer:
 
 
 def _answer(kind: str, response: dict[str, Any], deltas: list[str]) -> _Answer:
-    """The terminal response read: raises `_Unreadable` for a shape it cannot read and
+    """The terminal response read: raises `Unreadable` for a shape it cannot read and
     `ModelCallError` for an incomplete reason with no stop of its own."""
     stop_reason = "end_turn"
     category: str | None = None
     if kind == "response.incomplete":
-        details = _dict(response.get("incomplete_details"), "response.incomplete_details")
+        details = as_dict(response.get("incomplete_details"), "response.incomplete_details")
         reason = details.get("reason")
         stop = _INCOMPLETE.get(reason) if isinstance(reason, str) else None
         if stop is None:
@@ -130,23 +114,23 @@ def _answer(kind: str, response: dict[str, Any], deltas: list[str]) -> _Answer:
         if stop == "refusal":
             category = str(reason)
     raw_output = response.get("output")
-    output = [] if raw_output is None else _dicts(raw_output, "response.output")
+    output = [] if raw_output is None else as_dicts(raw_output, "response.output")
     texts: list[str] = []
     for index, item in enumerate(output):
         if item.get("type") != "message":
             continue
         where = f"response.output[{index}].content"
-        for part in _dicts(item.get("content", []), where):
+        for part in as_dicts(item.get("content", []), where):
             if part.get("type") == "output_text":
                 text = part.get("text")
                 if not isinstance(text, str):
-                    raise _Unreadable(f"{where} output_text without a string text")
+                    raise Unreadable(f"{where} output_text without a string text")
                 texts.append(text)
             elif part.get("type") == "refusal" and stop_reason != "refusal":
                 stop_reason, category = "refusal", "refusal"
-    usage = _dict(response.get("usage"), "response.usage")
+    usage = as_dict(response.get("usage"), "response.usage")
     for key in ("input_tokens", "output_tokens"):
-        _count(usage, key, "usage")
+        as_count(usage, key, "usage")
     return _Answer(
         text="".join(texts) if output else "".join(deltas),
         stop_reason=stop_reason,
@@ -232,11 +216,11 @@ class OpenAIModel:
                 f"OpenAI stream error {_message(nested if isinstance(nested, dict) else data)}"
             )
         try:
-            response = _dict(data.get("response"), "response")
+            response = as_dict(data.get("response"), "response")
             if kind == "response.failed":
                 raise ModelCallError(f"OpenAI response failed {_message(response.get('error'))}")
             answer = _answer(kind, response, deltas)
-        except _Unreadable as exc:
+        except Unreadable as exc:
             raise ModelCallError(f"unreadable OpenAI {kind}: {exc}") from exc
         output = answer.output
         text = answer.text
