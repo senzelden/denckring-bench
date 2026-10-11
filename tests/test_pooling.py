@@ -9,7 +9,9 @@ import pytest
 from typer.testing import CliRunner
 
 from denckring_bench.cli import app
+from denckring_bench.composition import Composite
 from denckring_bench.manifest import Aggregates, FirstAnswers, RunResult
+from denckring_bench.mint import Instance
 from denckring_bench.pooling import (
     MODEL_FIELDS,
     PER_RUN_FIELDS,
@@ -20,6 +22,8 @@ from denckring_bench.pooling import (
     pool,
     strict_units,
     suite_label,
+    unit_key,
+    unit_row,
 )
 from denckring_bench.stats import wilson_interval
 from denckring_bench.upstream import BenchSource
@@ -362,3 +366,69 @@ def test_an_old_and_a_new_recording_of_one_level_do_not_pool(tmp_path: Path) -> 
         "claude-x@high vigilance: seeds 1 and 2 differ in sampling, not only in the per-run fields"
     )
     assert [p.subject for p in (*pool([old]), *pool([new]))] == ["claude-x@high"] * 2
+
+
+# --- unit keys (R178) -----------------------------------------------------------------------
+
+
+def _pooled(*results: RunResult) -> PooledSuite:
+    (suite,) = pool(list(results))
+    return suite
+
+
+def test_two_models_answering_one_seed_share_their_unit_keys(tmp_path: Path) -> None:
+    a = _fake(tmp_path, 1, "--suite", "vigilance")
+    b = _with_manifest(a, model_id="another")
+    first, second = _pooled(a), _pooled(b)
+    assert first.model_id != second.model_id
+    assert first.unit_keys == second.unit_keys
+    assert len(first.unit_keys) == len(first.units) == len(first.unit_rows)
+    assert len(set(first.unit_keys)) == len(first.unit_keys)
+
+
+def test_different_seeds_have_disjoint_unit_keys(tmp_path: Path) -> None:
+    one = _pooled(_fake(tmp_path, 1, "--suite", "vigilance"))
+    two = _pooled(_fake(tmp_path, 2, "--suite", "vigilance"))
+    assert not set(one.unit_keys) & set(two.unit_keys)
+
+
+def test_a_turns_runs_keys_are_per_conversation_and_exclude_controls(tmp_path: Path) -> None:
+    result = _fake(tmp_path, 1, "--suite", "turns")
+    suite = _pooled(result)
+    conversations = [
+        r
+        for r in result.records
+        if isinstance(r.instance, Instance)
+        and r.instance.suite == "turns"
+        and r.instance.turns != 1
+    ]
+    assert suite.unit_keys == [unit_key(r) for r in conversations]
+    assert len(suite.unit_keys) == len(suite.units) == len(suite.unit_rows)
+    assert len(suite.unit_keys) < len(result.records)
+
+
+def test_a_composites_row_joins_its_components(tmp_path: Path) -> None:
+    result = _fake(tmp_path, 1, "--compose", "2")
+    record = result.records[0]
+    assert isinstance(record.instance, Composite)
+    ids = [c.procedure_id for c in record.instance.components]
+    assert unit_row(record) == "+".join(ids)
+    assert "+" in unit_row(record)
+    assert _pooled(result).unit_rows[0] == unit_row(record)
+
+
+def test_a_single_row_instances_row_is_its_procedure(tmp_path: Path) -> None:
+    result = _fake(tmp_path, 1)
+    assert all(isinstance(r.instance, Instance) for r in result.records)
+    assert [unit_row(r) for r in result.records] == [
+        r.instance.procedure_id for r in result.records if isinstance(r.instance, Instance)
+    ]
+
+
+def test_the_pooled_keys_are_written_by_report(tmp_path: Path) -> None:
+    path = _fake_path(tmp_path, 1, "--suite", "vigilance")
+    out = tmp_path / "pooled.json"
+    result = CliRunner().invoke(app, ["report", str(path), "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    (suite,) = json.loads(out.read_text())["pooled"]
+    assert len(suite["unit_keys"]) == len(suite["units"]) == len(suite["unit_rows"])

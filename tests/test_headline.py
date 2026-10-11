@@ -106,6 +106,8 @@ def _pooled(
         seeds=(1,),
         aggregates=Aggregates.from_records([]).model_copy(update={"refusal_rate": refusal}),
         units=units,
+        unit_keys=[f"k{i}" for i in range(n)],
+        unit_rows=["row"] * n,
         strict=hits / n if n else None,
         strict_low=None if wilson is None else wilson[0],
         strict_high=None if wilson is None else wilson[1],

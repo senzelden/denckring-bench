@@ -113,18 +113,49 @@ def suite_label(manifest: Manifest) -> str:
     return label_of(manifest.suite, manifest.level, manifest.compose, manifest.lipogram_ladder)
 
 
+def unit_key(record: InstanceRecord) -> str:
+    """The unit's stable key (R178): the first 16 hex digits of the SHA-256 of its instance's
+    canonical JSON. Two models answering one seed's suite get the same key for the same task,
+    so their units pair; the model never enters it."""
+    text = json.dumps(
+        record.instance.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def unit_row(record: InstanceRecord) -> str:
+    """The unit's cluster (R178): the row's `procedure_id`, or a composite's component ids
+    joined by `+`."""
+    instance = record.instance
+    if isinstance(instance, Instance):
+        return instance.procedure_id
+    return "+".join(c.procedure_id for c in instance.components)
+
+
+def keyed_units(records: list[InstanceRecord]) -> list[tuple[bool, str, str]]:
+    """One `(verdict, key, row)` per headline unit (an instance; a conversation for turns), in
+    record order: unscored counted as failed. A turns run's controls are not units."""
+    units: list[tuple[bool, str, str]] = []
+    for record in records:
+        instance = record.instance
+        if isinstance(instance, Instance) and is_conversation(instance):
+            verdict = conversation_passed(record)
+        elif not (isinstance(instance, Instance) and is_control(instance)):
+            verdict = passed(record.reports, record.length)
+        else:
+            continue
+        units.append((verdict, unit_key(record), unit_row(record)))
+    return units
+
+
 def strict_units(records: list[InstanceRecord]) -> list[bool]:
     """One verdict per headline unit (an instance; a conversation for turns), unscored counted
     as failed: its mean is the run's `pass_at_1_strict` (turns:
     `conversations.pass_at_1_strict`). A turns run's controls are not units."""
-    units: list[bool] = []
-    for record in records:
-        instance = record.instance
-        if isinstance(instance, Instance) and is_conversation(instance):
-            units.append(conversation_passed(record))
-        elif not (isinstance(instance, Instance) and is_control(instance)):
-            units.append(passed(record.reports, record.length))
-    return units
+    return [verdict for verdict, _, _ in keyed_units(records)]
 
 
 class PooledSuite(BaseModel):
@@ -143,6 +174,10 @@ class PooledSuite(BaseModel):
     aggregates: Aggregates
     #: `strict_units` over every seed's records, in seed order.
     units: list[bool]
+    #: Each unit's key (`unit_key`) and cluster (`unit_row`), parallel to `units` (R178): what
+    #: pairs two models' units of one seed.
+    unit_keys: list[str]
+    unit_rows: list[str]
     #: The mean of `units` and its Wilson interval (`stats.wilson_interval`); `None` with no
     #: unit.
     strict: float | None
@@ -169,6 +204,12 @@ class PooledSuite(BaseModel):
     departures: tuple[str, ...]
     #: The same, against every protocol version (a headline set is judged by its own, R161).
     departures_by_protocol: dict[str, tuple[str, ...]]
+
+    @model_validator(mode="after")
+    def _parallel_units(self) -> "PooledSuite":
+        if not len(self.units) == len(self.unit_keys) == len(self.unit_rows):
+            raise ValueError("units, unit_keys and unit_rows are not parallel")
+        return self
 
     @model_validator(mode="after")
     def _every_protocol(self) -> "PooledSuite":
@@ -250,7 +291,8 @@ def _pool_group(
 ) -> PooledSuite:
     runs = sorted(runs, key=lambda r: r.manifest.seed)
     records = [record for result in runs for record in result.records]
-    units = strict_units(records)
+    keyed = keyed_units(records)
+    units = [verdict for verdict, _, _ in keyed]
     wilson = wilson_interval(sum(units), len(units))
     calls = [c for record in records for c in record_completions(record)]
     latencies = [c.latency_s for c in calls]
@@ -262,6 +304,8 @@ def _pool_group(
         seeds=tuple(r.manifest.seed for r in runs),
         aggregates=Aggregates.from_records(records, repair_rounds=runs[0].manifest.repair_rounds),
         units=units,
+        unit_keys=[key for _, key, _ in keyed],
+        unit_rows=[row for _, _, row in keyed],
         strict=_mean(units),
         strict_low=None if wilson is None else wilson[0],
         strict_high=None if wilson is None else wilson[1],
