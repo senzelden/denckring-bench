@@ -463,7 +463,9 @@ def run_command(
         effort=None
         if checked_backend != "anthropic" or checked_reasoning == "off"
         else checked_reasoning,
-        reasoning=checked_reasoning,
+        # A fake has no reasoning: it records no level (`reasoning.level_of` is `None`), as a
+        # fake run made before the scale.
+        reasoning=None if fake else checked_reasoning,
     )
     origin: Origin = "fixture" if fixture_params else "minted"
     if transforms:

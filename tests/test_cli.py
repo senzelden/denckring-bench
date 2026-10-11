@@ -1,3 +1,4 @@
+import json
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ from denckring_bench.models import (
     Turn,
 )
 from denckring_bench.prompts import _FENCE_INSTRUCTION, PROMPT_LANGS, render_prompt
+from denckring_bench.reasoning import level_of
 from denckring_bench.upstream import UpstreamSource
 from denckring_bench.witnesses import NoWitness
 
@@ -232,14 +234,31 @@ def test_the_old_reasoning_options_are_gone(option: str) -> None:
     ("level", "effort"), [("low", "low"), ("medium", "medium"), ("high", "high"), ("off", None)]
 )
 def test_reasoning_is_recorded_and_sets_the_anthropic_effort(
-    tmp_path: Path, level: str, effort: str | None
+    tmp_path: Path, level: str, effort: str | None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(cli_module, "upstream_source", lambda: None)
+    monkeypatch.setattr(run_module, "upstream_source", lambda: None)
+    monkeypatch.setattr(cli_module, "AnthropicModel", _Constructed)
     out = tmp_path / "run.json"
-    args = ["run", "--fake", "--seed", "1", "--limit", "1", "--reasoning", level]
+    args = ["run", "--seed", "1", "--limit", "1", "--reasoning", level]
     result = CliRunner().invoke(app, [*args, "--out", str(out)])
     assert result.exit_code == 0, result.output
     sampling = RunResult.load(out).manifest.sampling
     assert (sampling.reasoning, sampling.effort) == (level, effort)
+
+
+@pytest.mark.parametrize("level", ["off", "high"])
+def test_a_fake_run_records_no_reasoning_level(tmp_path: Path, level: str) -> None:
+    # Final review: a fake has no reasoning, so it records none (`level_of` is `None`) and its
+    # manifest is shaped as a fake run's made before the scale; `effort` stays as it was.
+    out = tmp_path / "run.json"
+    args = ["run", "--fake", "--seed", "1", "--limit", "1", "--reasoning", level]
+    result = CliRunner().invoke(app, [*args, "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    manifest = RunResult.load(out).manifest
+    assert manifest.sampling.reasoning is None and level_of(manifest) is None
+    assert manifest.sampling.effort == (None if level == "off" else level)
+    assert "reasoning" not in json.loads(out.read_text())["manifest"]["sampling"]
 
 
 def test_effort_defaults_to_an_explicit_high_in_the_manifest(tmp_path: Path) -> None:

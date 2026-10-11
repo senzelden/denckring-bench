@@ -342,7 +342,8 @@ def _fake_path(
     tmp_path: Path, seed: int, model: str, *args: str, source: BenchSource | None = None
 ) -> Path:
     """A real result file, written by `run --fake` with `args`, under the model id `model`,
-    from a clean bench checkout unless `source` says otherwise."""
+    from a clean bench checkout unless `source` says otherwise, and recorded at reasoning high
+    (a fake records no level, so the criterion, applied at high, R177, would pass it by)."""
     name = re.sub(r"[^A-Za-z0-9]+", "_", " ".join(args)) or "default"
     out = tmp_path / f"{model}-{name}-seed{seed}.json"
     raw = tmp_path / f"raw-{name}-seed{seed}.json"
@@ -352,8 +353,9 @@ def _fake_path(
         assert result.exit_code == 0, result.output
     loaded = RunResult.load(raw)
     clean = BenchSource(git_head="0" * 40, dirty=False)
+    sampling = loaded.manifest.sampling.model_copy(update={"reasoning": "high"})
     manifest = loaded.manifest.model_copy(
-        update={"model_id": model, "bench_source": source or clean}
+        update={"model_id": model, "bench_source": source or clean, "sampling": sampling}
     )
     renamed = loaded.model_copy(update={"manifest": manifest})
     out.write_text(renamed.model_dump_json(), encoding="utf-8")
