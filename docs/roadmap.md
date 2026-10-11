@@ -109,7 +109,10 @@ chronograms (R166), which a later Ollama release may end.
   strong open-weight models (for example Qwen and DeepSeek). Needs a backend per provider.
 - ~~Fix one published protocol per model class~~: built as protocol "1" (spec D14, R159-R163);
   a new provider's rule is a new protocol version, added with its backend.
-- Record and report tokens and cost per run.
+- Backends for OpenAI, Gemini and Mistral, the reasoning scale and per-call accounting with cost
+  are built as spec D15 (R167-R177) on branch `d15-providers`; the paid smoke test of each waits
+  for the user's keys, and no model of them has been run.
+- ~~Record and report tokens and cost per run.~~ Built (R175, R176).
 
 ### 3. Refusal-proof task design
 

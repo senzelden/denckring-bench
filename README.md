@@ -54,6 +54,12 @@ uv run denckring-bench run --fake --seed 1 --suite lipograms --repair-rounds 1 -
     --first-answers runs/earlier.json                        # repairs only, on saved answers
 uv run denckring-bench run --backend ollama --model gemma4:e4b-it-q4_K_M --reasoning high --seed 1
                                                              # local: a model Ollama serves
+uv run denckring-bench run --backend openai --model <id> --reasoning low --seed 1
+                                                             # live: OpenAI, SPENDS MONEY
+uv run denckring-bench run --backend gemini --model <id> --reasoning medium --seed 1
+                                                             # live: Gemini, SPENDS MONEY
+uv run denckring-bench run --backend mistral --model <id> --reasoning off --seed 1
+                                                             # live: Mistral, SPENDS MONEY
 uv run denckring-bench report runs/power-*.json              # pool seeds per model and suite
 uv run denckring-bench report runs/power-*.json --criterion --out runs/report-power.json
                                                              # judge headline candidates, save
@@ -65,6 +71,18 @@ each seed's own rate, and the refusal and truncation rates, then the model's hea
 of a run made from a dirty or unrecorded bench checkout. `--out` writes the pooled suites and
 headlines as JSON; `--criterion` judges each suite pooled for two or more models against the
 headline criterion and prints the suite's fingerprint (its definition, the model aside).
+
+Each call records its accounting where the provider reports it (R175): thinking tokens, cache
+read and write tokens, time to the first token, the provider's request id, retries, and the
+served model; the manifest records when the run finished. `report` prints per pooled suite the
+median and 95th-percentile latency, the median time to first token, thinking tokens per answer
+and the runs' wall-clock time, and the cost per suite and per model (R176). Cost is computed at
+report time from the recorded tokens and the list prices in `src/denckring_bench/data/prices.toml`
+(versioned; it prints the table's version), never stored in a result. It uses list prices, so it
+is an upper bound during a price promotion. Cached input is billed per backend convention: OpenAI
+and Gemini input counts include the cached tokens, Anthropic's does not. A model with no price
+prints `cost n/a`, and Ollama runs print none. Pooled lines are per reasoning level, named
+`model@level` (R177).
 
 Every summary reports a refusal rate (refused answers over instances, R153) beside the
 extraction-failure rate that also counts them: it says how much of a strict score is the
@@ -93,6 +111,24 @@ the GPU (unset: the model's own setting; apertus-8b's is 0, CPU only, so pass e.
 99`). The manifest records the server version, the model's
 digest, family, size, quantisation and Modelfile `parameters` (its sampling defaults); check that
 nothing else is loaded (`ollama ps`) before a run you mean to time.
+
+`--backend openai|gemini|mistral` (spec D15) call the provider's API directly over HTTP, with no
+SDK and no default model: `--model` is required. The key comes from the environment, wired
+through `.envrc` with direnv and `pass`: `OPENAI_API_KEY` (`pass insert api/openai`),
+`GEMINI_API_KEY` (`pass insert api/google`), `MISTRAL_API_KEY` (`pass insert api/mistral`); a
+missing key refuses the run before any call. `--reasoning off|low|medium|high` (default `high`,
+R167) is one scale on every backend, and each backend sends exactly one provider setting for a
+level:
+
+| level | Anthropic | OpenAI | Gemini | Mistral | Ollama |
+|---|---|---|---|---|---|
+| off | `thinking: {type: disabled}` | `reasoning.effort` `none` | `thinkingBudget` 0 | `reasoning_effort` `none` | `think: false` |
+| low, medium, high | `output_config.effort` | `reasoning.effort` | `thinkingLevel` | `reasoning_effort` | the level as `think` (`think: true` for `high` on a model with thinking but no levels) |
+
+A level a model does not take is refused, never replaced by another: on the three APIs the
+provider's 400 stops the run (R170), exit 2 with its message, and the journal keeps the records
+made so far. Wrong model ids and bad keys stop it the same way. Rate limits and server errors
+are retried with backoff (R171); an exhausted quota is recorded as a model error.
 
 `report` prints `protocol 1` for a model whose runs follow the run protocol and `off protocol 1:
 ...` with the departures otherwise; from headline version 3 a model's headline needs compliant

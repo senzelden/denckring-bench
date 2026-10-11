@@ -77,6 +77,15 @@ rule is a new protocol version; never edit a version's values. Suites a provider
 `src/denckring_bench/data/exclusions.toml` (R164): `run` refuses them without
 `--allow-excluded`, and no headline set may hold one. Ollama replies are streamed (R162).
 
+The reasoning scale (spec D15, R167-R177) is `--reasoning off|low|medium|high` (default `high`),
+mapped to one provider setting per backend in `src/denckring_bench/reasoning.py`; a level a model
+lacks is refused, never replaced. The OpenAI, Gemini and Mistral backends are
+`openai_backend.py`, `gemini.py` and `mistral.py`, each requiring `--model` and its key from the
+environment (`.envrc`, `use_pass_optional`). `api.ApiClient` is the one guarded network exit for
+them (the test guard refuses it off a `MockTransport`), and a refused request stops the run
+(R170). `data/prices.toml` is versioned like the other tables: add an entry with a later `since`,
+never edit an old one; cost is computed at report time and never stored.
+
 Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
 moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
 reporting across the pin.
