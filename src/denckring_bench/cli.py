@@ -10,7 +10,7 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__, exclusions, headline, pooling
+from denckring_bench import __version__, exclusions, headline, pooling, prices
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
@@ -1047,7 +1047,68 @@ def _summary(result: RunResult, path: Path) -> None:
     typer.echo(f"wrote {path}")
 
 
-def _pooled_line(pooled: PooledSuite, protocol_version: str) -> str:
+def _accounting(pooled: PooledSuite, cost: float | None, table: prices.PriceTable) -> str:
+    """Latency, thinking and cost of a pooled suite (R175, R176); each part only where known.
+    Ollama (local) prints no cost."""
+    parts = []
+    if pooled.latency_median is not None and pooled.latency_p95 is not None:
+        parts.append(f"latency median={pooled.latency_median:.1f}s p95={pooled.latency_p95:.1f}s")
+    if pooled.first_token_median is not None:
+        parts.append(f"first token median={pooled.first_token_median:.1f}s")
+    if pooled.thinking_per_answer is not None:
+        parts.append(f"thinking per answer={pooled.thinking_per_answer:.0f}")
+    if pooled.backend not in prices.UNPRICED_BACKENDS:
+        parts.append("cost n/a" if cost is None else f"cost=${cost:.2f} (prices v{table.version})")
+    return " ".join(parts)
+
+
+def _wall_clock(results: list[RunResult]) -> str:
+    """`H:MM` of the runs' `finished_at - started_at` where both exist; empty when none."""
+    seconds = [
+        (
+            datetime.fromisoformat(m.finished_at) - datetime.fromisoformat(m.started_at)
+        ).total_seconds()
+        for r in results
+        if (m := r.manifest).finished_at is not None
+    ]
+    if not seconds:
+        return ""
+    minutes = round(sum(seconds) / 60)
+    return f", wall clock {minutes // 60}:{minutes % 60:02d}"
+
+
+def _key_of(result: RunResult) -> tuple[str, ReasoningLevel | None, str]:
+    m = result.manifest
+    return (m.model_id, level_of(m), pooling.suite_label(m))
+
+
+def _subject_of(result: RunResult) -> str:
+    return pooling.subject_of(result.manifest.model_id, level_of(result.manifest))
+
+
+def _group_cost(runs: list[RunResult], table: prices.PriceTable) -> float | None:
+    """The runs' summed cost; `None` when any run has no price (or none is billed)."""
+    costs = [prices.run_cost(r, table) for r in runs]
+    return None if any(c is None for c in costs) else sum(cast(list[float], costs))
+
+
+def _model_line(
+    runs: list[RunResult],
+    suites: list[PooledSuite],
+    costs: dict[tuple[str, ReasoningLevel | None, str], float | None],
+    table: prices.PriceTable,
+) -> str:
+    """`runs: N, wall clock H:MM` and the model's total cost (R175, R176); Ollama prints none."""
+    line = f"runs: {len(runs)}{_wall_clock(runs)}"
+    if all(s.backend in prices.UNPRICED_BACKENDS for s in suites):
+        return line
+    own = [costs[(s.model_id, s.level, s.label)] for s in suites]
+    if any(c is None for c in own):
+        return f"{line}, cost n/a"
+    return f"{line}, cost=${sum(cast(list[float], own)):.2f} (prices v{table.version})"
+
+
+def _pooled_line(pooled: PooledSuite, protocol_version: str, accounting: str = "") -> str:
     """A pooled suite's headline line: the strict rate over every seed's units, its Wilson
     interval and each seed's own (spec D13, R150), and its compliance with protocol
     `protocol_version`, which the line names (R161)."""
@@ -1066,6 +1127,7 @@ def _pooled_line(pooled: PooledSuite, protocol_version: str) -> str:
         f"stopped by server={_pct(agg.server_stop_rate)} "
         f"truncated={agg.truncated}/{agg.instances} "
         f"({_pct(agg.truncated / agg.instances if agg.instances else None)})"
+        f"{' ' + accounting if accounting else ''}"
         f"{protocol}"
     )
 
@@ -1172,23 +1234,38 @@ def report(
     # newest.
     judged_under = chosen.protocol or PROTOCOL_VERSION
     subjects = list(dict.fromkeys(suite.subject for suite in pooled))
+    table = prices.load()
+    costs: dict[tuple[str, ReasoningLevel | None, str], float | None] = {}
     scored = {s: headline.headline(s, pooled, chosen) for s in subjects} if chosen.suites else {}
     for subject in subjects:
         typer.echo(f"model={subject}")
         own = [suite for suite in pooled if suite.subject == subject]
         for suite in own:
-            typer.echo(_pooled_line(suite, judged_under))
             key = (suite.model_id, suite.level, suite.label)
+            suite_cost = _group_cost([r for r in results if _key_of(r) == key], table)
+            costs[key] = suite_cost
+            typer.echo(_pooled_line(suite, judged_under, _accounting(suite, suite_cost, table)))
             _suite_summary(manifests[key], suite.aggregates)
         for line in _not_run_lines(own):
             typer.echo(line)
         typer.echo(_headline_line(scored.get(subject)))
+        typer.echo(
+            _model_line([r for r in results if _subject_of(r) == subject], own, costs, table)
+        )
     if criterion:
         for line in _criterion_lines(pooled):
             typer.echo(line)
     if out is not None:
         data = {
-            "pooled": [suite.model_dump(mode="json") for suite in pooled],
+            "pooled": [
+                {
+                    **suite.model_dump(mode="json"),
+                    # Computed now, never stored in a result (R176).
+                    "cost": costs[(suite.model_id, suite.level, suite.label)],
+                }
+                for suite in pooled
+            ],
+            "prices_version": table.version,
             "headline_set": chosen.model_dump(mode="json"),
             "headlines": [h.model_dump(mode="json") for h in scored.values()],
         }

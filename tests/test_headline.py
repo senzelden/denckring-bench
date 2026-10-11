@@ -367,7 +367,7 @@ def test_report_says_the_headline_is_not_yet_chosen(
     paths = [_fake_path(tmp_path, s, "m", "--suite", "vigilance") for s in (1, 2)]
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
-    assert out.output.splitlines()[-1] == "headline: not yet chosen (spec D13, R158)"
+    assert out.output.splitlines()[-2] == "headline: not yet chosen (spec D13, R158)"
     assert "criterion" not in out.output
 
 
@@ -662,4 +662,4 @@ def test_report_names_the_level_and_judges_the_v3_line_under_protocol_1(
     lines = out.output.splitlines()
     assert lines[0] == "model=gpt-oss:20b@medium"
     assert re.fullmatch(r"vigilance seeds=1,2 .* protocol 1", lines[1])
-    assert re.fullmatch(r"headline v3: \d\.\d{3} \(\d\.\d{3}-\d\.\d{3}\)", lines[-1])
+    assert re.fullmatch(r"headline v3: \d\.\d{3} \(\d\.\d{3}-\d\.\d{3}\)", lines[-2])

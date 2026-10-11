@@ -16,6 +16,8 @@ suite-defining unless it is listed here.
 
 import hashlib
 import json
+import math
+import statistics
 from collections.abc import Iterable
 from typing import Any, get_args
 
@@ -32,6 +34,7 @@ from denckring_bench.manifest import (
     passed,
 )
 from denckring_bench.mint import Instance
+from denckring_bench.prices import record_completions
 from denckring_bench.protocol import PROTOCOL_VERSION, departures, load, versions
 from denckring_bench.reasoning import Level, level_of
 from denckring_bench.stats import wilson_interval
@@ -152,6 +155,14 @@ class PooledSuite(BaseModel):
     fingerprint: str
     #: The runs' `backend.name` (`unknown` for a run that recorded none).
     backend: str
+    #: Call latency over every completion of the runs (repairs and later turns included, R175):
+    #: the median and the nearest-rank 95th percentile; `None` with no completion.
+    latency_median: float | None = None
+    latency_p95: float | None = None
+    #: The median time to the first streamed chunk over the completions that report it.
+    first_token_median: float | None = None
+    #: Mean thinking tokens per completion over those that report a count; `None` if none does.
+    thinking_per_answer: float | None = None
     #: How the first run's recorded settings differ from the newest run protocol
     #: (`protocol.departures`, R160); empty when it complies. Seeds share sampling and backend
     #: (`_check`), so the first run speaks for all.
@@ -175,7 +186,20 @@ class PooledSuite(BaseModel):
     def subject(self) -> str:
         """What a result is of: `model@level` (`gpt-oss:20b@medium`), or the model alone for
         runs with no level (R177)."""
-        return _subject(self.model_id, self.level)
+        return subject_of(self.model_id, self.level)
+
+
+def nearest_rank(values: list[float], q: float) -> float | None:
+    """The `q`-quantile (0 < q <= 1) by the nearest-rank method: the value at rank
+    ceil(q * n) of the sorted values. Over fewer than 1/(1-q) values it is the largest."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[max(1, math.ceil(q * len(ordered))) - 1]
+
+
+def _median(values: list[float]) -> float | None:
+    return statistics.median(values) if values else None
 
 
 def _mean(units: list[bool]) -> float | None:
@@ -228,6 +252,9 @@ def _pool_group(
     records = [record for result in runs for record in result.records]
     units = strict_units(records)
     wilson = wilson_interval(sum(units), len(units))
+    calls = [c for record in records for c in record_completions(record)]
+    latencies = [c.latency_s for c in calls]
+    thinking = [c.thinking_tokens for c in calls if c.thinking_tokens is not None]
     return PooledSuite(
         model_id=model_id,
         level=level,
@@ -239,6 +266,10 @@ def _pool_group(
         strict_low=None if wilson is None else wilson[0],
         strict_high=None if wilson is None else wilson[1],
         per_seed_strict={r.manifest.seed: _mean(strict_units(r.records)) for r in runs},
+        latency_median=_median(latencies),
+        latency_p95=nearest_rank(latencies, 0.95),
+        first_token_median=_median([c.first_token_s for c in calls if c.first_token_s is not None]),
+        thinking_per_answer=sum(thinking) / len(thinking) if thinking else None,
         fingerprint=fingerprint(runs[0].manifest),
         backend=backend.name if (backend := runs[0].manifest.backend) else "unknown",
         departures=departures(runs[0].manifest),
@@ -258,7 +289,7 @@ def _groups(results: Iterable[RunResult]) -> dict[_Key, list[RunResult]]:
     return dict(sorted(groups.items(), key=lambda item: (item[0][0], item[0][1] or "", item[0][2])))
 
 
-def _subject(model_id: str, level: Level | None) -> str:
+def subject_of(model_id: str, level: Level | None) -> str:
     return model_id if level is None else f"{model_id}@{level}"
 
 
@@ -268,5 +299,5 @@ def pool(results: list[RunResult]) -> list[PooledSuite]:
     each group."""
     groups = _groups(results)
     for (model_id, level, label), runs in groups.items():
-        _check(_subject(model_id, level), label, runs)
+        _check(subject_of(model_id, level), label, runs)
     return [_pool_group(*key, runs) for key, runs in groups.items()]
