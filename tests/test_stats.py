@@ -9,6 +9,8 @@ import pytest
 from denckring_bench.stats import (
     CONFIDENCE,
     binomial_half_cdf,
+    cluster_bootstrap_interval,
+    cluster_bootstrap_mean_interval,
     mcnemar_exact_p,
     poisson_interval,
     ratio_interval,
@@ -137,3 +139,59 @@ def test_mcnemars_exact_p_is_twice_the_smaller_tail_capped_at_one(b: int, c: int
 def test_mcnemar_refuses_a_negative_count() -> None:
     with pytest.raises(ValueError):
         mcnemar_exact_p(-1, 2)
+
+
+# --- the cluster bootstrap (R179) -----------------------------------------------------------
+
+#: Paired units `(a, b)` in three row clusters.
+CLUSTERS = [
+    [(1.0, 0.0), (1.0, 1.0), (0.0, 0.0)],
+    [(1.0, 0.0), (1.0, 0.0)],
+    [(0.0, 1.0), (1.0, 1.0), (0.0, 0.0), (1.0, 0.0)],
+]
+
+
+def test_the_cluster_bootstrap_is_reproducible_and_holds_the_estimate() -> None:
+    pairs = [pair for cluster in CLUSTERS for pair in cluster]
+    estimate = sum(a - b for a, b in pairs) / len(pairs)
+    first = cluster_bootstrap_interval(CLUSTERS)
+    assert first == cluster_bootstrap_interval(CLUSTERS)
+    assert first is not None and first[0] <= estimate <= first[1]
+    assert first[0] < first[1]
+
+
+def test_the_cluster_bootstrap_resamples_whole_clusters() -> None:
+    # One cluster: every replicate draws it alone, so the interval is the point itself.
+    assert cluster_bootstrap_interval([CLUSTERS[2]]) == (0.0, 0.0)
+    assert cluster_bootstrap_interval([CLUSTERS[1]]) == (1.0, 1.0)
+
+
+def test_the_cluster_bootstrap_takes_a_statistic() -> None:
+    def a_rate(pairs: list[tuple[float, float]]) -> float:
+        return sum(a for a, _ in pairs) / len(pairs)
+
+    low, high = cluster_bootstrap_interval([CLUSTERS[1]], statistic=a_rate) or (None, None)
+    assert low == high == 1.0
+
+
+def test_the_cluster_bootstrap_has_no_interval_without_a_pair() -> None:
+    assert cluster_bootstrap_interval([]) is None
+    assert cluster_bootstrap_interval([[], []]) is None
+
+
+def test_the_cluster_bootstrap_refuses_a_bad_confidence_or_resample_count() -> None:
+    with pytest.raises(ValueError, match="confidence"):
+        cluster_bootstrap_interval(CLUSTERS, confidence=1.0)
+    with pytest.raises(ValueError, match="resamples"):
+        cluster_bootstrap_interval(CLUSTERS, resamples=0)
+
+
+def test_the_mean_of_one_groups_differences_is_that_groups_interval() -> None:
+    assert cluster_bootstrap_mean_interval([CLUSTERS]) == cluster_bootstrap_interval(CLUSTERS)
+
+
+def test_the_mean_interval_averages_the_groups_and_needs_each() -> None:
+    both = cluster_bootstrap_mean_interval([[CLUSTERS[1]], [CLUSTERS[2]]])
+    assert both == (0.5, 0.5)
+    assert cluster_bootstrap_mean_interval([[CLUSTERS[1]], []]) is None
+    assert cluster_bootstrap_mean_interval([]) is None

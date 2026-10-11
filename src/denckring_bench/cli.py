@@ -10,7 +10,7 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__, exclusions, headline, pooling, prices
+from denckring_bench import __version__, compare, exclusions, headline, pooling, prices
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
@@ -1185,6 +1185,39 @@ def _criterion_lines(pooled: list[PooledSuite]) -> list[str]:
     return lines
 
 
+def _compare_line(a: str, b: str, c: compare.SuiteComparison) -> str:
+    """One suite's (or the headline's) paired comparison (R179)."""
+    head = f"compare {a} - {b} {c.label}:"
+    unshared = f"(only A={c.only_a}, only B={c.only_b})"
+    if not c.shared:
+        return f"{head} no shared units {unshared}"
+    line = (
+        f"{head} shared={c.shared} {unshared} A={_pct(c.a)} B={_pct(c.b)} "
+        f"difference={_signed(c.difference)} ({_signed(c.low)}..{_signed(c.high)})"
+    )
+    if c.mcnemar_p is not None and c.discordant is not None:
+        line += f" McNemar p={c.mcnemar_p:.2g} (discordant {c.discordant[0]}/{c.discordant[1]})"
+    return line
+
+
+def _compare_lines(
+    a: str, b: str, pooled: list[PooledSuite], chosen: headline.HeadlineSet
+) -> list[str]:
+    """`a` against `b` per suite they share, then on the headline (spec D16, R179)."""
+    comparisons = compare.compare(a, b, pooled)
+    lines = [_compare_line(a, b, c) for c in comparisons]
+    if not chosen.suites:
+        lines.append(f"compare {a} - {b} headline: not yet chosen (spec D13, R158)")
+    elif (head := compare.headline_difference(comparisons, chosen)) is None:
+        lines.append(
+            f"compare {a} - {b} headline v{chosen.version}: none (needs shared units in "
+            f"every headline suite: {', '.join(chosen.suites)})"
+        )
+    else:
+        lines.append(_compare_line(a, b, head))
+    return lines
+
+
 def _not_run_lines(own: list[PooledSuite]) -> list[str]:
     """The suites a model's backends exclude (R164) that it has no pooled result for."""
     ran = {suite.label for suite in own}
@@ -1208,9 +1241,20 @@ def report(
             "criterion (spec D13, R157); every model given is a reference model.",
         ),
     ] = False,
+    compare_subjects: Annotated[
+        tuple[str, str] | None,
+        typer.Option(
+            "--compare",
+            metavar="A B",
+            help="Compare two subjects (model@level, or a model with no level) on the instances "
+            "they share: per suite and for the headline, the paired difference A - B, its "
+            "cluster-bootstrap interval and McNemar's p (spec D16, R179).",
+        ),
+    ] = None,
 ) -> None:
     """Pool runs of one model and suite over seeds (spec D13, R150) and print each suite, each
-    model's headline (R156) and, with --criterion, each suite against the criterion (R157)."""
+    model's headline (R156), with --criterion each suite against the criterion (R157), and with
+    --compare two subjects paired on their shared instances (R179)."""
     if out is not None and out.exists():
         typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
         raise typer.Exit(2)
@@ -1243,6 +1287,14 @@ def report(
     # newest.
     judged_under = chosen.protocol or PROTOCOL_VERSION
     subjects = list(dict.fromkeys(suite.subject for suite in pooled))
+    if compare_subjects is not None:
+        for subject in compare_subjects:
+            if subject not in subjects:
+                typer.echo(
+                    f"error: no subject {subject}; subjects present: {', '.join(sorted(subjects))}",
+                    err=True,
+                )
+                raise typer.Exit(2)
     table = prices.load()
     costs: dict[tuple[str, ReasoningLevel | None, str], float | None] = {}
     scored = {s: headline.headline(s, pooled, chosen) for s in subjects} if chosen.suites else {}
@@ -1263,6 +1315,9 @@ def report(
         )
     if criterion:
         for line in _criterion_lines(pooled):
+            typer.echo(line)
+    if compare_subjects is not None:
+        for line in _compare_lines(*compare_subjects, pooled, chosen):
             typer.echo(line)
     if out is not None:
         data = {

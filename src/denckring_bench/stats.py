@@ -8,6 +8,10 @@
   kept beside the cluster-robust one as the independence-assuming bound.
 - `bootstrap_mean_interval`: the headline's, an equal-weight mean of several suites' pass rates
   (a seeded percentile bootstrap, ruling R156).
+- `cluster_bootstrap_interval`: a paired difference's, resampling a suite's rows with their
+  paired units; `cluster_bootstrap_mean_interval`: the headline difference's, over every suite
+  at once (ruling R179).
+- `mcnemar_exact_p`: McNemar's exact test on a comparison's discordant pairs (R179).
 """
 
 import math
@@ -102,6 +106,94 @@ def bootstrap_mean_interval(
     low = means[round(tail * (resamples - 1))]
     high = means[round((1 - tail) * (resamples - 1))]
     return low, high
+
+
+#: One paired unit, `(a, b)`: two subjects' verdicts on one instance (R179).
+Pair = tuple[float, float]
+
+
+def _mean_difference(pairs: list[Pair]) -> float:
+    return math.fsum(a - b for a, b in pairs) / len(pairs)
+
+
+def _cluster_replicates(
+    groups: list[list[list[Pair]]],
+    statistic: Callable[[list[list[Pair]]], float],
+    resamples: int,
+    seed: int,
+    confidence: float,
+) -> tuple[float, float]:
+    """Percentile bounds of `statistic` over `resamples` replicates, each drawing every group's
+    clusters with replacement, in order, with one `random.Random(seed)`; every group and
+    cluster is non-empty."""
+    rng = random.Random(seed)
+    values = sorted(
+        statistic(
+            [
+                [pair for cluster in rng.choices(group, k=len(group)) for pair in cluster]
+                for group in groups
+            ]
+        )
+        for _ in range(resamples)
+    )
+    tail = (1 - confidence) / 2
+    low = values[round(tail * (resamples - 1))]
+    high = values[round((1 - tail) * (resamples - 1))]
+    return low, high
+
+
+def _check_resamples(resamples: int) -> None:
+    if resamples < 1:
+        raise ValueError(f"resamples must be at least 1, not {resamples}")
+
+
+def cluster_bootstrap_interval(
+    clusters: Sequence[Sequence[Pair]],
+    *,
+    statistic: Callable[[list[Pair]], float] | None = None,
+    resamples: int = 10_000,
+    seed: int = 0,
+    confidence: float = CONFIDENCE,
+) -> tuple[float, float] | None:
+    """Percentile interval on `statistic` of paired units, resampling whole clusters (a row's
+    paired units) with replacement with `random.Random(seed)` (ruling R179); `None` when there
+    is no pair. The default statistic is the mean of `a - b` over the resampled pairs.
+
+    Empty clusters are dropped; the bounds are taken as in `bootstrap_mean_interval`, so the
+    same clusters, order and seed give the same interval.
+    """
+    _check_resamples(resamples)
+    _check_confidence(confidence)
+    group = [list(cluster) for cluster in clusters if cluster]
+    if not group:
+        return None
+    single = statistic or _mean_difference
+    return _cluster_replicates([group], lambda drawn: single(drawn[0]), resamples, seed, confidence)
+
+
+def cluster_bootstrap_mean_interval(
+    groups: Sequence[Sequence[Sequence[Pair]]],
+    *,
+    resamples: int = 10_000,
+    seed: int = 0,
+    confidence: float = CONFIDENCE,
+) -> tuple[float, float] | None:
+    """Percentile interval on the equal-weight mean of several groups' (suites') mean paired
+    differences, each replicate resampling every group's clusters at once (the headline's,
+    R179); `None` if there is no group or one has no pair. With one group it is
+    `cluster_bootstrap_interval`'s interval."""
+    _check_resamples(resamples)
+    _check_confidence(confidence)
+    kept = [[list(cluster) for cluster in group if cluster] for group in groups]
+    if not kept or not all(kept):
+        return None
+    return _cluster_replicates(
+        kept,
+        lambda drawn: math.fsum(_mean_difference(pairs) for pairs in drawn) / len(drawn),
+        resamples,
+        seed,
+        confidence,
+    )
 
 
 def _poisson_cdf(k: int, mean: float) -> float:
