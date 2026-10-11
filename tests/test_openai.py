@@ -428,3 +428,33 @@ def test_a_budget_spent_on_thinking_is_an_empty_truncated_answer() -> None:
     assert (turn.completion.text, turn.completion.stop_reason) == ("", "max_tokens")
     assert turn.completion.thinking_tokens == 60
     assert _needs_placeholder(turn)
+
+
+def test_cli_two_levels_of_one_model_pool_to_two_subjects(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # R177 (final review): runs of one model and suite at two levels are two subjects,
+    # `model@high` and `model@low`, each pooled and reported on its own.
+    from denckring_bench import run as run_module
+
+    monkeypatch.setattr(cli_module, "upstream_source", lambda: None)
+    monkeypatch.setattr(run_module, "upstream_source", lambda: None)
+
+    def from_env(model_id: str, reasoning: str) -> OpenAIModel:
+        return _model(*[COMPLETED] * 8, reasoning=reasoning)
+
+    monkeypatch.setattr(OpenAIModel, "from_env", staticmethod(from_env))
+    args = ["run", "--seed", "1", "--limit", "2", "--backend", "openai", "--model", "gpt-x"]
+    paths = []
+    for level in ("high", "low"):
+        out = tmp_path / f"{level}.json"
+        result = CliRunner().invoke(app, [*args, "--reasoning", level, "--out", str(out)])
+        assert result.exit_code == 0, result.output
+        paths.append(str(out))
+    pooled = tmp_path / "pooled.json"
+    report = CliRunner().invoke(app, ["report", *paths, "--out", str(pooled)])
+    assert report.exit_code == 0, report.output
+    subjects = [line for line in report.output.splitlines() if line.startswith("model=")]
+    assert subjects == ["model=gpt-x@high", "model=gpt-x@low"]
+    written = json.loads(pooled.read_text(encoding="utf-8"))
+    assert sorted(h["subject"] for h in written["headlines"]) == ["gpt-x@high", "gpt-x@low"]
