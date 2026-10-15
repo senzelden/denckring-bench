@@ -11,14 +11,14 @@ import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
 from denckring_bench import __version__, compare, exclusions, headline, pooling, prices
-from denckring_bench.chronograms import RUNGS, NoChronogramDraw, chronogram_rows
+from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
 from denckring_bench.gemini import GeminiModel
 from denckring_bench.letters import LetterAvoidance
 from denckring_bench.levels import LEVELS, Level
 from denckring_bench.limits import check_plan, limit_refusal
-from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of, lipogram_rows
+from denckring_bench.lipograms import LENGTHS, NoLipogramDraw, ceiling_of
 from denckring_bench.manifest import (
     Aggregates,
     Distance,
@@ -45,7 +45,7 @@ from denckring_bench.models import (
 from denckring_bench.openai_backend import OpenAIModel
 from denckring_bench.pooling import PooledSuite
 from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
-from denckring_bench.positions import NoPositionsDraw, positions_rows
+from denckring_bench.positions import NoPositionsDraw
 from denckring_bench.prompts import FEEDBACK_MODES, PROMPT_LANGS, FeedbackMode
 from denckring_bench.protocol import PROMPT_RESERVE, PROTOCOL_VERSION
 from denckring_bench.protocol import load as load_protocol
@@ -53,12 +53,12 @@ from denckring_bench.reasoning import DEFAULT as DEFAULT_REASONING
 from denckring_bench.reasoning import LEVELS as REASONING_LEVELS
 from denckring_bench.reasoning import Level as ReasoningLevel
 from denckring_bench.reasoning import level_of
-from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run
+from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run, select_rows
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
-from denckring_bench.transforms import SOURCE_WORDS, transform_rows
-from denckring_bench.turns import CONTROL_WORDS, TURN_CEILING, TURN_WORDS, TURNS, turns_rows
+from denckring_bench.transforms import SOURCE_WORDS
+from denckring_bench.turns import CONTROL_WORDS, TURN_CEILING, TURN_WORDS, TURNS
 from denckring_bench.upstream import upstream_source
-from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw, vigilance_rows
+from denckring_bench.vigilance import VIGILANCE_WORDS, NoVigilanceDraw
 
 #: The run protocol's token budget, the `--max-tokens` default (spec D14, R159).
 PROTOCOL_MAX_TOKENS = load_protocol().max_tokens
@@ -477,20 +477,8 @@ def run_command(
         reasoning=None if fake else checked_reasoning,
     )
     origin: Origin = "fixture" if fixture_params else "minted"
-    if transforms:
-        rows, excluded = transform_rows(checked_lang)
-    elif lipograms:
-        rows, excluded = lipogram_rows(checked_lang, checked_ladder)
-    elif chronogram:
-        rows, excluded = chronogram_rows(checked_lang)
-    elif vigilance:
-        rows, excluded = vigilance_rows(checked_lang)
-    elif turned:
-        rows, excluded = turns_rows(checked_lang)
-    elif positioned:
-        rows, excluded = positions_rows(checked_lang)
-    else:
-        rows, excluded = mintable_pool(checked_lang)
+    # The same selection `rescore` repeats from a stored manifest (`run.rows_for`, R185).
+    rows, excluded = select_rows(checked_suite, checked_lang, checked_ladder)
     # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole; a
     # positions group is one instance per kind the language offers (final re-review I3).
     kinds = len(rows) if positioned else None

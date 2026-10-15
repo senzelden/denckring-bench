@@ -54,7 +54,7 @@ from denckring import Lang, Report, check
 from denckring_bench import __version__
 from denckring_bench.api import INT32_SEED_BACKENDS, INT32_SEED_RULE
 from denckring_bench.chronograms import PROCEDURE_ID as CHRONOGRAM_ID
-from denckring_bench.chronograms import RUNGS, mint_chronogram
+from denckring_bench.chronograms import RUNGS, chronogram_rows, mint_chronogram
 from denckring_bench.chronograms import constants as chronogram_constants
 from denckring_bench.chronograms import word_source as chronogram_word_source
 from denckring_bench.composition import (
@@ -83,6 +83,7 @@ from denckring_bench.lipograms import (
     LIPOGRAM_WORDS,
     SIZES,
     ladder_constants,
+    lipogram_rows,
     mint_length_lipogram,
     mint_lipogram,
 )
@@ -104,7 +105,7 @@ from denckring_bench.manifest import (
     records_digest,
     run_provenance,
 )
-from denckring_bench.mint import Instance, from_fixture, mint, word_source
+from denckring_bench.mint import Instance, from_fixture, mint, mintable_pool, word_source
 from denckring_bench.models import (
     API_BACKENDS,
     Backend,
@@ -119,7 +120,7 @@ from denckring_bench.models import (
 from denckring_bench.positions import KINDS as POSITION_KINDS
 from denckring_bench.positions import LENGTHS as POSITION_LENGTHS
 from denckring_bench.positions import constants as positions_constants
-from denckring_bench.positions import mint_positions
+from denckring_bench.positions import mint_positions, positions_rows
 from denckring_bench.positions import word_source as positions_word_source
 from denckring_bench.prompts import (
     CHRONOGRAM_TEMPLATE_VERSION,
@@ -148,7 +149,7 @@ from denckring_bench.reasoning import level_of
 from denckring_bench.taxonomy import taxonomy_version
 from denckring_bench.templates import Ladder, Suite
 from denckring_bench.tiers import Exclusion, Row
-from denckring_bench.transforms import mint_transform
+from denckring_bench.transforms import mint_transform, transform_rows
 from denckring_bench.transforms import word_source as transform_word_source
 from denckring_bench.turns import PROCEDURE_ID as TURNS_ID
 from denckring_bench.turns import constants as turns_constants
@@ -157,11 +158,12 @@ from denckring_bench.turns import (
     mint_control,
     mint_conversation,
     turn_instance,
+    turns_rows,
 )
 from denckring_bench.turns import word_source as turns_word_source
 from denckring_bench.upstream import bench_source, upstream_source
 from denckring_bench.vigilance import ROWS as VIGILANCE_ROWS
-from denckring_bench.vigilance import VIGILANCE_WORDS, mint_vigilance
+from denckring_bench.vigilance import VIGILANCE_WORDS, mint_vigilance, vigilance_rows
 from denckring_bench.vigilance import constants as vigilance_constants
 from denckring_bench.vigilance import word_source as vigilance_word_source
 
@@ -169,6 +171,11 @@ __all__ = [
     "CALL_SEED_RULE",
     "CALL_SEED_RULE_SAMPLED",
     "InstanceRecord",
+    "grade",
+    "next_prompt",
+    "repair_due",
+    "rows_for",
+    "select_rows",
     "call_seed",
     "call_seed_rule",
     "instance_seed",
@@ -249,6 +256,32 @@ def composite_seed(seed: int, k: int, index: int) -> int:
     `composition.mint_composite` derives every draw and component seed from it.
     """
     return random.Random(f"composite:{seed}:{k}:{index}").getrandbits(63)
+
+
+def select_rows(suite: Suite, lang: Lang, ladder: Ladder) -> tuple[list[Row], list[Exclusion]]:
+    """The rows a run of `suite` in `lang` (on `ladder`, for lipograms) plans from, and the
+    pool's exclusions: `run_command` selects with it, and `rows_for` re-selects a stored run's
+    with the same code (ruling R185)."""
+    if suite == "transforms":
+        return transform_rows(lang)
+    if suite == "lipograms":
+        return lipogram_rows(lang, ladder)
+    if suite == "chronogram":
+        return chronogram_rows(lang)
+    if suite == "vigilance":
+        return vigilance_rows(lang)
+    if suite == "turns":
+        return turns_rows(lang)
+    if suite == "positions":
+        return positions_rows(lang)
+    return mintable_pool(lang)
+
+
+def rows_for(manifest: Manifest) -> list[Row]:
+    """The rows `run_command` selects for the run `manifest` records: its suite, language and
+    ladder (`select_rows`); its level and `compose` choose from these rows in `plan_instances`."""
+    suite: Suite = manifest.suite or "constraints"
+    return select_rows(suite, manifest.lang, manifest.lipogram_ladder or "size")[0]
 
 
 @overload
@@ -435,11 +468,11 @@ Attempt = tuple[
 
 
 def task_parts(task: Task) -> list[Instance]:
-    """The instances `_grade` checks, in order: the task itself, or a composite's components."""
+    """The instances `grade` checks, in order: the task itself, or a composite's components."""
     return list(task.components) if isinstance(task, Composite) else [task]
 
 
-def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
+def grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
     """`text` checked by the row's checker, or by every component's in component order, and
     measured against the task's floor."""
     parts = task_parts(task)
@@ -493,7 +526,7 @@ def _graded_attempt(task: Task, turn: Turn | None, error: str | None) -> Attempt
         completion = turn.completion
         extraction = extract(completion.text, stop_reason=completion.stop_reason)
         if extraction.status in ("fenced", "bare") and extraction.text is not None:
-            reports, length = _grade(task, extraction.text)
+            reports, length = grade(task, extraction.text)
     return turn, error, extraction, reports, length
 
 
@@ -525,6 +558,32 @@ def _stored(task: Task, reports: list[Report] | None) -> _Stored:
     return (None, reports) if isinstance(task, Composite) else (reports[0], None)
 
 
+def repair_due(attempt: Attempt) -> bool:
+    """Whether a repair round follows `attempt` (spec D5): a scored answer the bench failed, or
+    an `empty` or `ambiguous` one not cut off at `max_tokens` (R44); not a passed answer, a
+    `refused` one or a failed call."""
+    turn, _, extraction, reports, length = attempt
+    if reports is not None:
+        return not passed(reports, length)
+    return (
+        extraction is not None
+        and extraction.status in FORMAT_REPAIR_STATUSES
+        and turn is not None
+        and turn.completion.stop_reason != "max_tokens"  # R44: not a format fault
+    )
+
+
+def next_prompt(task: Task, attempt: Attempt, mode: FeedbackMode) -> str:
+    """The prompt `_chain` sends after `attempt` when a repair is due (`repair_due`): score
+    feedback in `mode` for a scored answer, the format message for an unextracted one."""
+    _, _, extraction, reports, length = attempt
+    if reports is not None:
+        return _feedback(task, reports, length, mode)
+    if extraction is None:
+        raise ValueError("no repair follows a failed call")
+    return render_format_feedback(extraction.status, task.lang)
+
+
 Chain = tuple[str, Attempt, list[RepairAttempt]]
 
 
@@ -545,29 +604,17 @@ def _chain(
         first = _attempt(task, model, [], prompt, params, sample)
     else:
         first = _replayed(task, model, prompt, source)
-    turn, _, extraction, reports, length = first
+    turn = first[0]
     history = [] if turn is None else [turn]
     repairs: list[RepairAttempt] = []
-    last, last_length, last_extraction, last_turn = reports, length, extraction, turn
+    last = first
     while len(repairs) < repair_rounds:
-        if last is not None:
-            if passed(last, last_length):
-                break
-            feedback = _feedback(task, last, last_length, feedback_mode)
-        elif (
-            last_extraction is not None
-            and last_extraction.status in FORMAT_REPAIR_STATUSES
-            and last_turn is not None
-            and last_turn.completion.stop_reason != "max_tokens"  # R44: not a format fault
-        ):
-            feedback = render_format_feedback(last_extraction.status, task.lang)
-        else:  # refused, or the model call raised
+        if not repair_due(last):  # passed, refused, or the model call raised
             break
-        r_turn, r_error, r_extraction, last, last_length = _attempt(
-            task, model, history, feedback, params, sample
-        )
-        last_extraction, last_turn = r_extraction, r_turn
-        report, parts = _stored(task, last)
+        feedback = next_prompt(task, last, feedback_mode)
+        last = _attempt(task, model, history, feedback, params, sample)
+        r_turn, r_error, r_extraction, r_reports, last_length = last
+        report, parts = _stored(task, r_reports)
         repairs.append(
             RepairAttempt(
                 prompt=feedback,
