@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from denckring_bench.cli import app
 from denckring_bench.composition import Composite
-from denckring_bench.manifest import Aggregates, FirstAnswers, RunResult
+from denckring_bench.manifest import Aggregates, FirstAnswers, Manifest, RunResult
 from denckring_bench.mint import Instance
 from denckring_bench.pooling import (
     MODEL_FIELDS,
@@ -432,3 +432,35 @@ def test_the_pooled_keys_are_written_by_report(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     (suite,) = json.loads(out.read_text())["pooled"]
     assert len(suite["unit_keys"]) == len(suite["units"]) == len(suite["unit_rows"])
+
+
+PRE_REPAIR = Path(__file__).parent / "data" / "pre-repair-result.json"
+
+#: The pre-D17 formula; must never change.
+OLD_FINGERPRINT = "11f99d577da3cefe"
+
+
+def _manifest(**update: Any) -> Manifest:
+    base = RunResult.load(PRE_REPAIR).manifest
+    return base.model_copy(update=update)
+
+
+def test_the_package_version_leaves_a_new_fingerprint_alone() -> None:
+    a = _manifest(checker_versions={"lipogram": 1})
+    prov = dict(a.denckring_provenance or {}) | {"denckring": "9.9.9"}
+    b = a.model_copy(update={"denckring_provenance": prov})
+    assert fingerprint(a) == fingerprint(b)
+
+
+def test_a_checker_version_moves_the_fingerprint() -> None:
+    a = _manifest(checker_versions={"lipogram": 1})
+    b = _manifest(checker_versions={"lipogram": 2})
+    assert fingerprint(a) != fingerprint(b)
+
+
+def test_an_old_manifest_keeps_its_old_fingerprint() -> None:
+    old = _manifest()
+    assert old.checker_versions is None
+    assert fingerprint(old) == OLD_FINGERPRINT
+    prov = dict(old.denckring_provenance or {}) | {"denckring": "9.9.9"}
+    assert fingerprint(old.model_copy(update={"denckring_provenance": prov})) != OLD_FINGERPRINT

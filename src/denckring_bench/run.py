@@ -434,10 +434,15 @@ Attempt = tuple[
 ]
 
 
+def task_parts(task: Task) -> list[Instance]:
+    """The instances `_grade` checks, in order: the task itself, or a composite's components."""
+    return list(task.components) if isinstance(task, Composite) else [task]
+
+
 def _grade(task: Task, text: str) -> tuple[list[Report], LengthVerdict | None]:
     """`text` checked by the row's checker, or by every component's in component order, and
     measured against the task's floor."""
-    parts = task.components if isinstance(task, Composite) else (task,)
+    parts = task_parts(task)
     reports = [check(p.procedure_id, text, lang=p.lang, **p.params) for p in parts]
     return reports, length_verdict(text, floor_of(task), task.lang, ceiling_of(task))
 
@@ -869,6 +874,10 @@ def run(
     check_plan(plan, suite, ladder, kinds)
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
+    # Lazy: `checkers` imports `task_parts` from this module.
+    from denckring_bench.checkers import checker_versions
+
+    versions = checker_versions(plan)
     upstream = upstream_source()
     bench = bench_source()
     composed = compose if compose != 1 else None
@@ -909,6 +918,7 @@ def run(
         return Manifest(
             bench_version=__version__,
             denckring_provenance=provenance,
+            checker_versions=versions,
             model_id=model.id,
             backend=model.backend,
             sampling=params,

@@ -16,7 +16,8 @@ repeat); the interval is then Wilson's over the units with their sum as the succ
 Each pooled suite also carries a `fingerprint`: its manifest less the per-run and the
 model-specific fields (`MODEL_FIELDS`, `MODEL_NESTED`), hashed. Two models' results of one label
 compare only under one fingerprint (the headline, R156-R158); a manifest field added later is
-suite-defining unless it is listed here.
+suite-defining unless it is listed here. A manifest with `checker_versions` (R183) also leaves out
+`RECORD_FIELDS` (package versions): the checker versions pin what decides a verdict instead.
 """
 
 import hashlib
@@ -79,6 +80,11 @@ MODEL_FIELDS: frozenset[str] = frozenset(
 #: Manifest fields that say how precisely a suite was measured, not what it is: `fingerprint`
 #: leaves them out, while seeds still pool only when they match (`_check`). `samples` (R180).
 PRECISION_FIELDS: frozenset[str] = frozenset({"samples"})
+
+#: Manifest fields that record what was installed, not what decides a verdict: a manifest with
+#: `checker_versions` (D17, R183) pins each row's checker version instead, so `fingerprint`
+#: leaves these out. A manifest without it keeps its pre-D17 fingerprint.
+RECORD_FIELDS: frozenset[str] = frozenset({"denckring_provenance"})
 
 #: The model-specific values nested in a manifest field otherwise suite-defining: a replay's
 #: source run is the replaying model's own, and whether its thinking was dropped is its
@@ -322,8 +328,12 @@ def _comparable(manifest: Manifest) -> dict[str, Any]:
 def fingerprint(manifest: Manifest) -> str:
     """The suite definition `manifest` ran: the first 16 hex digits of the SHA-256 of its
     canonical JSON less the per-run fields, the model's (`MODEL_FIELDS`, `MODEL_NESTED`) and
-    the precision's (`PRECISION_FIELDS`)."""
+    the precision's (`PRECISION_FIELDS`). A manifest with `checker_versions` (R183) also leaves
+    out `RECORD_FIELDS`, the package versions its checker versions replace; one without keeps
+    the formula it had."""
     left_out = MODEL_FIELDS | PRECISION_FIELDS
+    if manifest.checker_versions is not None:
+        left_out |= RECORD_FIELDS
     data = {k: v for k, v in _comparable(manifest).items() if k not in left_out}
     for field, nested in MODEL_NESTED.items():
         if isinstance(data.get(field), dict):

@@ -563,7 +563,7 @@ SINGLE_ROW_MANIFEST_KEYS = {
     "seed", "n", "lang", "origin", "level", "word_floor", "levels_version",
     "prompt_template_version", "repair_rounds", "feedback_template_version", "word_source",
     "limit", "started_at", "finished_at", "python_version", "upstream_source", "bench_source",
-    "taxonomy_version",
+    "taxonomy_version", "checker_versions",
 }  # fmt: skip
 SINGLE_ROW_AGGREGATE_KEYS = {
     "instances", "scored", "extraction", "error", "extraction_failure_rate", "refusal_rate",

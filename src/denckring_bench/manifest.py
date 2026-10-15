@@ -389,6 +389,10 @@ class Manifest(BaseModel):
     #: `Report.provenance` less its per-check fields, identical across every scored record;
     #: `None` if nothing was scored (`run` then falls back to `provenance_of` an empty check).
     denckring_provenance: dict[str, Any] | None
+    #: Every planned row's `checker_version`, and its delegates' (R183); the fingerprint pins
+    #: these instead of package versions. `None`, and omitted from the JSON, for results
+    #: written before D17, whose fingerprint keeps its old formula.
+    checker_versions: dict[str, int] | None = None
     model_id: str
     #: Which kind of model answered (`anthropic`, `ollama` or `fake`) and, for a local model,
     #: the server version, weights digest, family, size, quantisation, `think` and `num_ctx`;
@@ -685,6 +689,7 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "positions_template_version",
     "positions_constants",
     "samples",
+    "checker_versions",
 )
 
 
