@@ -285,3 +285,99 @@ def test_a_differing_suite_definition_is_refused(tmp_path: Path, suite: str) -> 
     result = _cli("rescore", str(src), "--out", str(tmp_path / "out.json"))
     assert result.exit_code == 2 and f"manifest: {field} " in result.stderr
     assert not (tmp_path / "out.json").exists()
+
+
+def test_a_differing_word_source_digest_is_refused(tmp_path: Path) -> None:
+    """A constraints suite records its lexicon only in `word_source` (no `*_constants`): from
+    R184's digest form on, it is compared like any suite field (final review I1)."""
+    src = _fake_run(tmp_path, "--n", "1")
+    data = json.loads(src.read_text(encoding="utf-8"))
+    stored = data["manifest"]["word_source"]
+    assert stored.startswith("graded_words:sha256=")
+    head, digest = stored.split("=", 1)
+    data["manifest"]["word_source"] = f"{head}={'1' if digest[0] == '0' else '0'}{digest[1:]}"
+    src.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    result = _cli("rescore", str(src), "--out", str(tmp_path / "out.json"))
+    assert result.exit_code == 2 and "manifest: word_source " in result.stderr
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_a_legacy_word_source_is_not_compared(tmp_path: Path) -> None:
+    """A pre-R184 run's `word_source` names a release (`==`); its new form is expected."""
+    src = _fake_run(tmp_path, "--n", "1")
+    data = json.loads(src.read_text(encoding="utf-8"))
+    tail = data["manifest"]["word_source"].split(":", 2)[2]
+    data["manifest"]["word_source"] = f"denckring-en-data==0.4.0:{tail}"
+    src.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    out = tmp_path / "out.json"
+    result = _cli("rescore", str(src), "--out", str(out))
+    assert result.exit_code == 0, result.output
+    assert RunResult.load(out).manifest.word_source != data["manifest"]["word_source"]
+
+
+def test_an_instance_that_no_longer_renders_is_refused_and_listed(tmp_path: Path) -> None:
+    """A stored positions target that is not its drawn words: rendering raises, which is a
+    listed move, not a traceback (final review I3)."""
+    src = _fake_run(tmp_path, "--n", "1", "--suite", "positions")
+
+    def retarget(record: dict[str, Any]) -> None:
+        params = record["instance"]["params"]
+        params["target"] = "z" * len(params["target"])  # a valid rung, but not drawn words
+
+    _edit(src, retarget)
+    result = _cli("rescore", str(src), "--out", str(tmp_path / "out.json"))
+    assert result.exit_code == 2, result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+    assert "round 0: prompt" in result.stderr and "<error: " in result.stderr
+    assert "nothing written" in result.stderr
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_a_remaining_value_error_is_reported_not_raised(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _fake_run(tmp_path, *FEW)
+
+    def broken(result: RunResult, source: Path) -> RunResult:
+        raise ValueError("something unforeseen")
+
+    monkeypatch.setattr("denckring_bench.rescore.rescore_run", broken)
+    result = _cli("rescore", str(src), "--out", str(tmp_path / "out.json"))
+    assert result.exit_code == 2
+    assert "error: " in result.stderr and "something unforeseen" in result.stderr
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_a_regrading_error_is_a_move() -> None:
+    """A re-check that raises (`ValueError`, denckring's `InvalidParams`) is a `reports` move."""
+    from denckring import InvalidParams
+
+    from denckring_bench.rescore import _checked
+
+    moves: list[Any] = []
+
+    def raises() -> Any:
+        raise InvalidParams("x", "bad parameter")
+
+    assert _checked("#0 x round 0", "reports", 1, moves, raises) is None
+    assert [(m.field, m.after) for m in moves] == [
+        ("reports", "<error: Invalid parameters for procedure 'x': bad parameter>")
+    ]
+
+
+def test_installed_record_metadata_is_taken_and_noted(tmp_path: Path) -> None:
+    """`row_external_proof` (and `family`) come from the installed pool: a change is printed
+    and counted, not refused (R185, amended 2026-10-15)."""
+    src = _fake_run(tmp_path, "--n", "1")
+    data = json.loads(src.read_text(encoding="utf-8"))
+    first = data["records"][0]
+    installed = first["row_external_proof"]
+    first["row_external_proof"] = not installed
+    src.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    out = tmp_path / "out.json"
+    result = _cli("rescore", str(src), "--out", str(out))
+    assert result.exit_code == 0, result.output
+    pid = first["instance"]["procedure_id"]
+    assert f"note: #0 {pid} row_external_proof {not installed} -> {installed}" in result.stdout
+    assert "1 record note" in result.stdout
+    assert RunResult.load(out).records[0].row_external_proof is installed

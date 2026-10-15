@@ -695,7 +695,7 @@ def rescore(
         typer.echo(f"error: cannot load {path}: {error}", err=True)
         raise typer.Exit(2) from error
     try:
-        result = rescoring.rescore(source, path)
+        result, notes = rescoring.rescore_run(source, path)
     except rescoring.RescoreRefused as refused:
         for move in refused.moves:
             typer.echo(f"{move.where}: {move.field} {move.before!r} -> {move.after!r}", err=True)
@@ -711,8 +711,16 @@ def rescore(
     ) as error:
         typer.echo(f"error: cannot rescore {path}: {error}; nothing written", err=True)
         raise typer.Exit(2) from error
+    except ValueError as error:
+        # Anything else the re-check raised: reported, never a traceback.
+        typer.echo(f"error: cannot rescore {path}: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
     result.write(out)
-    typer.echo(f"rescored {path} -> {out}: {len(result.records)} records, nothing moved")
+    # Record fields taken from the installed pool: informational, not moves (R185, amended).
+    for note in notes:
+        typer.echo(f"note: {note.where} {note.field} {note.before} -> {note.after}")
+    count = f"{len(notes)} record note{'' if len(notes) == 1 else 's'}"
+    typer.echo(f"rescored {path} -> {out}: {len(result.records)} records, nothing moved, {count}")
 
 
 def _connect_ollama(

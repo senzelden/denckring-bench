@@ -11,11 +11,11 @@ another run's, graded under that run's manifest, so it refuses as `RescoreUnsupp
 
 import hashlib
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple, TypeVar
 
-from denckring import Report
+from denckring import InvalidParams, Report
 from pydantic import BaseModel, ConfigDict
 
 from denckring_bench.checkers import checker_versions
@@ -47,6 +47,7 @@ from denckring_bench.run import (
     rows_for,
     suite_fields,
 )
+from denckring_bench.tiers import Row
 from denckring_bench.turns import is_conversation, turn_instance
 from denckring_bench.upstream import bench_source, upstream_source
 
@@ -61,6 +62,19 @@ class Move(BaseModel):
     field: str
     before: Any
     after: Any
+
+
+class Note(Move):
+    """A record field the installed pool decides and no verdict reads (`row_external_proof`,
+    `family`), taken from the installed pool: printed, never refused (R185, amended
+    2026-10-15)."""
+
+
+class Rescored(NamedTuple):
+    """A re-scored run and the record fields it took from the installed pool."""
+
+    result: RunResult
+    notes: list[Note]
 
 
 class RescoreRefused(ValueError):
@@ -106,10 +120,20 @@ def _name(record: InstanceRecord, index: int) -> str:
     return f"#{index} {_instance_name(record.instance)}"
 
 
-#: `suite_fields` keys rescore records afresh without comparing: what R183 and R184 change on
-#: purpose (`word_source`'s old string form is expected to differ) and what records the
-#: installation (controller ruling on R185).
-_NOT_COMPARED = frozenset({"word_source", "bench_version"})
+#: `suite_fields` keys rescore records afresh without comparing: what records the installation
+#: (controller ruling on R185). `word_source` is also exempt, but only in its pre-R184 form
+#: (`_legacy_word_source`); its digest form is compared like any suite field.
+_NOT_COMPARED = frozenset({"bench_version"})
+
+#: What a failed re-render or re-check raises: the bench's own refusals and denckring's.
+_ERRORS = (ValueError, InvalidParams)
+
+
+def _legacy_word_source(key: str, value: Any) -> bool:
+    """A pre-R184 `word_source`, naming a release (`denckring-en-data==0.4.0:...`): R184
+    changes it on purpose, so it is not compared. A constraints suite records its lexicon only
+    in `word_source`, so the digest form (`graded_words:sha256=...`) must be."""
+    return key == "word_source" and isinstance(value, str) and "==" in value
 
 
 def _manifest_moves(manifest: Manifest, settings: dict[str, Any]) -> list[Move]:
@@ -123,7 +147,9 @@ def _manifest_moves(manifest: Manifest, settings: dict[str, Any]) -> list[Move]:
     return [
         Move(where="manifest", field=key, before=stored[key], after=value)
         for key, value in settings.items()
-        if key not in _NOT_COMPARED and stored[key] != value
+        if key not in _NOT_COMPARED
+        and not _legacy_word_source(key, stored[key])
+        and stored[key] != value
     ]
 
 
@@ -183,8 +209,27 @@ def _verdict_moves(where: str, step: _Step, graded: _Graded) -> list[Move]:
     return moves
 
 
-def _regrade(where: str, task: Task, step: _Step, moves: list[Move]) -> _Graded:
-    """`step`'s answer extracted and checked again, its differences appended to `moves`."""
+def _error(error: Exception) -> str:
+    return f"<error: {error}>"
+
+
+_T = TypeVar("_T")
+
+
+def _checked(
+    where: str, field: str, before: Any, moves: list[Move], compute: Callable[[], _T]
+) -> _T | None:
+    """`compute()`, or `None` with a move whose `after` names the error it raised."""
+    try:
+        return compute()
+    except _ERRORS as error:
+        moves.append(Move(where=where, field=field, before=before, after=_error(error)))
+        return None
+
+
+def _regrade(where: str, task: Task, step: _Step, moves: list[Move]) -> _Graded | None:
+    """`step`'s answer extracted and checked again, its differences appended to `moves`;
+    `None` if the check raised (a `reports` move names the error)."""
     completion, extraction = step.completion, step.extraction
     if completion is not None:
         fresh = extract(completion.text, stop_reason=completion.stop_reason)
@@ -194,13 +239,25 @@ def _regrade(where: str, task: Task, step: _Step, moves: list[Move]) -> _Graded:
             moves.append(Move(where=where, field="extraction", before=before, after=after))
     graded: _Graded = (None, None)
     if extraction is not None and extraction.status in ("fenced", "bare"):
-        assert extraction.text is not None  # a fenced or bare extraction's
-        graded = grade(task, extraction.text)
+        text = extraction.text
+        assert text is not None  # a fenced or bare extraction's
+        stored = _stored_reports(step)
+        count = None if stored is None else len(stored)
+        checked = _checked(where, "reports", count, moves, lambda: grade(task, text))
+        if checked is None:
+            return None
+        graded = checked
     moves += _verdict_moves(where, step, graded)
     return graded
 
 
-def _prompt_move(where: str, stored: str, expected: str | None) -> list[Move]:
+def _prompt_moves(where: str, stored: str, render: Callable[[], str | None]) -> list[Move]:
+    """The stored prompt against the one `render` gives; a render that raises is a move whose
+    `after` names the error."""
+    try:
+        expected = render()
+    except _ERRORS as error:
+        return [Move(where=where, field="prompt", before=stored, after=_error(error))]
     if stored == expected:
         return []
     return [Move(where=where, field="prompt", before=stored, after=expected)]
@@ -216,16 +273,24 @@ def _chain_steps(
     where: str, task: Task, record: InstanceRecord, mode: FeedbackMode, moves: list[Move]
 ) -> list[_Graded]:
     """A record's first answer and its repairs: each repair's prompt rendered from the
-    re-checked attempt before it, as `run`'s chain renders it."""
-    moves += _prompt_move(f"{where} round 0", record.prompt, render_prompt(task))
+    re-checked attempt before it, as `run`'s chain renders it. A repair after a check that
+    raised is not re-rendered: there is no re-checked attempt to render it from, and the
+    error is already a move."""
+    moves += _prompt_moves(f"{where} round 0", record.prompt, lambda: render_prompt(task))
     previous: _Step = record
-    graded = [_regrade(f"{where} round 0", task, record, moves)]
+    last = _regrade(f"{where} round 0", task, record, moves)
+    graded = [last or (None, None)]
     for number, repair in enumerate(record.repairs, start=1):
         at = f"{where} repair {number}"
-        attempt = _as_attempt(previous, graded[-1])
-        expected = next_prompt(task, attempt, mode) if repair_due(attempt) else None
-        moves += _prompt_move(at, repair.prompt, expected)
-        graded.append(_regrade(at, task, repair, moves))
+        if last is not None:
+            attempt = _as_attempt(previous, last)
+
+            def render(attempt: Attempt = attempt) -> str | None:
+                return next_prompt(task, attempt, mode) if repair_due(attempt) else None
+
+            moves += _prompt_moves(at, repair.prompt, render)
+        last = _regrade(at, task, repair, moves)
+        graded.append(last or (None, None))
         previous = repair
     return graded
 
@@ -239,8 +304,12 @@ def _turn_steps(
     for number, step in enumerate(steps, start=1):
         at = f"{where} round 0" if number == 1 else f"{where} turn {number}"
         task = turn_instance(conversation, number)
-        moves += _prompt_move(at, step.prompt, render_prompt(task))
-        graded.append(_regrade(at, task, step, moves))
+
+        def render(task: Instance = task) -> str:
+            return render_prompt(task)
+
+        moves += _prompt_moves(at, step.prompt, render)
+        graded.append(_regrade(at, task, step, moves) or (None, None))
     return graded
 
 
@@ -253,10 +322,38 @@ def _stored(task: Task, graded: _Graded) -> dict[str, Any]:
     return {"report": reports[0], "component_reports": None, "length": length}
 
 
-def _rebuilt(record: InstanceRecord, graded: list[_Graded], external: bool) -> InstanceRecord:
-    """`record` with its re-checked reports and the installed pool's proof flag."""
+def _installed(record: InstanceRecord, rows: dict[str, Row]) -> dict[str, Any]:
+    """The record fields the installed pool decides and no verdict reads: the row's external
+    proof and family (a composite's proof is its constructed witness, `False`, and its family
+    its components'). A row the installed pool lacks keeps the stored values. `row_shape` and
+    `level_proof` are not refreshed: they come from `data/levels.toml` and the bench's suite
+    rules, so they cannot differ while `levels_version` (compared) and the instance match."""
     task = record.instance
-    update: dict[str, Any] = {**_stored(task, graded[0]), "row_external_proof": external}
+    if isinstance(task, Composite):
+        if not all(pid in rows for pid in task.procedure_ids):
+            return {}
+        return {"family": "+".join(sorted({rows[pid].family for pid in task.procedure_ids}))}
+    row = rows.get(task.procedure_id)
+    if row is None:
+        return {}
+    return {"row_external_proof": row.external_proof, "family": row.family}
+
+
+def _notes(where: str, record: InstanceRecord, installed: dict[str, Any]) -> list[Note]:
+    stored = dict(record)
+    return [
+        Note(where=where, field=key, before=stored[key], after=value)
+        for key, value in installed.items()
+        if stored[key] != value
+    ]
+
+
+def _rebuilt(
+    record: InstanceRecord, graded: list[_Graded], installed: dict[str, Any]
+) -> InstanceRecord:
+    """`record` with its re-checked reports and the installed pool's record fields."""
+    task = record.instance
+    update: dict[str, Any] = {**_stored(task, graded[0]), **installed}
     if record.later_turns is not None:
         update["later_turns"] = [
             turn.model_copy(update={"report": g[0][0] if g[0] else None, "length": g[1]})
@@ -271,8 +368,15 @@ def _rebuilt(record: InstanceRecord, graded: list[_Graded], external: bool) -> I
 
 
 def rescore(result: RunResult, source: Path) -> RunResult:
-    """`result`, read from `source`, re-checked under the installed versions; raises
-    `RescoreRefused` listing every move, or `RescoreUnsupported`, and writes nothing."""
+    """`result`, read from `source`, re-checked under the installed versions (`rescore_run`,
+    without its notes)."""
+    return rescore_run(result, source).result
+
+
+def rescore_run(result: RunResult, source: Path) -> Rescored:
+    """`result`, read from `source`, re-checked under the installed versions, with each
+    record field taken from the installed pool that changed; raises `RescoreRefused` listing
+    every move, or `RescoreUnsupported`, and writes nothing."""
     m = result.manifest
     if m.first_answers_from is not None:
         raise RescoreUnsupported(
@@ -293,16 +397,16 @@ def rescore(result: RunResult, source: Path) -> RunResult:
         origin=m.origin,
     )
     moves = _manifest_moves(m, settings) + _instance_moves(result, plan)
-    records = []
+    records, notes = [], []
     for index, record in enumerate(result.records):
         where, task = _name(record, index), record.instance
         if isinstance(task, Instance) and is_conversation(task):
             graded = _turn_steps(where, task, record, moves)
         else:
             graded = _chain_steps(where, task, record, m.feedback, moves)
-        row = None if isinstance(task, Composite) else rows.get(task.procedure_id)
-        external = record.row_external_proof if row is None else row.external_proof
-        records.append(_rebuilt(record, graded, external))
+        installed = _installed(record, rows)
+        notes += _notes(where, record, installed)
+        records.append(_rebuilt(record, graded, installed))
     if moves:
         raise RescoreRefused(moves)
     manifest = Manifest.model_validate(
@@ -316,9 +420,10 @@ def rescore(result: RunResult, source: Path) -> RunResult:
             "rescored_from": RescoredFrom(name=source.name, sha256=digest),
         }
     )
-    return RunResult(
+    rescored = RunResult(
         manifest=manifest,
         aggregates=Aggregates.from_records(records, repair_rounds=m.repair_rounds),
         excluded=result.excluded,
         records=records,
     )
+    return Rescored(rescored, notes)

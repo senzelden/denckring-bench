@@ -2156,7 +2156,9 @@ answered), and if any verdict, score or set of violation rules moves it writes n
 every move. Otherwise it writes a new run file: the stored calls, answers and accounting
 unchanged, the recomputed reports, a manifest under the installed versions with
 `checker_versions` (R183), and `rescored_from` (the source file's name and SHA-256). The source
-file is never edited. A re-scored run keeps the source's model, sampling, protocol and seed, so it
+file is never edited. Record fields the installed pool decides and no verdict reads
+(`row_external_proof`, `family`) are taken from the installed pool and each change is printed, not
+refused (amended 2026-10-15). A re-scored run keeps the source's model, sampling, protocol and seed, so it
 pools and complies as the source did; `bench_source` is the re-scoring checkout.
 
 **Headline "4", carried over (R186).** The five headline suites' protocol 1 runs (Sonnet 5.5,
@@ -2179,7 +2181,11 @@ refused for pool order alone (41 instance differences each, a positional shift a
 and carried over after the R185 amendment; all 45 then re-scored with no instance, prompt,
 verdict, score or violation-rule difference, and the lexicon digest (R182) unchanged. `report
 --criterion` on the re-scored runs chose the same five suites with the same per-suite scores as
-on the stored runs; only the fingerprints changed, as R183 intends: chronogram
+on the stored runs. Verdicts and headline scores did not change; the fingerprints did, as R183
+intends, and in the 9 constraints-hard runs five rows (chronogram, double_acrostic,
+pangrammatic_lipogram, sestina, telestich) now have external golden proofs under 0.6.0, so their
+records' `row_external_proof` and the runs' `by_proof` aggregates changed (no `family` changed).
+The fingerprints: chronogram
 `36325c74d124effc`, constraints-hard `81c6e8250ae19e32`, lipograms `7cb42bbb37435cf2`,
 lipograms-length `2467e27e32028998`, vigilance `ef997dda2c8b68cd`. Headline "4" scores: gpt-oss
 0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069 (0.052-0.087), the same as "3".
