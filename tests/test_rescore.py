@@ -238,3 +238,17 @@ def test_a_replayed_run_is_not_supported(tmp_path: Path) -> None:
     result = _cli("rescore", str(replayed), "--out", str(tmp_path / "out.json"))
     assert result.exit_code == 2 and "first_answers_from" in result.stderr
     assert not (tmp_path / "out.json").exists()
+
+
+@pytest.mark.parametrize("suite", ["chronogram", "lipograms"])
+def test_a_differing_suite_definition_is_refused(tmp_path: Path, suite: str) -> None:
+    """The lexicon digest inside a suite's constants: the suite the installed bench defines is
+    not the one the run answered (controller ruling on R185)."""
+    src = _fake_run(tmp_path, "--n", "1", "--suite", suite)
+    field = f"{suite.removesuffix('s')}_constants"
+    data = json.loads(src.read_text(encoding="utf-8"))
+    data["manifest"][field]["lexicon_sha256"]["en"] = "0" * 64
+    src.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    result = _cli("rescore", str(src), "--out", str(tmp_path / "out.json"))
+    assert result.exit_code == 2 and f"manifest: {field} " in result.stderr
+    assert not (tmp_path / "out.json").exists()

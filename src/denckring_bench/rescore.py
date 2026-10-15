@@ -102,6 +102,27 @@ def _name(record: InstanceRecord, index: int) -> str:
     return f"#{index} {name}"
 
 
+#: `suite_fields` keys rescore records afresh without comparing: what R183 and R184 change on
+#: purpose (`word_source`'s old string form is expected to differ) and what records the
+#: installation (controller ruling on R185).
+_NOT_COMPARED = frozenset({"word_source", "bench_version"})
+
+
+def _manifest_moves(manifest: Manifest, settings: dict[str, Any]) -> list[Move]:
+    """Each suite-defining field the installed bench would record otherwise than the source
+    did. `suite_fields` gives a value only where the field defines this run's suite, so a
+    field the source predates (`None` against a value) is a difference; the one exception is
+    `ladder`, which the manifest itself reads as `size` when unset (`lipogram_ladder`)."""
+    stored = dict(manifest)
+    if manifest.suite == "lipograms":
+        stored["ladder"] = manifest.lipogram_ladder
+    return [
+        Move(where="manifest", field=key, before=stored[key], after=value)
+        for key, value in settings.items()
+        if key not in _NOT_COMPARED and stored[key] != value
+    ]
+
+
 def _instance_moves(result: RunResult, plan: Sequence[Task]) -> list[Move]:
     """Each record against the re-minted plan, in order, every instance's samples adjacent."""
     k = result.manifest.samples or 1
@@ -253,7 +274,17 @@ def rescore(result: RunResult, source: Path) -> RunResult:
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     rows = {row.procedure_id: row for row in rows_for(m)}
     plan = _plan(m)
-    moves = _instance_moves(result, plan)
+    settings = suite_fields(
+        suite=m.suite or "constraints",
+        lang=m.lang,
+        level=m.level,
+        ladder=m.lipogram_ladder or "size",
+        compose=m.compose or 1,
+        repair_rounds=m.repair_rounds,
+        feedback=m.feedback,
+        origin=m.origin,
+    )
+    moves = _manifest_moves(m, settings) + _instance_moves(result, plan)
     records = []
     for index, record in enumerate(result.records):
         where, task = _name(record, index), record.instance
@@ -266,16 +297,6 @@ def rescore(result: RunResult, source: Path) -> RunResult:
         records.append(_rebuilt(record, graded, external))
     if moves:
         raise RescoreRefused(moves)
-    settings = suite_fields(
-        suite=m.suite or "constraints",
-        lang=m.lang,
-        level=m.level,
-        ladder=m.lipogram_ladder or "size",
-        compose=m.compose or 1,
-        repair_rounds=m.repair_rounds,
-        feedback=m.feedback,
-        origin=m.origin,
-    )
     manifest = Manifest.model_validate(
         {
             **dict(m),
