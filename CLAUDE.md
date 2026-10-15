@@ -97,6 +97,8 @@ outside the fingerprint (precision, not task) and seeds pool only at one K.
 Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
 moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
 reporting across the pin.
+Results under 0.6.0 are comparable with 0.4.0 results where `rescore` finds no move (R185), and
+headline "4" is the protocol 1 set carried over (R186).
 
 ## Upstream internals in use
 
@@ -116,9 +118,9 @@ The bench reads each parameter's role from its published schema (`x-denckring-ro
 `describe(...).params`, `templates.param_roles`): `inferred` marks a parameter the checker reads
 off the text when unset (`composition.inferred_params`), and `policy` and `apply_only`
 (`templates.EXCUSING_ROLES`, ruling R143) excuse an unstated parameter from a template; every
-other unstated parameter needs a reason in `prompt_omissions.toml`. The role vocabulary is not
-under upstream's promise (the `Description` that carries it is), so re-check both against each
-release. The bench no longer reads meaning into a `None` default. `LanguagePack.nouns()` (the N+7
+other unstated parameter needs a reason in `prompt_omissions.toml`. Since 0.5.0 the role vocabulary
+(`PARAMETER_ROLES`) is promised not to lose or rename a role, but new roles may be added: re-check
+for new roles against each release. The bench no longer reads meaning into a `None` default. `LanguagePack.nouns()` (the N+7
 dictionary, `transforms.py`) and `meta.languages` and `meta.requires` (`transforms.transform_rows`)
 are on promised surfaces (the `LanguagePack` protocol, `Meta`). Beyond those it relies on behaviour
 no API promises: `Procedure.params_model()` field defaults (ruling R28's "left at its default")

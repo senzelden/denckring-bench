@@ -69,6 +69,19 @@ HISTORY: dict[str, dict[str, Any]] = {
         },
         "reference_models": ["claude-sonnet-5-5", "gemma4:e4b-it-q4_K_M", "gpt-oss:20b"],
     },
+    "4": {
+        "version": "4",
+        "provisional": False,
+        "protocol": "1",
+        "suites": {
+            "chronogram": "36325c74d124effc",
+            "constraints-hard": "81c6e8250ae19e32",
+            "lipograms": "7cb42bbb37435cf2",
+            "lipograms-length": "2467e27e32028998",
+            "vigilance": "ef997dda2c8b68cd",
+        },
+        "reference_models": ["claude-sonnet-5-5", "gemma4:e4b-it-q4_K_M", "gpt-oss:20b"],
+    },
 }
 
 #: Version "0": chosen nothing, so `report` scores nobody.

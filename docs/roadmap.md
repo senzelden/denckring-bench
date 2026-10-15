@@ -7,11 +7,12 @@ dated plan in `docs/plans/` when work starts.
 
 ## Where things stand
 
-Bench `main` pins `denckring[en]==0.4.0` (V8). Every validation run planned on 0.4.0 is done, paid
+Branch `denckring-060` pins `denckring[en]==0.6.0` (`main` is on 0.4.0, V8); headline "4" carries the protocol 1 runs over (R186). Every validation run planned on 0.4.0 is done, paid
 and local, and is recorded in the spec (D11 "Validation, paid", D12 "Validation, local on 0.4.0"
 and "two more local models"). Raw results are in `runs/` (git-ignored; see "Operations").
 
-pass@1, with pass@1 strict in brackets where it differs. Seed 1 throughout.
+pass@1, with pass@1 strict in brackets where it differs. Seed 1 throughout. Results are from
+0.4.0 (0.3.1 where marked) and carry to 0.6.0 where `rescore` finds no move (R185).
 
 | Suite (instances) | Sonnet 5.5 | Opus | gpt-oss 20b | gemma4 e4b | Teuken 7b |
 |---|---|---|---|---|---|
@@ -83,7 +84,7 @@ Findings worth carrying forward, all on one seed and so provisional:
 ## Next, from 2026-10-15 (the user's decisions)
 
 `denckring` 0.6.0 is the new pin. In order:
-1. **Spec D17 (R182-R187):** bump to 0.6.0; fingerprints on per-row checker versions instead of
+1. **Spec D17 (R182-R187), done 2026-10-15:** bump to 0.6.0; fingerprints on per-row checker versions instead of
    package versions; `rescore` re-checks the stored headline runs, and if no verdict moves,
    headline "4" carries them over without reruns (the first protocol 2 set becomes "5").
 2. **Grow the small suites** (workstream 1) with local reruns, and in parallel **the German

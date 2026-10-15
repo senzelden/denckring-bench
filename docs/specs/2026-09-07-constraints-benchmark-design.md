@@ -2151,7 +2151,7 @@ compares all three with the stored run. Instances are compared as a multiset of 
 (R178), not by position: a run's order is not part of the task, and denckring 0.6.0 reorders the
 pool (its new external golden cases change which rows sort first) without changing a draw
 (amended 2026-10-15). It refuses, writing nothing, if any instance or prompt
-differs (a changed lexicon or pool order shows here: the suite would no longer draw what the run
+differs (a changed lexicon shows here: the suite would no longer draw what the run
 answered), and if any verdict, score or set of violation rules moves it writes nothing and lists
 every move. Otherwise it writes a new run file: the stored calls, answers and accounting
 unchanged, the recomputed reports, a manifest under the installed versions with
@@ -2167,6 +2167,22 @@ models; version "3" is not edited. Any move stops the carry-over and comes back 
 so does a changed lexicon digest (R182): the stored runs answered instances that re-minting under
 0.6.0 would no longer draw, so they do not represent the suite as it is now defined. This
 amends R177: the first set bound to protocol 2 becomes version "5".
+
+**Validation, carry-over (2026-10-15).** The 45 protocol 1 runs of the five headline suites
+(`runs/p1-gemma4-*`, `runs/p1-gptoss-*`, `runs/power-sonnet-*`; seeds 1-3; chronogram,
+constraints-hard, lipograms, lipograms-length, vigilance) were re-scored with `rescore` into
+`runs/rescored-060-final/`; `runs/rescored-060/` holds superseded pre-fix outputs (36 files from
+the code before the R185 multiset amendment) and is not used. Before re-scoring, `report
+--criterion` on the stored runs reproduced headline "3" (gpt-oss 0.527, Sonnet 0.423, gemma4
+0.069), so the pre-D17 fingerprints were unchanged. The 9 constraints-hard runs were first
+refused for pool order alone (41 instance differences each, a positional shift and nothing else)
+and carried over after the R185 amendment; all 45 then re-scored with no instance, prompt,
+verdict, score or violation-rule difference, and the lexicon digest (R182) unchanged. `report
+--criterion` on the re-scored runs chose the same five suites with the same per-suite scores as
+on the stored runs; only the fingerprints changed, as R183 intends: chronogram
+`36325c74d124effc`, constraints-hard `81c6e8250ae19e32`, lipograms `7cb42bbb37435cf2`,
+lipograms-length `2467e27e32028998`, vigilance `ef997dda2c8b68cd`. Headline "4" scores: gpt-oss
+0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069 (0.052-0.087), the same as "3".
 
 **Chronogram's case switch (R187).** `capitals_only` is listed in `prompt_omissions.toml`: it is
 left at its default (off), and the template already states that every numeral letter counts in
