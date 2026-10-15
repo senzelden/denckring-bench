@@ -10,6 +10,7 @@ another run's, graded under that run's manifest, so it refuses as `RescoreUnsupp
 """
 
 import hashlib
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from denckring_bench.manifest import (
 )
 from denckring_bench.mint import Instance
 from denckring_bench.models import Turn
+from denckring_bench.pooling import instance_key
 from denckring_bench.prompts import FeedbackMode, render_prompt
 from denckring_bench.run import (
     Attempt,
@@ -96,10 +98,12 @@ def _plan(manifest: Manifest) -> Sequence[Task]:
     return plan if manifest.limit is None else plan[: manifest.limit]
 
 
+def _instance_name(instance: Instance | Composite) -> str:
+    return instance.name if isinstance(instance, Composite) else instance.procedure_id
+
+
 def _name(record: InstanceRecord, index: int) -> str:
-    instance = record.instance
-    name = instance.name if isinstance(instance, Composite) else instance.procedure_id
-    return f"#{index} {name}"
+    return f"#{index} {_instance_name(record.instance)}"
 
 
 #: `suite_fields` keys rescore records afresh without comparing: what R183 and R184 change on
@@ -124,21 +128,25 @@ def _manifest_moves(manifest: Manifest, settings: dict[str, Any]) -> list[Move]:
 
 
 def _instance_moves(result: RunResult, plan: Sequence[Task]) -> list[Move]:
-    """Each record against the re-minted plan, in order, every instance's samples adjacent."""
+    """The records' instances against the re-minted plan's, each planned instance once per
+    sample, as a multiset of unit keys (R178): a run's order is not part of the task (R185,
+    amended 2026-10-15). Each key whose count differs is a move, as is the record count."""
     k = result.manifest.samples or 1
-    asked = [(task, None if k == 1 else s) for task in plan for s in range(k)]
+    stored = Counter(instance_key(record.instance) for record in result.records)
+    planned = Counter(instance_key(task) for task in plan for _ in range(k))
+    names = {instance_key(r.instance): _instance_name(r.instance) for r in result.records}
+    names.update((instance_key(task), _instance_name(task)) for task in plan)
     moves = []
-    if len(asked) != len(result.records):
+    if len(result.records) != len(plan) * k:
         moves.append(
-            Move(where="run", field="instance", before=len(result.records), after=len(asked))
+            Move(where="run", field="instance", before=len(result.records), after=len(plan) * k)
         )
-    for index, ((task, sample), record) in enumerate(zip(asked, result.records, strict=False)):
-        where = _name(record, index)
-        if record.instance != task:
-            before, after = record.instance.model_dump(mode="json"), task.model_dump(mode="json")
-            moves.append(Move(where=where, field="instance", before=before, after=after))
-        if record.sample != sample:
-            moves.append(Move(where=where, field="sample", before=record.sample, after=sample))
+    for key in sorted(stored.keys() | planned.keys()):
+        if stored[key] != planned[key]:
+            where = f"instance {key} {names[key]}"
+            moves.append(
+                Move(where=where, field="instance", before=stored[key], after=planned[key])
+            )
     return moves
 
 

@@ -30,7 +30,7 @@ from typing import Any, get_args
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from denckring_bench.composition import COMPOSE_SIZES
+from denckring_bench.composition import COMPOSE_SIZES, Composite
 from denckring_bench.levels import LEVELS
 from denckring_bench.manifest import (
     Aggregates,
@@ -134,8 +134,13 @@ def unit_key(record: InstanceRecord) -> str:
     """The unit's stable key (R178): the first 16 hex digits of the SHA-256 of its instance's
     canonical JSON. Two models answering one seed's suite get the same key for the same task,
     so their units pair; the model never enters it."""
+    return instance_key(record.instance)
+
+
+def instance_key(instance: Instance | Composite) -> str:
+    """`unit_key` of a record of `instance`; `rescore` keys a re-minted plan with it (R185)."""
     text = json.dumps(
-        record.instance.model_dump(mode="json"),
+        instance.model_dump(mode="json"),
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,

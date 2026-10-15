@@ -2147,7 +2147,10 @@ words were drawn from and not which release shipped them.
 NEW.json` re-mints the run's plan from its manifest (seed, `n`, level, suite, limit) under the
 installed versions, re-checks every stored answer with the bench's checks (word floors and
 ceilings included), re-renders every prompt the run sent (repair and turn feedback included) and
-compares all three with the stored run. It refuses, writing nothing, if any instance or prompt
+compares all three with the stored run. Instances are compared as a multiset of unit keys
+(R178), not by position: a run's order is not part of the task, and denckring 0.6.0 reorders the
+pool (its new external golden cases change which rows sort first) without changing a draw
+(amended 2026-10-15). It refuses, writing nothing, if any instance or prompt
 differs (a changed lexicon or pool order shows here: the suite would no longer draw what the run
 answered), and if any verdict, score or set of violation rules moves it writes nothing and lists
 every move. Otherwise it writes a new run file: the stored calls, answers and accounting

@@ -117,8 +117,41 @@ def test_a_differing_instance_is_refused(tmp_path: Path) -> None:
     src = _fake_run(tmp_path, "--seed", "1", "--n", "1")  # minted
     _edit_first_instance_param(src)  # what re-minting would no longer draw
     result = _cli("rescore", str(src), "--out", str(tmp_path / "out.json"))
-    assert result.exit_code == 2 and ": instance {" in result.stderr
+    assert result.exit_code == 2
+    # The edited instance is answered but not planned; the planned one is not answered.
+    assert ": instance 1 -> 0" in result.stderr and ": instance 0 -> 1" in result.stderr
     assert not (tmp_path / "out.json").exists()
+
+
+def test_a_run_in_another_order_is_carried_over(tmp_path: Path) -> None:
+    """A run's order is not part of the task (R185, amended): each record intact, reordered."""
+    src = _fake_run(tmp_path, "--seed", "1", "--n", "1")
+    data = json.loads(src.read_text(encoding="utf-8"))
+    data["records"].reverse()
+    src.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    out = tmp_path / "out.json"
+    result = _cli("rescore", str(src), "--out", str(out))
+    assert result.exit_code == 0, result.output
+    new = RunResult.load(out)
+    assert [r.instance for r in new.records] == [r.instance for r in RunResult.load(src).records]
+
+
+def test_a_repeated_instance_counts_each_copy(tmp_path: Path) -> None:
+    """The fixture plan repeats instances: one copy of a repeated one replaced by another whole
+    record leaves every record self-consistent but the multiset of instances different."""
+    src = _fake_run(tmp_path, "--fixture-params")
+    data = json.loads(src.read_text(encoding="utf-8"))
+    records = data["records"]
+    keys = [json.dumps(r["instance"], sort_keys=True) for r in records]
+    repeated = next(i for i, key in enumerate(keys) if keys.count(key) > 1)
+    other = next(i for i, key in enumerate(keys) if key != keys[repeated])
+    records[repeated] = records[other]
+    src.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    with pytest.raises(RescoreRefused) as refused:
+        rescore(RunResult.load(src), src)
+    assert {m.field for m in refused.value.moves} == {"instance"}
+    # One copy short of the repeated instance, one too many of the other.
+    assert sorted(m.after - m.before for m in refused.value.moves) == [-1, 1]
 
 
 def test_every_difference_is_listed(tmp_path: Path) -> None:
