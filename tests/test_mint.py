@@ -11,6 +11,7 @@ from denckring import InvalidParams, Lang, get, pack_provenance
 from denckring_bench import mint as mint_module
 from denckring_bench.mint import (
     Instance,
+    NoLexiconDigest,
     Unmintable,
     from_fixture,
     mint,
@@ -239,6 +240,44 @@ def test_word_source_moves_with_the_lexicon(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(mint_module, "pack_provenance", other)
     assert word_source("en") != before
+
+
+def test_a_lexicon_without_a_digest_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No `graded_words` digest: the word source names nothing, so it refuses, naming the
+    language and R184, not a bare `KeyError` (final review M1)."""
+    real = pack_provenance
+
+    def bare(lang: Lang) -> Any:
+        prov = real(lang)
+        digests = {k: v for k, v in prov.digests.items() if k != "graded_words"}
+        return prov.model_copy(update={"digests": digests})
+
+    monkeypatch.setattr(mint_module, "pack_provenance", bare)
+    with pytest.raises(NoLexiconDigest, match=r"'en'.*R184"):
+        word_source("en")
+
+
+def test_a_minted_run_without_a_lexicon_digest_refuses_before_any_call(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    from typer.testing import CliRunner
+
+    from denckring_bench.cli import app
+
+    real = pack_provenance
+
+    def bare(lang: Lang) -> Any:
+        prov = real(lang)
+        digests = {k: v for k, v in prov.digests.items() if k != "graded_words"}
+        return prov.model_copy(update={"digests": digests})
+
+    monkeypatch.setattr(mint_module, "pack_provenance", bare)
+    out = tmp_path / "run.json"
+    result = CliRunner().invoke(
+        app, ["run", "--fake", "--seed", "1", "--n", "1", "--out", str(out)]
+    )
+    assert isinstance(result.exception, NoLexiconDigest)
+    assert not out.exists() and not out.with_name(out.name + ".jsonl").exists()
 
 
 def from_fixture_renders(procedure_id: str, params: dict[str, Any]) -> bool:

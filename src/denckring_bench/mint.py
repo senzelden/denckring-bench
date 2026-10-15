@@ -25,7 +25,8 @@ medium or hard also carries its word floor.
 
 Words come from upstream's graded English lexicon (`LanguagePack.graded_words()`, SCOWL size
 bands, vendored in the pinned `denckring-en-data`), so a draw is reproducible from the repo and
-its pinned packages; `word_source(lang)` names that source for a run manifest.
+the lexicon it read; `word_source(lang)` names that lexicon by its digest
+(`PackProvenance.digests["graded_words"]`, R184) and the filter, for a run manifest.
 """
 
 import random
@@ -222,6 +223,18 @@ class Unmintable(Exception):
         super().__init__(f"{procedure_id}: cannot mint {param!r}: {reason}")
 
 
+class NoLexiconDigest(ValueError):
+    """The installed pack publishes no `graded_words` digest (`PackProvenance.digests`): a
+    minted run's word source cannot name its lexicon (R184), so it refuses before any call."""
+
+    def __init__(self, lang: Lang) -> None:
+        self.lang = lang
+        super().__init__(
+            f"the {lang!r} pack's provenance has no graded_words digest: a minted run's word "
+            "source names its lexicon by that digest (R184); refusing before any model call"
+        )
+
+
 Sampler = Callable[[random.Random, Lang], Any]
 
 
@@ -295,8 +308,12 @@ LEVEL_WORD_LENGTHS: dict[Level, tuple[int, int]] = {
 
 def lexicon_source(lang: Lang) -> str:
     """The everyday lexicon `lang`'s words come from, by its digest (`PackProvenance.digests`,
-    R184): shared by every word source the bench records, so they cannot drift apart."""
-    return f"graded_words:sha256={pack_provenance(lang).digests['graded_words']}"
+    R184): shared by every word source the bench records, so they cannot drift apart.
+    `NoLexiconDigest` if the pack publishes none."""
+    digest = pack_provenance(lang).digests.get("graded_words")
+    if digest is None:
+        raise NoLexiconDigest(lang)
+    return f"graded_words:sha256={digest}"
 
 
 def word_source(lang: Lang, level: Level = "easy") -> str:
