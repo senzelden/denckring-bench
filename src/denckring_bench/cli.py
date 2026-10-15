@@ -11,6 +11,7 @@ import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
 from denckring_bench import __version__, compare, exclusions, headline, pooling, prices
+from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
 from denckring_bench.fakes import apply_fake, golden_fake, turn_witness_fake, witness_fake
@@ -673,6 +674,45 @@ def run_command(
     result.write(path)
     journal.unlink()
     _summary(result, path)
+
+
+@app.command()
+def rescore(
+    path: Annotated[Path, typer.Argument(help="A result JSON file to re-check.")],
+    out: Annotated[Path, typer.Option(help="Write the re-scored run here (must not exist).")],
+) -> None:
+    """Re-check a stored run under the installed denckring (R185); refuse on any difference."""
+    if out.resolve() == path.resolve():
+        typer.echo(f"error: --out {out} is the source run; it is never written", err=True)
+        raise typer.Exit(2)
+    if out.exists():
+        # It may be a paid run; never overwrite it.
+        typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
+        raise typer.Exit(2)
+    try:
+        source = RunResult.load(path)
+    except (OSError, ValueError) as error:
+        typer.echo(f"error: cannot load {path}: {error}", err=True)
+        raise typer.Exit(2) from error
+    try:
+        result = rescoring.rescore(source, path)
+    except rescoring.RescoreRefused as refused:
+        for move in refused.moves:
+            typer.echo(f"{move.where}: {move.field} {move.before!r} -> {move.after!r}", err=True)
+        typer.echo(f"error: {refused}; nothing written", err=True)
+        raise typer.Exit(2) from refused
+    except (
+        rescoring.RescoreUnsupported,
+        NoComposite,
+        NoLipogramDraw,
+        NoChronogramDraw,
+        NoVigilanceDraw,
+        NoPositionsDraw,
+    ) as error:
+        typer.echo(f"error: cannot rescore {path}: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
+    result.write(out)
+    typer.echo(f"rescored {path} -> {out}: {len(result.records)} records, nothing moved")
 
 
 def _connect_ollama(

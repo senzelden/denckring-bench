@@ -356,6 +356,16 @@ class InstanceRecord(BaseModel):
         return _graded(self.report, self.component_reports)
 
 
+class RescoredFrom(BaseModel):
+    """The run a re-scored run was re-checked from (spec D17, ruling R185)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: The source file's name and the SHA-256 of its bytes.
+    name: str
+    sha256: str
+
+
 class FirstAnswers(BaseModel):
     """Where a replayed run's first answers came from (spec D11 §4, ruling R116)."""
 
@@ -527,6 +537,9 @@ class Manifest(BaseModel):
     #: `None`, and omitted from the JSON, for K = 1 and every result written before it. How
     #: precisely a suite was measured, not what it is (`pooling.PRECISION_FIELDS`).
     samples: int | None = Field(default=None, ge=2)
+    #: The stored run this one re-checked under the installed versions (`rescore`, spec D17,
+    #: ruling R185); `None`, and omitted from the JSON, for a run that called its model.
+    rescored_from: RescoredFrom | None = None
 
     @model_validator(mode="after")
     def _composite_fields_together(self) -> "Manifest":
@@ -690,6 +703,7 @@ _OPTIONAL_MANIFEST_FIELDS = (
     "positions_constants",
     "samples",
     "checker_versions",
+    "rescored_from",
 )
 
 
