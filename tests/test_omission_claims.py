@@ -69,9 +69,9 @@ def test_the_guard_names_a_row_a_suite_draws() -> None:
     """Red-proof: pretend blank_verse is drawn and the entry that says otherwise is named."""
     listed = omissions()
     assert "blank_verse" not in drawn_rows()
-    assert false_claims(listed, drawn_rows() | {"blank_verse"}) == [
-        "rows.blank_verse.feminine_ending: blank_verse"
-    ]
+    named = false_claims(listed, drawn_rows() | {"blank_verse"})
+    assert "rows.blank_verse.feminine_ending: blank_verse" in named
+    assert all(entry.endswith(": blank_verse") for entry in named), named
 
 
 def test_the_claim_phrase_reads_both_wordings() -> None:

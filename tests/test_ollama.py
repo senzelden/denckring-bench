@@ -616,7 +616,10 @@ def test_call_seed_is_the_instances_seed_or_a_stand_in_from_what_defines_it() ->
     params = json.dumps(first.params, sort_keys=True)
     expected = random.Random(f"fixture:{first.procedure_id}:en:{params}").getrandbits(63)
     assert first.seed is None and call_seed(first) == expected
-    assert len({call_seed(i) for i in fixtures}) == len(fixtures)
+    # The seed is a function of (procedure, params), so fixtures that share both (more golden
+    # cases per row since denckring 0.5.0/0.6.0) share a seed; distinct ones never do.
+    distinct = {(i.procedure_id, json.dumps(i.params, sort_keys=True)) for i in fixtures}
+    assert len({call_seed(i) for i in fixtures}) == len(distinct)
 
 
 def _answer_every_prompt(body: dict[str, Any]) -> httpx.Response:

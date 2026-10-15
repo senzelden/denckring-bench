@@ -42,7 +42,9 @@ with `PROMPT_TEMPLATE_VERSION`, as does changing the suite's draw constants
 (`vigilance.constants()`), and appends to `tests/data/vigilance-snapshot.json`'s history.
 If `denckring` is ever pointed at a checkout again, a live run refuses to start without
 `--allow-unreleased-upstream` (ruling R26), and every run records the direct URL, `HEAD` and a
-dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py`).
+dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py`). A suite's
+fingerprint pins each drawn row's `checker_version`, not the package version (R183);
+`denckring-bench rescore` carries results across a pin when nothing moves (R185).
 
 The D11 suites each have their own text, version and snapshot, with an append-only history:
 bump the version and append, never rewrite. Each suite's constants include the everyday
@@ -99,17 +101,16 @@ reporting across the pin.
 ## Upstream internals in use
 
 The bench imports `Lang`, `Meta`, `get`, `all_procedures`, `describe`, `get_pack`, `GoldenCase`,
-`golden_cases` and the error classes (`InvalidParams`, `MissingCapability`, `UnknownLanguage`,
-`UnknownProcedure`) from `denckring` itself (all in `denckring.__all__` as of 0.4.0). Not all of
-that is promised: denckring's README ("What is stable") promises the exported names but lists
-`golden_cases`/`GoldenCase` and `Description.reading` (the clause guard in `tests/test_templates.py`
-reads `reading.units`, no longer `denckring.core.text._CLAUSE_BREAK`) as published, not yet
-promised, and one import is still private: `unmet_requirements` from `denckring.eval.harness`.
-Re-check every published-not-promised and private item against each upstream release before
-bumping the pin (`grep -rn "from denckring\." src tests`). A new
-release may also change a checker the templates were written for: rerun the gate, which runs the
-template guards. `tests/test_omission_claims.py` holds every omission reason that says a row
-"is not drawn" to the pool and the suites' row sources (ruling R147).
+`golden_cases`, `unmet_requirements` and the error classes (`InvalidParams`, `MissingCapability`,
+`UnknownLanguage`, `UnknownProcedure`) from `denckring` itself, all promised as of 0.5.0 (ADR
+0060), as are `Description.reading` and `pack_provenance`'s digests; the bench has no private
+upstream import. The role vocabulary (`PARAMETER_ROLES`) is promised not to lose or rename a
+role, but new roles (0.6.0 has `switch` and `leniency` beside `policy` and `apply_only`) are not
+excused by the template guards until a ruling says so. Re-check the README's "What is stable"
+against each upstream release before bumping the pin (`grep -rn "from denckring\." src tests`).
+A new release may also change a checker the templates were written for: rerun the gate, which
+runs the template guards. `tests/test_omission_claims.py` holds every omission reason that says
+a row "is not drawn" to the pool and the suites' row sources (ruling R147).
 
 The bench reads each parameter's role from its published schema (`x-denckring-role` in
 `describe(...).params`, `templates.param_roles`): `inferred` marks a parameter the checker reads

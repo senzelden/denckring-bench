@@ -131,16 +131,16 @@ wheels = [
 
 [[package]]
 name = "denckring"
-version = "0.4.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "typer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/08/46/0483bc85cadd3cc5c92bac2419adb344e4f11868d2e684ccf2e293ab46cc/denckring-0.4.0.tar.gz", hash = "sha256:5aa1567bb76441cbe56ea40aea380b8d3e22dbbb20c374be542c597e5aadd6c6", size = 1133143, upload-time = "2026-10-05T12:26:23.632Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/4c/5bd7dadf483982103f2a825c621f8a7887e231a16d7d2c6d1a720a2cda63/denckring-0.6.0.tar.gz", hash = "sha256:ea32290b0ad9251a0b57c3de3ac8a0eb85ef592482cc5c212e5f34656226519a", size = 1273485, upload-time = "2026-10-15T10:46:04.317Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/20/25121e28ba6d8e8aad82c50f9bf653fcd58e89c5bc536e250b8a9b5d92f4/denckring-0.4.0-py3-none-any.whl", hash = "sha256:83da0465a3494e9adbd70fcd810db6af3f0949006acb2f6817757d796041393c", size = 587375, upload-time = "2026-10-05T12:26:21.751Z" },
+    { url = "https://files.pythonhosted.org/packages/8f/77/58133229c46e7e987c6d02ad3bfe18fea268ce41ff0a46c19187f6f62846/denckring-0.6.0-py3-none-any.whl", hash = "sha256:9a9513fa9377cebdbaab769bcea2dad2ea87d1790b66c67d595690b8ea9084fe", size = 646926, upload-time = "2026-10-15T10:46:02.434Z" },
 ]
 
 [package.optional-dependencies]
@@ -170,7 +170,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=1.9,<2" },
-    { name = "denckring", extras = ["en"], specifier = "==0.4.0" },
+    { name = "denckring", extras = ["en"], specifier = "==0.6.0" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "typer", specifier = ">=0.12" },
@@ -185,14 +185,14 @@ dev = [
 
 [[package]]
 name = "denckring-en-data"
-version = "0.4.0"
+version = "0.6.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "denckring" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1e/1b/2b5ba7abb2c2eee98469470f420937b0f38b47159d73d14c4c07f8807817/denckring_en_data-0.4.0.tar.gz", hash = "sha256:773c59a74221e32392e594beb404a0872edc1a212795a800756d04ebd533dfc1", size = 5174193, upload-time = "2026-10-05T12:26:20.78Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/21/64/b135419bf484522dbdb1fe69455208c3ffa2e94d7e02d65733d65da8a58c/denckring_en_data-0.6.0.tar.gz", hash = "sha256:377e14066c6aa96b6d041c5072b214d344b0e78c88163d23dad2ae9e1c9ed404", size = 5174513, upload-time = "2026-10-15T10:45:58.175Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/2a/e360c3d791e0ea7cd9e3ef6c94c1d67e9752af338716d2b45ee9dd592fd6/denckring_en_data-0.4.0-py3-none-any.whl", hash = "sha256:5854db0a97e36d36413c010cc2d9ac6a00d4bd05e2ee844cc57d45b320397cc2", size = 5166176, upload-time = "2026-10-05T12:26:18.948Z" },
+    { url = "https://files.pythonhosted.org/packages/70/61/046e60c1907bc72dd2c724f5b364a2e68b714428e6ba23dda213ec049884/denckring_en_data-0.6.0-py3-none-any.whl", hash = "sha256:bc254f74062147ef0ea4b455bbab66448bb86cd1cfd841c60aa1edaaf27a834f", size = 5166558, upload-time = "2026-10-15T10:45:56.229Z" },
 ]
 
 [[package]]

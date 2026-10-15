@@ -144,7 +144,7 @@ def _denckring_imports() -> list[tuple[str, str, str]]:
 
 def test_claude_md_names_the_submodules() -> None:
     named, tests_only = _listed_submodules()
-    assert "denckring.eval.harness" in named, named
+    assert "denckring.eval.harness" not in named, named
     assert tests_only <= named, tests_only
 
 
@@ -154,7 +154,6 @@ def test_public_names_come_from_the_top_level() -> None:
     CLAUDE.md's "Upstream internals in use" names, and one it names "in tests only" appears in
     tests alone."""
     imports = _denckring_imports()
-    assert imports, "the scan found no submodule import at all"
     public = [i for i in imports if i[2] in denckring.__all__]
     assert not public, f"import these from denckring: {public}"
     named, tests_only = _listed_submodules()

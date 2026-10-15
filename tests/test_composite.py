@@ -35,7 +35,7 @@ from denckring_bench.manifest import (
     InstanceRecord,
     Manifest,
     RunResult,
-    _without_estimated,
+    _without_later_keys,
     bench_score,
     passed,
 )
@@ -625,7 +625,21 @@ def test_estimated_is_dropped_from_old_reports_only(tmp_path: Path) -> None:
     report = check("lipogram", "plain words", lang="en", forbidden="e")
     assert report.provenance is not None and report.provenance.schema_version != "1.0"
     assert '"estimated"' in report.model_dump_json()
-    assert _without_estimated(report.model_dump(mode="json")) == report.model_dump(mode="json")
+    assert _without_later_keys(report.model_dump(mode="json")) == report.model_dump(mode="json")
+
+
+def test_checkers_is_dropped_from_pre_1_3_reports_only(tmp_path: Path) -> None:
+    result = RunResult.load(PRE_REPAIR)
+    out = tmp_path / "r.json"
+    result.write(out)
+    assert '"checkers"' not in out.read_text(encoding="utf-8")
+
+
+def test_a_fresh_run_writes_checkers_on_its_reports(few: list[Row], tmp_path: Path) -> None:
+    result = _run(few, witness_fake, 2, "easy")
+    out = tmp_path / "fresh.json"
+    result.write(out)
+    assert '"checkers"' in out.read_text(encoding="utf-8")
 
 
 def test_an_old_result_keeps_its_float_form_when_rewritten(tmp_path: Path) -> None:

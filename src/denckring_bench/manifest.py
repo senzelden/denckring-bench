@@ -1745,8 +1745,10 @@ def _repair_at_k(
 
 #: Provenance fields that are a property of one check, not of the run: `fold_diacritics` is the
 #: policy the procedure applied (a check parameter, and `None` where the procedure compares no
-#: letters), so it differs between rows of one healthy run. It stays on each record's `Report`.
-PER_CHECK_PROVENANCE: tuple[str, ...] = ("fold_diacritics",)
+#: letters), so it differs between rows of one healthy run; `checkers` (schema 1.3, denckring
+#: 0.5.0) maps the checked row and its delegates to their checker versions, so it differs too.
+#: Both stay on each record's `Report`.
+PER_CHECK_PROVENANCE: tuple[str, ...] = ("fold_diacritics", "checkers")
 
 
 def provenance_of(report: Report) -> dict[str, Any] | None:
@@ -1795,20 +1797,50 @@ RECOMPUTED: frozenset[str] = frozenset(
 )
 
 
-#: `Report.estimated` is computed (denckring 0.3.2) and so is dumped for every report, but a
-#: report stamped `schema_version` "1.0" predates it: rewriting such a result must not put a
-#: field into the checker's old verdict that the checker never gave it.
-_HAS_PRE_ESTIMATED_REPORT = re.compile(r'"schema_version": "1\.0"')
+#: Keys a `Report` dump gained at a schema version, dropped again when rewriting a report
+#: stamped with an older version, so an old result rewrites byte for byte. Each entry is the
+#: version the keys appeared at, the path to the dict holding them (from the report; empty is the
+#: report itself) and the keys. `estimated` is computed (denckring 0.3.2) and so is dumped for
+#: every report, but a "1.0" report predates it; `checkers` is the per-row checker versions
+#: (denckring 0.5.0, ADR 0061); a pack's `digests` came with it (ADR 0060 D4).
+_ADDED_AT: tuple[tuple[tuple[int, int], tuple[str, ...], tuple[str, ...]], ...] = (
+    ((1, 1), (), ("estimated",)),  # denckring 0.3.2
+    ((1, 3), ("provenance",), ("checkers",)),  # denckring 0.5.0, ADR 0061
+    ((1, 3), ("provenance", "pack"), ("digests",)),  # denckring 0.5.0, ADR 0060 D4
+)
+
+#: A written result holding a report stamped before the newest `_ADDED_AT` version.
+_HAS_PRE_ADDED_REPORT = re.compile(r'"schema_version": "1\.[0-2]"')
 
 
-def _without_estimated(node: Any) -> Any:
-    """`node` (a dumped result) with `estimated` dropped from every schema-1.0 `Report`."""
+def _schema(version: Any) -> tuple[int, int] | None:
+    """A report's `schema_version` ("1.3") as a tuple, or `None` if it is not one."""
+    if not isinstance(version, str):
+        return None
+    major, _, minor = version.partition(".")
+    return (int(major), int(minor)) if major.isdigit() and minor.isdigit() else None
+
+
+def _without_later_keys(node: Any) -> Any:
+    """`node` (a dumped result) with, in every `Report`, the keys its schema version predates."""
     if isinstance(node, list):
-        return [_without_estimated(item) for item in node]
+        return [_without_later_keys(item) for item in node]
     if not isinstance(node, dict):
         return node
-    old = (node.get("provenance") or {}).get("schema_version") == "1.0" and "procedure" in node
-    return {k: _without_estimated(v) for k, v in node.items() if not (old and k == "estimated")}
+    out = {k: _without_later_keys(v) for k, v in node.items()}
+    version = _schema((node.get("provenance") or {}).get("schema_version"))
+    if version is None or "procedure" not in node:
+        return out
+    for added, path, keys in _ADDED_AT:
+        if version >= added:
+            continue
+        holder: Any = out
+        for step in path:
+            holder = holder.get(step) if isinstance(holder, dict) else None
+        if isinstance(holder, dict):
+            for key in keys:
+                holder.pop(key, None)
+    return out
 
 
 class RunResult(BaseModel):
@@ -2030,10 +2062,10 @@ class RunResult(BaseModel):
 
     def write(self, path: Path) -> None:
         text = self.model_dump_json(indent=2)
-        if _HAS_PRE_ESTIMATED_REPORT.search(text):
+        if _HAS_PRE_ADDED_REPORT.search(text):
             # pydantic_core, not `json`, so floats keep the form `model_dump_json` gives them
             # (`json.dumps` writes 0.00001 as 1e-05).
-            tree = _without_estimated(json.loads(text))
+            tree = _without_later_keys(json.loads(text))
             text = to_json(tree, indent=2).decode("utf-8")
         path.write_text(text + "\n", encoding="utf-8")
 

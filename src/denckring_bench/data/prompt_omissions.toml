@@ -45,11 +45,23 @@ allow_subset = "a leniency whose default, off, is the strict state, which the hi
 pinakes = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
 tonus = "names a mode the supplied table must list; the checker only checks membership, and the writer's task does not change"
 
+[rows.ballade]
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; ballade is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; ballade is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; ballade is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; ballade is not drawn (tier_b: prosodic requirement)"
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it; ballade is not drawn (tier_b: prosodic requirement)"
+metre = "a task parameter left at its default, 01010101 (iambic tetrameter); the hint states no metre; ballade is not drawn (tier_b: prosodic requirement)"
+
 [rows.beau_present]
 require_all = "a switch that tightens the task, left off; str.format cannot phrase both of its states, so the hint states the default one"
 
 [rows.blank_verse]
 feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since 'five iambic feet' conventionally admits a feminine ending; blank_verse is not drawn (tier_b: prosodic requirement)"
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; blank_verse is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; blank_verse is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; blank_verse is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; blank_verse is not drawn (tier_b: prosodic requirement)"
 
 [rows.calculator_word]
 require_words = "a leniency whose default, on, is the strict state (each word one the language knows); the hint's 'as word(s)' states it only loosely; calculator_word is not drawn (unmintable: digits)"
@@ -60,10 +72,15 @@ verbs_from = "a source text supplied beside the prompt as material, as `source` 
 adjectives_from = "a source text supplied beside the prompt as material, as `source` is"
 
 [rows.chronogram]
+capitals_only = "a switch whose default, off, counts every numeral letter in either case, which the template states (R102): every numeral letter counts, case and accents folded"
 min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default, 0: the hint states no length, so the checker holds the text to none"
 
 [rows.curtal_sonnet]
 feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since the hint states no metre at all; curtal_sonnet is not drawn (tier_b: prosodic requirement)"
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; curtal_sonnet is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; curtal_sonnet is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; curtal_sonnet is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; curtal_sonnet is not drawn (tier_b: prosodic requirement)"
 
 [rows.denckring]
 require_all_rings = "a switch, left off; the hint already names all five rings, the stricter state, which satisfies either setting"
@@ -77,15 +94,39 @@ minimum = "a leniency: unset means every unit, which the hint asks for; a number
 [rows.hemeling]
 allow_identical = "a leniency whose default, off, is the strict state (a word may not rhyme with itself); the hint's 'lines rhyming {scheme}' does not state it; hemeling is not drawn (tier_b: prosodic requirement)"
 
+[rows.heroic_couplet]
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; heroic_couplet is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; heroic_couplet is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; heroic_couplet is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; heroic_couplet is not drawn (tier_b: prosodic requirement)"
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it; heroic_couplet is not drawn (tier_b: prosodic requirement)"
+
 [rows.heterogram]
 scope = "a leniency whose default, the whole text, is the strict state, which the hint states: no letter appears more than once in the phrase"
+
+[rows.iambic_pentameter]
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; iambic_pentameter is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; iambic_pentameter is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; iambic_pentameter is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; iambic_pentameter is not drawn (tier_b: prosodic requirement)"
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it; iambic_pentameter is not drawn (tier_b: prosodic requirement)"
 
 [rows.ideenwuerfeln]
 distinct_domains = "a switch, left off; the hint already asks for unrelated fields, the stricter state, which satisfies either setting"
 
+[rows.limerick]
+allow_identical = "a leniency whose default, off, is the strict state (a word may not rhyme with itself); the hint's 'rhyming AABBA' does not state it; limerick is not drawn (tier_b: prosodic requirement)"
+
 [rows.n_plus_7]
 dictionary = "an ordered word list supplied as data; the constraints hint's 'the dictionary' names it (the transform template, data/transforms.en.toml, prints it as {dictionary})"
 require_displacement = "a switch that tightens the task, left off; the hint asks for every noun to be replaced, which satisfies either setting wherever the source holds a listed noun"
+
+[rows.ottava_rima]
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; ottava_rima is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; ottava_rima is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; ottava_rima is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; ottava_rima is not drawn (tier_b: prosodic requirement)"
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it; ottava_rima is not drawn (tier_b: prosodic requirement)"
 
 [rows.pangram]
 perfect = "a switch that tightens the task, left off; str.format cannot phrase both of its states, so the hint states the default one"
@@ -98,6 +139,13 @@ max_distance = "a measured tolerance; the hint states it qualitatively, and a th
 table = "a data document supplied beside the prompt; quoting it would stop the hint being a hint"
 require_complete = "a switch that tightens the task, left off; str.format cannot phrase both of its states, so the hint states the default one"
 
+[rows.petrarchan_sonnet]
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; petrarchan_sonnet is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; petrarchan_sonnet is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; petrarchan_sonnet is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; petrarchan_sonnet is not drawn (tier_b: prosodic requirement)"
+feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it; petrarchan_sonnet is not drawn (tier_b: prosodic requirement)"
+
 [rows.portmanteau]
 min_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
 max_distance = "a measured tolerance; the hint states it qualitatively, and a threshold on a normalised distance is not something a writer can aim at"
@@ -108,6 +156,10 @@ max_words = "a search budget, 9 words by default: a longer line is refused with 
 
 [rows.rhyme_royal]
 feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since 'iambic pentameter' conventionally admits a feminine ending; rhyme_royal is not drawn (tier_b: prosodic requirement)"
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; rhyme_royal is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; rhyme_royal is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; rhyme_royal is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; rhyme_royal is not drawn (tier_b: prosodic requirement)"
 
 [rows.rhyme_scheme]
 allow_identical = "a leniency whose default, off, is the strict state (a word may not rhyme with itself); the hint's 'endings rhyme in the pattern {scheme}' does not state it; rhyme_scheme is not drawn (tier_b: prosodic requirement)"
@@ -121,12 +173,30 @@ tolerance = "a tolerance whose default, 0, is the strict state, which the hint s
 
 [rows.shakespearean_sonnet]
 feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since 'iambic pentameter' conventionally admits a feminine ending; shakespearean_sonnet is not drawn (tier_b: prosodic requirement)"
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; shakespearean_sonnet is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; shakespearean_sonnet is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; shakespearean_sonnet is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; shakespearean_sonnet is not drawn (tier_b: prosodic requirement)"
 
 [rows.sonnet]
 feminine_ending = "a leniency whose default, off, is the strict state, which the hint states: each line in the stress pattern {metre}, with no syllable after it"
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; sonnet is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; sonnet is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; sonnet is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; sonnet is not drawn (tier_b: prosodic requirement)"
 
 [rows.spenserian_stanza]
 feminine_ending = "a leniency whose default, off, is the strict state (no extra unstressed syllable at a line's end); the hint does not state it, since the hint names no metre but the closing six-foot line's; spenserian_stanza is not drawn (tier_b: prosodic requirement)"
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; spenserian_stanza is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; spenserian_stanza is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; spenserian_stanza is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; spenserian_stanza is not drawn (tier_b: prosodic requirement)"
+
+[rows.trochaic_tetrameter]
+diaeresis = "a leniency whose default, off, is the strict state (a word has the dictionary's syllables); the hint does not state it; trochaic_tetrameter is not drawn (tier_b: prosodic requirement)"
+initial_inversion = "a leniency whose default, off, is the strict state (a line's first two syllables scan as the metre gives them); the hint does not state it; trochaic_tetrameter is not drawn (tier_b: prosodic requirement)"
+secondary_stress = "a leniency whose default, off, is the strict state (a word scans only as the pronouncing dictionary stresses it); the hint does not state it; trochaic_tetrameter is not drawn (tier_b: prosodic requirement)"
+stress_shift = "a leniency whose default, off, is the strict state (two-syllable prepositions and adverbs take the dictionary's stress); the hint does not state it; trochaic_tetrameter is not drawn (tier_b: prosodic requirement)"
 
 [rows.word_ladder]
 target = "read by check only under end_at_target, which the bench leaves off; check then judges any ladder, whatever its last word"
@@ -137,4 +207,5 @@ min_steps = "an opt-in minimum against a trivial pass (one word), left at its de
 require_displacement = "a switch that tightens the task, left off; the template asks for every listed word to be replaced, which satisfies either setting wherever the source holds a word on the list"
 
 [chronogram.chronogram]
+capitals_only = "a switch whose default, off, counts every numeral letter in either case, which the template states (R102): every numeral letter counts, case and accents folded"
 min_letters = "an opt-in minimum against a trivial pass (a bare numeral), left at its default: the template's word floor, which the bench grades, already asks for more"

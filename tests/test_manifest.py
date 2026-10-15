@@ -11,7 +11,13 @@ from denckring import Report, Violation
 from denckring_bench import __version__
 from denckring_bench import run as run_module
 from denckring_bench.extract import Extraction, ExtractionStatus
-from denckring_bench.manifest import Aggregates, InstanceRecord, RunResult, run_provenance
+from denckring_bench.manifest import (
+    PER_CHECK_PROVENANCE,
+    Aggregates,
+    InstanceRecord,
+    RunResult,
+    run_provenance,
+)
 from denckring_bench.mint import Instance, from_fixture, mintable_pool, word_source
 from denckring_bench.models import Completion, FakeModel, SamplingParams
 from denckring_bench.prompts import PROMPT_TEMPLATE_VERSION
@@ -125,7 +131,7 @@ def test_the_timestamp_lives_on_the_manifest_only() -> None:
     provenance = reports[0].provenance
     assert provenance is not None
     assert result.manifest.denckring_provenance == provenance.model_dump(
-        exclude={"fold_diacritics"}
+        exclude=set(PER_CHECK_PROVENANCE)
     )
     # The fixed clock makes `finished_at` equal `started_at`: both on the manifest, nowhere else.
     assert result.model_dump_json().count(result.manifest.started_at) == 2
