@@ -43,8 +43,8 @@ from denckring_bench.mint import (
     LEXICON_LENGTHS,
     WORD_BAND,
     Instance,
-    distributions,
     lexicon,
+    lexicon_source,
     placeholder_schemas,
 )
 from denckring_bench.templates import Ladder, NoPromptTemplate
@@ -156,7 +156,7 @@ def word_source(lang: Lang) -> str:
     """Where a lipogram run's words come from, for its manifest: the whole everyday lexicon
     (`mint.lexicon`, every length), which the draw's floor and the witness read."""
     low, high = LEXICON_LENGTHS
-    return f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
+    return f"{lexicon_source(lang)}:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
 
 
 def lipogram_rows(lang: Lang, ladder: Ladder = "size") -> tuple[list[Row], list[Exclusion]]:

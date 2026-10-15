@@ -31,11 +31,10 @@ its pinned packages; `word_source(lang)` names that source for a run manifest.
 import random
 from collections.abc import Callable
 from functools import cache
-from importlib.metadata import version
 from itertools import combinations
 from typing import Any, Literal
 
-from denckring import Lang, MissingCapability, get, get_pack
+from denckring import Lang, MissingCapability, get, get_pack, pack_provenance
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -294,19 +293,17 @@ LEVEL_WORD_LENGTHS: dict[Level, tuple[int, int]] = {
 }
 
 
-def distributions(lang: Lang) -> str:
-    """The distributions `lang`'s words come from, each with its installed version."""
-    # Not on the `LanguagePack` protocol; a pack without data distributions ships its lexicon
-    # inside `denckring` itself.
-    names: tuple[str, ...] = getattr(get_pack(lang), "data_distributions", ()) or ("denckring",)
-    return ",".join(f"{d}=={version(d)}" for d in names)
+def lexicon_source(lang: Lang) -> str:
+    """The everyday lexicon `lang`'s words come from, by its digest (`PackProvenance.digests`,
+    R184): shared by every word source the bench records, so they cannot drift apart."""
+    return f"graded_words:sha256={pack_provenance(lang).digests['graded_words']}"
 
 
 def word_source(lang: Lang, level: Level = "easy") -> str:
-    """Where drawn words come from, for a run manifest: distribution, version and filter (the
-    lengths drawn at `level`; easy's string is the pre-level one)."""
+    """Where drawn words come from, for a run manifest: the everyday lexicon by its digest
+    (`PackProvenance.digests`, R184) and the filter (the lengths drawn at `level`)."""
     low, high = LEVEL_WORD_LENGTHS[level]
-    source = f"{distributions(lang)}:graded_words:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
+    source = f"{lexicon_source(lang)}:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
     # A medium or hard liponym's word is not drawn from the lexicon.
     liponym = {"medium": "+liponym:bench-common-words", "hard": "+liponym:brown-top10"}
     return source + liponym.get(level, "")

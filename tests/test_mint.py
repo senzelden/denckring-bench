@@ -2,12 +2,11 @@
 
 import json
 import random
-from importlib.metadata import version
 from typing import Any
 
 import denckring
 import pytest
-from denckring import InvalidParams, get
+from denckring import InvalidParams, Lang, get, pack_provenance
 
 from denckring_bench import mint as mint_module
 from denckring_bench.mint import (
@@ -223,8 +222,23 @@ def test_fixture_instances_carry_full_case_params_and_reproduce_the_verdict() ->
     assert checked
 
 
-def test_word_source_names_the_pinned_lexicon_version() -> None:
-    assert f"denckring-en-data=={version('denckring-en-data')}" in word_source("en")
+def test_word_source_names_the_lexicon_digest_not_a_release() -> None:
+    digest = pack_provenance("en").digests["graded_words"]
+    source = word_source("en")
+    assert source.startswith(f"graded_words:sha256={digest}:")
+    assert "==" not in source
+
+
+def test_word_source_moves_with_the_lexicon(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = word_source("en")
+    real = pack_provenance
+
+    def other(lang: Lang) -> Any:
+        prov = real(lang)
+        return prov.model_copy(update={"digests": {**prov.digests, "graded_words": "0" * 64}})
+
+    monkeypatch.setattr(mint_module, "pack_provenance", other)
+    assert word_source("en") != before
 
 
 def from_fixture_renders(procedure_id: str, params: dict[str, Any]) -> bool:

@@ -33,9 +33,11 @@ from denckring_bench.mint import (
     MIN_POSITIONAL_WORDS,
     MIN_USABLE_WORDS,
     TOP_LETTERS,
+    WORD_LENGTHS,
     Instance,
     frequent_letters,
     lexicon,
+    lexicon_source,
     mint,
     mintable_pool,
     positional_counts,
@@ -401,9 +403,15 @@ def test_word_source_states_the_word_lengths_every_level_draws(level: Level) -> 
             assert word in common and low <= len(word) <= high, (level, pid, word)
 
 
-def test_easy_word_source_is_the_pre_level_string() -> None:
-    assert word_source("en") == word_source("en", "easy")
-    assert word_source("en").endswith(":graded_words:band<=10:len4-8:ascii-lower")
+def test_easy_word_source_is_the_digest_form_with_no_liponym() -> None:
+    # R184: the source names the lexicon by digest; easy adds only the word filter, nothing a
+    # medium or hard level adds (no liponym suffix).
+    low, high = WORD_LENGTHS
+    source = word_source("en")
+    assert source == word_source("en", "easy")
+    assert source.startswith(f"{lexicon_source('en')}:")
+    assert source.endswith(f":band<=10:len{low}-{high}:ascii-lower")
+    assert "+liponym" not in source
 
 
 # --- satisfiability (spec D4) ---------------------------------------------------------------

@@ -546,10 +546,12 @@ def test_the_word_source_names_the_lexicon_the_draw_reads() -> None:
     """Its filter selects exactly `mint.lexicon`'s words, from the distributions and band the
     constraints suite's source names."""
     source = lipograms_module.word_source("en")
-    match = re.fullmatch(r"(.+):graded_words:band<=(\d+):len(\d+)-(\d+):ascii-lower", source)
+    match = re.fullmatch(
+        r"(graded_words:sha256=\w{64}):band<=(\d+):len(\d+)-(\d+):ascii-lower", source
+    )
     assert match is not None, source
-    dists, band, low, high = match.groups()
-    assert mint_word_source("en").startswith(f"{dists}:graded_words:band<={band}:")
+    lexicon_prefix, band, low, high = match.groups()
+    assert mint_word_source("en").startswith(f"{lexicon_prefix}:band<={band}:")
     assert words_between("en", int(low), int(high)) == lexicon("en")
     assert min(map(len, lexicon("en"))) >= int(low) and max(map(len, lexicon("en"))) <= int(high)
 
