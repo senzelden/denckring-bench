@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-10-11.** Living document: update it when an item lands or a decision is
+**Status as of 2026-10-15.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.

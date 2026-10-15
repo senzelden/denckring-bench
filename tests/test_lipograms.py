@@ -543,8 +543,8 @@ def test_a_lipogram_repair_is_the_constraints_feedback() -> None:
 
 
 def test_the_word_source_names_the_lexicon_the_draw_reads() -> None:
-    """Its filter selects exactly `mint.lexicon`'s words, from the distributions and band the
-    constraints suite's source names."""
+    """Its filter selects exactly `mint.lexicon`'s words, from the lexicon (by its digest, R184)
+    and band the constraints suite's source names."""
     source = lipograms_module.word_source("en")
     match = re.fullmatch(
         r"(graded_words:sha256=\w{64}):band<=(\d+):len(\d+)-(\d+):ascii-lower", source
