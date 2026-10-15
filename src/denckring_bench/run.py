@@ -828,6 +828,92 @@ def _fallback_provenance(plan: Sequence[Task]) -> dict[str, Any] | None:
     return provenance_of(report)
 
 
+def suite_word_source(suite: Suite, lang: Lang, level: Level) -> str:
+    """Where a minted run of `suite` draws its words from, as its manifest's `word_source`
+    records it (R184): each suite's own `word_source`, the constraints suite's by level."""
+    if suite == "transforms":
+        return transform_word_source(lang)
+    if suite == "lipograms":
+        return lipogram_word_source(lang)
+    if suite == "chronogram":
+        return chronogram_word_source(lang)
+    if suite == "vigilance":
+        return vigilance_word_source(lang)
+    if suite == "turns":
+        return turns_word_source(lang)
+    if suite == "positions":
+        return positions_word_source(lang)
+    return word_source(lang, level)
+
+
+def suite_fields(
+    *,
+    suite: Suite,
+    lang: Lang,
+    level: Level,
+    ladder: Ladder,
+    compose: int,
+    repair_rounds: int,
+    feedback: FeedbackMode,
+    origin: Origin,
+) -> dict[str, Any]:
+    """The manifest fields a run's suite and settings decide under the installed bench: its
+    version, floor, word source, templates, tables and constants. `run` records them, and
+    `rescore` records them again for a stored run's settings (ruling R185)."""
+    composed = compose if compose != 1 else None
+    transforms = suite == "transforms"
+    lipograms = suite == "lipograms"
+    chronogram = suite == "chronogram"
+    vigilance = suite == "vigilance"
+    turned = suite == "turns"
+    positioned = suite == "positions"
+    length = lipograms and ladder == "length"
+    # A transform has no floor, and a length or chronogram run one per rung (spec D11 §1, §2).
+    # A vigilance run's is the floor its open rows had (spec D11 §3; as ruling R79).
+    floor = (
+        None
+        if transforms or length or chronogram or turned or positioned
+        else LIPOGRAM_WORDS
+        if lipograms
+        else VIGILANCE_WORDS
+        if vigilance
+        else WORD_FLOORS[level]
+    )
+    return {
+        "bench_version": __version__,
+        "word_floor": floor,
+        "levels_version": levels_version(),
+        "prompt_template_version": PROMPT_TEMPLATE_VERSION,
+        "feedback_template_version": FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
+        "feedback_mode": None if feedback == "located" else feedback,
+        "feedback_mode_template_version": (
+            None if feedback == "located" else FEEDBACK_MODE_TEMPLATE_VERSION
+        ),
+        "word_source": suite_word_source(suite, lang, level) if origin == "minted" else None,
+        "taxonomy_version": taxonomy_version(),
+        "compose": composed,
+        "composition_version": composition_version() if composed else None,
+        "composite_template_version": COMPOSITE_TEMPLATE_VERSION if composed else None,
+        "suite": None if suite == "constraints" else suite,
+        "transform_template_version": TRANSFORM_TEMPLATE_VERSION if transforms else None,
+        "lipogram_template_version": LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
+        "lipogram_constants": ladder_constants(ladder) if lipograms else None,
+        "letter_frequencies_version": (
+            letter_frequencies_version() if lipograms or vigilance or turned else None
+        ),
+        "ladder": ladder if lipograms else None,
+        "lipogram_length_template_version": LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
+        "chronogram_template_version": CHRONOGRAM_TEMPLATE_VERSION if chronogram else None,
+        "chronogram_constants": chronogram_constants() if chronogram else None,
+        "vigilance_template_version": VIGILANCE_TEMPLATE_VERSION if vigilance else None,
+        "vigilance_constants": vigilance_constants() if vigilance else None,
+        "turns_template_version": TURNS_TEMPLATE_VERSION if turned else None,
+        "turns_constants": turns_constants() if turned else None,
+        "positions_template_version": POSITIONS_TEMPLATE_VERSION if positioned else None,
+        "positions_constants": positions_constants() if positioned else None,
+    }
+
+
 def run(
     rows: list[Row],
     model: Model,
@@ -927,43 +1013,19 @@ def run(
     versions = checker_versions(plan)
     upstream = upstream_source()
     bench = bench_source()
-    composed = compose if compose != 1 else None
-    transforms = suite == "transforms"
-    lipograms = suite == "lipograms"
-    chronogram = suite == "chronogram"
-    vigilance = suite == "vigilance"
-    turned = suite == "turns"
-    positioned = suite == "positions"
-    if transforms:
-        words = transform_word_source(lang)
-    elif lipograms:
-        words = lipogram_word_source(lang)
-    elif chronogram:
-        words = chronogram_word_source(lang)
-    elif vigilance:
-        words = vigilance_word_source(lang)
-    elif turned:
-        words = turns_word_source(lang)
-    elif positioned:
-        words = positions_word_source(lang)
-    else:
-        words = word_source(lang, level)
-    length = lipograms and ladder == "length"
-    # A transform has no floor, and a length or chronogram run one per rung (spec D11 §1, §2).
-    # A vigilance run's is the floor its open rows had (spec D11 §3; as ruling R79).
-    floor = (
-        None
-        if transforms or length or chronogram or turned or positioned
-        else LIPOGRAM_WORDS
-        if lipograms
-        else VIGILANCE_WORDS
-        if vigilance
-        else WORD_FLOORS[level]
+    settings = suite_fields(
+        suite=suite,
+        lang=lang,
+        level=level,
+        ladder=ladder,
+        compose=compose,
+        repair_rounds=repair_rounds,
+        feedback=feedback,
+        origin=origin,
     )
 
     def manifest(provenance: dict[str, Any] | None, finished: datetime | None = None) -> Manifest:
         return Manifest(
-            bench_version=__version__,
             denckring_provenance=provenance,
             checker_versions=versions,
             model_id=model.id,
@@ -975,45 +1037,16 @@ def run(
             lang=lang,
             origin=origin,
             level=level,
-            word_floor=floor,
-            levels_version=levels_version(),
-            prompt_template_version=PROMPT_TEMPLATE_VERSION,
             repair_rounds=repair_rounds,
-            feedback_template_version=FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
-            feedback_mode=None if feedback == "located" else feedback,
-            feedback_mode_template_version=(
-                None if feedback == "located" else FEEDBACK_MODE_TEMPLATE_VERSION
-            ),
-            word_source=words if origin == "minted" else None,
             limit=limit,
             started_at=started.astimezone(UTC).isoformat(),
             finished_at=None if finished is None else finished.astimezone(UTC).isoformat(),
             python_version=platform.python_version(),
             upstream_source=upstream,
             bench_source=bench,
-            taxonomy_version=taxonomy_version(),
-            compose=composed,
-            composition_version=composition_version() if composed else None,
-            composite_template_version=COMPOSITE_TEMPLATE_VERSION if composed else None,
-            suite=None if suite == "constraints" else suite,
-            transform_template_version=TRANSFORM_TEMPLATE_VERSION if transforms else None,
-            lipogram_template_version=LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
-            lipogram_constants=ladder_constants(ladder) if lipograms else None,
-            letter_frequencies_version=(
-                letter_frequencies_version() if lipograms or vigilance or turned else None
-            ),
-            ladder=ladder if lipograms else None,
-            lipogram_length_template_version=LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
-            chronogram_template_version=CHRONOGRAM_TEMPLATE_VERSION if chronogram else None,
-            chronogram_constants=chronogram_constants() if chronogram else None,
-            vigilance_template_version=VIGILANCE_TEMPLATE_VERSION if vigilance else None,
-            vigilance_constants=vigilance_constants() if vigilance else None,
-            turns_template_version=TURNS_TEMPLATE_VERSION if turned else None,
-            turns_constants=turns_constants() if turned else None,
-            positions_template_version=POSITIONS_TEMPLATE_VERSION if positioned else None,
-            positions_constants=positions_constants() if positioned else None,
             first_answers_from=replay,
             samples=None if samples == 1 else samples,
+            **settings,
         )
 
     # R180: each instance's samples adjacent; `None` marks the one sample of a K = 1 run.
