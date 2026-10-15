@@ -2024,7 +2024,8 @@ print none (local).
 names its model as `model@level` (`gpt-oss:20b@medium`). Under a headline set bound to protocol 2
 each model has a headline per level at which it has compliant runs of every headline suite. The
 criterion (R157) is applied at `high` on the reference models. Headline version "4" (protocol 2)
-follows when gpt-oss has runs at `high`; until then version "3" stands.
+follows when gpt-oss has runs at `high`; until then version "3" stands. (Amended by R186: "4" is
+the protocol 1 set carried to 0.6.0, and the first protocol 2 set is "5".)
 
 **Validation, smoke test (2026-10-11).** Vigilance, seed 1, `--n 1`, `--max-tokens` 8000 (64 for
 a truncation probe), about $0.23 in all by the price table, plus four raw calls for stream shape.
@@ -2088,6 +2089,85 @@ variance of the unit verdicts by the one-way random-effects model into its sampl
 lies in [0, 1]. `samples` is not part of a suite's fingerprint (it changes precision, not the
 task), but seeds pool only at one K. A run at K > 1 complies with protocols 1 and 2 (samples is
 precision, not task) and may count toward a headline.
+
+### D17. denckring 0.6.0, fingerprints on checker versions, and carried results (added 2026-10-15)
+
+Decided by the user on 2026-10-15: `denckring` 0.6.0 is the bench's new pin; a suite's
+fingerprint pins what decides a verdict (each row's checker version and the bench's own word
+data), not package versions; the 0.4.0 headline results carry over only if re-scoring every stored
+answer under 0.6.0 moves nothing; chronogram's new `capitals_only` is an omission, not a template
+change; after this, the small suites grow and the German template set is built before the paid
+matrix. This section covers the bump, the fingerprint and the carry-over only; growing the suites
+and German get their own sections.
+
+**What 0.6.0 changes for the bench.** Read from the 0.5.0 and 0.6.0 changelogs and the 0.6.0
+checkout on 2026-10-15. 0.5.0 (ADRs 0060-0062) promises the surfaces the bench reads, exports
+`unmet_requirements` and `PARAMETER_ROLES`, gives every row a `checker_version` (bumped whenever a
+change can move `satisfied`, `score` or the set of rules on some text) carried in
+`Report.provenance.checkers` (schema 1.3), and adds `PackProvenance.digests`. 0.6.0 (ADRs
+0063-0065) moves 40 rows to `checker_version` 2 (rhyme identity, an English syllable heuristic,
+English rhyme keys, CMUdict's inline comments), none of them a row any bench suite draws; adds
+parameters off by default (chronogram `capitals_only`, role `switch`; metrical licences and
+`feminine_ending` on scansion rows, `limerick` `allow_identical`, `ballade` `metre`), of which only
+`capitals_only` is on a bench row; declares German on twenty letter rows; and adds or removes no
+rule id. Neither release has a **Breaking:** entry.
+
+**The pin (R182).** `denckring[en]==0.6.0`. `unmet_requirements` is imported from `denckring`, so
+the bench has no private upstream import left and `tests/test_upstream.py` holds that list empty.
+Schema 1.3's `provenance.checkers` is handled as the other per-check provenance fields are. The
+golden-case fixture expectations follow the 752-case corpus. `failure_classes.toml` and the
+taxonomy guard are re-checked; no rule moved. If the everyday lexicon's digest changed, each
+suite whose constants hold it appends to its snapshot history and bumps its version, as
+CLAUDE.md requires; if it did not, no snapshot moves. Results under 0.6.0 are comparable with
+0.4.0 results exactly where R185 finds no move.
+
+**A fingerprint pins what decides a verdict (R183).** A suite's fingerprint (R157) no longer
+includes package or data distribution versions: `denckring_provenance` joins the fields left out
+of it (as `upstream_source` already is) and stays in the manifest as a record. A new manifest
+field, `checker_versions`, maps every row an instance names, and every row it delegates to
+transitively (`Meta.composes`; a `multiple_constraint`'s entries), to its `checker_version`, as
+`Report.provenance.checkers` reports it; it is computed when the instances are minted, so a run
+whose calls all failed has it too, and a test holds it equal to the union of the reports' maps on
+the fixture run. The bench's word data already enters the fingerprint through each suite's
+constants (the everyday lexicon's SHA-256; transforms' word data), so the pack's `graded_words`
+and `nouns` are covered; the `files` digest, which moves with any data edit, stays out, because a
+data change that can move a verdict bumps that row's `checker_version` (ADR 0061). This trusts
+upstream's bump contract, which its verdict-fingerprint guard checks on golden texts only; R185 is
+the bench's own check of it at each pin change. A manifest written before this ruling (no
+`checker_versions`) keeps the fingerprint it had, computed as before, so headline versions "1" to
+"3" still match the runs they were chosen on. A release that moves no drawn row's checker
+version, no word data the bench draws from and no bench template leaves every fingerprint
+unchanged.
+
+**Word source by digest (R184).** `word_source` names the `graded_words` digest
+(`PackProvenance.digests`) instead of `denckring-en-data==<version>`, so the record says which
+words were drawn from and not which release shipped them.
+
+**Re-scoring carries results across a pin (R185).** `denckring-bench rescore RUN.json --out
+NEW.json` re-mints the run's plan from its manifest (seed, `n`, level, suite, limit) under the
+installed versions, re-checks every stored answer with the bench's checks (word floors and
+ceilings included), re-renders every prompt the run sent (repair and turn feedback included) and
+compares all three with the stored run. It refuses, writing nothing, if any instance or prompt
+differs (a changed lexicon or pool order shows here: the suite would no longer draw what the run
+answered), and if any verdict, score or set of violation rules moves it writes nothing and lists
+every move. Otherwise it writes a new run file: the stored calls, answers and accounting
+unchanged, the recomputed reports, a manifest under the installed versions with
+`checker_versions` (R183), and `rescored_from` (the source file's name and SHA-256). The source
+file is never edited. A re-scored run keeps the source's model, sampling, protocol and seed, so it
+pools and complies as the source did; `bench_source` is the re-scoring checkout.
+
+**Headline "4", carried over (R186).** The five headline suites' protocol 1 runs (Sonnet 5.5,
+gemma4 e4b and gpt-oss 20b, seeds 1-3) are re-scored under 0.6.0. If R185 finds no move,
+`report --criterion` is applied to the re-scored runs and headline version "4" records the
+suites it chooses with their R183 fingerprints, bound to protocol "1", with the same reference
+models; version "3" is not edited. Any move stops the carry-over and comes back to the user, and
+so does a changed lexicon digest (R182): the stored runs answered instances that re-minting under
+0.6.0 would no longer draw, so they do not represent the suite as it is now defined. This
+amends R177: the first set bound to protocol 2 becomes version "5".
+
+**Chronogram's case switch (R187).** `capitals_only` is listed in `prompt_omissions.toml`: it is
+left at its default (off), and the template already states that every numeral letter counts in
+either case (R102). No template byte changes.
 
 ## Risks, stated rather than discovered later
 

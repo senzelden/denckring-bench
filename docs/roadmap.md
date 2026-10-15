@@ -80,6 +80,18 @@ Findings worth carrying forward, all on one seed and so provisional:
 4. **German before the first release.** A German template set with its guards, suites and runs
    lands before anything is published.
 
+## Next, from 2026-10-15 (the user's decisions)
+
+`denckring` 0.6.0 is the new pin. In order:
+1. **Spec D17 (R182-R187):** bump to 0.6.0; fingerprints on per-row checker versions instead of
+   package versions; `rescore` re-checks the stored headline runs, and if no verdict moves,
+   headline "4" carries them over without reruns (the first protocol 2 set becomes "5").
+2. **Grow the small suites** (workstream 1) with local reruns, and in parallel **the German
+   template set** (decision 4). 0.6.0 declares German on the letter rows the headline suites
+   draw (chronogram, consonantal_lipogram, letter_bank, bivocalic, serial_lipogram).
+3. Headline at `high`, then the paid protocol 2 matrix (workstream 2), each run with the user's
+   yes; then the checker audit, frozen instances and release.
+
 ## Workstreams, in recommended order
 
 Workstreams 1, 3 and 4 are built as spec D13 (R150-R158, plan
@@ -115,8 +127,8 @@ release may end.
   are built as spec D15 (R167-R177, R181) and smoke-tested on 2026-10-11 (D15, "Validation,
   smoke test"): `gpt-6.1-sol`, `gemini-3.8-flash` and `mistral-large-4-0` answer and are
   accounted. Gemini 3 has no `off` and Mistral Large 4 only `high` and `off`; Mistral at `high`
-  needs the full 32000 tokens. Next: a protocol for these backends (protocol 2, with R177's
-  levels) before any matrix run.
+  needs the full 32000 tokens. Protocol 2 (R169) is in `data/protocol.toml`; matrix runs wait
+  for the steps under "Next, from 2026-10-15" below.
 - ~~Record and report tokens and cost per run.~~ Built (R175, R176).
 
 ### 3. Refusal-proof task design
