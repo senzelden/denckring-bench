@@ -54,7 +54,14 @@ from denckring_bench.reasoning import DEFAULT as DEFAULT_REASONING
 from denckring_bench.reasoning import LEVELS as REASONING_LEVELS
 from denckring_bench.reasoning import Level as ReasoningLevel
 from denckring_bench.reasoning import level_of
-from denckring_bench.run import FirstAnswersMismatch, Origin, plan_instances, run, select_rows
+from denckring_bench.run import (
+    FirstAnswersMismatch,
+    Origin,
+    language_refusal,
+    plan_instances,
+    run,
+    select_rows,
+)
 from denckring_bench.templates import LADDERS, SUITES, Ladder, Suite
 from denckring_bench.transforms import SOURCE_WORDS
 from denckring_bench.turns import CONTROL_WORDS, TURN_CEILING, TURN_WORDS, TURNS
@@ -346,6 +353,10 @@ def run_command(
     checked_level = _level(level)
     checked_suite = _suite(suite)
     checked_ladder = _ladder(ladder)
+    if (why := language_refusal(checked_suite, checked_lang, compose)) is not None:
+        # Spec D18, R195: before any option is weighed further and before any call.
+        typer.echo(f"error: {why}; nothing written", err=True)
+        raise typer.Exit(2)
     checked_feedback = _feedback(feedback)
     if checked_feedback != "located" and not repair_rounds:
         # Spec D11 §4: a single-turn run sends no feedback, so the mode would do nothing.
@@ -459,7 +470,11 @@ def run_command(
     if not fake and not allow_excluded:
         # Spec D14, R164: refused before any model or client is built.
         label = pooling.label_of(
-            checked_suite, checked_level, None if compose == 1 else compose, checked_ladder
+            checked_suite,
+            checked_level,
+            None if compose == 1 else compose,
+            checked_ladder,
+            checked_lang,
         )
         if (why := exclusions.reason(backend, label)) is not None:
             raise typer.BadParameter(
@@ -480,6 +495,15 @@ def run_command(
     origin: Origin = "fixture" if fixture_params else "minted"
     # The same selection `rescore` repeats from a stored manifest (`run.rows_for`, R185).
     rows, excluded = select_rows(checked_suite, checked_lang, checked_ladder, checked_level)
+    if not rows and excluded:
+        # Nothing to run, and why: each row's exclusion, before any call.
+        typer.echo(
+            f"error: --suite {checked_suite} has no rows in {checked_lang}; nothing written",
+            err=True,
+        )
+        for exclusion in excluded:
+            typer.echo(f"  {exclusion.procedure_id}: {exclusion.reason}", err=True)
+        raise typer.Exit(2)
     # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole; a
     # positions group is one instance per kind the language offers (final re-review I3).
     kinds = len(rows) if positioned else None

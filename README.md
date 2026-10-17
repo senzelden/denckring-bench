@@ -6,8 +6,8 @@ and measured.
 
 ## Install
 
-`denckring[en]` comes from PyPI at the version pinned in `pyproject.toml`; no sibling checkout is
-needed.
+`denckring[en,de,de-frequency]` comes from PyPI at the version pinned in `pyproject.toml`; no
+sibling checkout is needed.
 
 ```bash
 uv sync
@@ -22,8 +22,9 @@ reproduce it.
 
 ## Versions and comparability
 
-The pin is `denckring[en]==0.4.0`. Results under 0.4.0 are not comparable with results under 0.3.1
-on the rows whose verdicts moved (the syllable rows, snowball and reverse snowball, rhyme-keeping
+The pin is `denckring[en,de,de-frequency]==0.6.0`. Results under 0.6.0 compare with 0.4.0
+results where `rescore` finds no move (R185). Results under 0.4.0 are not comparable with
+results under 0.3.1 on the rows whose verdicts moved (the syllable rows, snowball and reverse snowball, rhyme-keeping
 rows, N+7, positional scoring, `column_reading` (a column followed by appended words now
 fails), and the copy refusal on the 14 source rows) or on prompts that
 changed (`PROMPT_TEMPLATE_VERSION` 5, `TRANSFORM_TEMPLATE_VERSION` 5). A manifest records the
@@ -251,3 +252,27 @@ seed, `--n`, suite, ladder, every template version and the checker's provenance,
 record for every planned instance; otherwise nothing is written. An Anthropic answer goes back
 as text, without its thinking, and one with no text as a fixed placeholder, so compare replayed
 runs with one another, not with a live run.
+
+## German
+
+`--lang de` runs the five headline suites in German (spec D18): `constraints` (the 36 pool rows
+that declare German, at easy, medium and hard), `lipograms` (both ladders), `chronogram` and
+`vigilance`. Their templates are `src/denckring_bench/data/prompts.de.toml`,
+`lipograms.de.toml`, `lipograms-length.de.toml` and `chronograms.de.toml`. Every German template
+that names letters states the checker's fold: case does not matter, ä counts as a, ö as o, ü as u
+and ß as ss. Transforms, turns, positions and `--compose 2` or `3` have no German templates and
+are refused before any call. At medium and hard the German pool also leaves out charade,
+pangrammatic_window, snowball and reverse_snowball, because the bench has no German witness for
+those settings. A German result is labelled with the language (`lipograms-de`,
+`constraints-hard-de`) and never pools with an English one. A headline set is in one language,
+and no German headline has been chosen yet.
+
+```bash
+uv run denckring-bench run --fake --seed 1 --lang de --suite lipograms   # offline, in German
+```
+
+The German text was written by Claude. It has not yet been reviewed by a fluent reader, and that
+review comes before any paid German run.
+
+German word frequencies come from the Leipzig Corpora Collection (Universität Leipzig, CC BY),
+through denckring's `de-frequency` extra (`denckring-de-frequency`).

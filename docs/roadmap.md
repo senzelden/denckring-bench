@@ -1,13 +1,14 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-10-15.** Living document: update it when an item lands or a decision is
+**Status as of 2026-10-17.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
 
 ## Where things stand
 
-Branch `denckring-060` pins `denckring[en]==0.6.0` (`main` is on 0.4.0, V8); headline "4" carries the protocol 1 runs over (R186). Every validation run planned on 0.4.0 is done, paid
+Branch `denckring-060` pins `denckring[en]==0.6.0` and branch `german`
+`denckring[en,de,de-frequency]==0.6.0` (`main` is on 0.4.0, V8); headline "4" carries the protocol 1 runs over (R186). Every validation run planned on 0.4.0 is done, paid
 and local, and is recorded in the spec (D11 "Validation, paid", D12 "Validation, local on 0.4.0"
 and "two more local models"). Raw results are in `runs/` (git-ignored; see "Operations").
 
@@ -88,8 +89,11 @@ Findings worth carrying forward, all on one seed and so provisional:
    package versions; `rescore` re-checks the stored headline runs, and if no verdict moves,
    headline "4" carries them over without reruns (the first protocol 2 set becomes "5").
 2. **Grow the small suites** (workstream 1) with local reruns, and in parallel **the German
-   template set** (decision 4). 0.6.0 declares German on the letter rows the headline suites
-   draw (chronogram, consonantal_lipogram, letter_bank, bivocalic, serial_lipogram).
+   template set** (decision 4). The German set was built on 2026-10-17 on branch `german` (spec
+   D18, R188-R195). It has the five headline suites in German, with guards, snapshots and fake
+   end-to-end runs. Transforms, turns, positions and composition are refused in German. Still
+   to do: a fluent reader's review of all German text, which must come before any paid German
+   run, then German power runs and a German headline chosen by `--criterion`.
 3. Headline at `high`, then the paid protocol 2 matrix (workstream 2), each run with the user's
    yes; then the checker audit, frozen instances and release.
 

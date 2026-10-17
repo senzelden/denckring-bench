@@ -28,6 +28,7 @@ from collections import Counter
 from collections.abc import Iterable
 from typing import Any, get_args
 
+from denckring import Lang
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.composition import COMPOSE_SIZES, Composite
@@ -42,6 +43,7 @@ from denckring_bench.manifest import (
 )
 from denckring_bench.mint import Instance
 from denckring_bench.prices import record_completions
+from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.protocol import PROTOCOL_VERSION, departures, load, versions
 from denckring_bench.reasoning import Level, level_of
 from denckring_bench.stats import wilson_interval
@@ -103,31 +105,54 @@ def _suites() -> tuple[str, ...]:
     return tuple(str(name) for name in get_args(literal))
 
 
-#: Every label `suite_label` can return.
-SUITE_LABELS: frozenset[str] = frozenset(
+#: The English labels: what `suite_label` returns for an English run.
+_ENGLISH_LABELS: frozenset[str] = frozenset(
     {f"{kind}-{level}" for kind in ("constraints", "transforms") for level in LEVELS}
     | {f"compose{k}-{level}" for k in COMPOSE_SIZES for level in LEVELS}
     | {"lipograms-length"}
     | {suite for suite in _suites() if suite != "transforms"}
 )
 
+#: Every label `suite_label` can return: the English ones, and each again with the suffix of
+#: every other language the bench has prompts for (spec D18, R194).
+SUITE_LABELS: frozenset[str] = _ENGLISH_LABELS | frozenset(
+    f"{label}-{lang}" for label in _ENGLISH_LABELS for lang in PROMPT_LANGS if lang != "en"
+)
 
-def label_of(suite: str | None, level: str, compose: int | None, ladder: str | None) -> str:
-    """The label of a suite given as plain values (a manifest's, or `run`'s options)."""
+
+def label_of(
+    suite: str | None, level: str, compose: int | None, ladder: str | None, lang: Lang
+) -> str:
+    """The label of a suite given as plain values (a manifest's, or `run`'s options). An
+    English label carries no language; any other gets `-<lang>` appended (spec D18, R194), so
+    two languages' runs never pool."""
     if suite in (None, "constraints"):
         kind = "constraints" if compose is None else f"compose{compose}"
-        return f"{kind}-{level}"
-    if suite == "transforms":
-        return f"transforms-{level}"
-    if suite == "lipograms" and ladder == "length":
-        return "lipograms-length"
-    return suite
+        label = f"{kind}-{level}"
+    elif suite == "transforms":
+        label = f"transforms-{level}"
+    elif suite == "lipograms" and ladder == "length":
+        label = "lipograms-length"
+    else:
+        label = suite
+    return label if lang == "en" else f"{label}-{lang}"
+
+
+def label_lang(label: str) -> Lang:
+    """The language of a `suite_label`: the suffix `label_of` appended, else English."""
+    for lang in PROMPT_LANGS:
+        if lang != "en" and label.endswith(f"-{lang}"):
+            return lang
+    return "en"
 
 
 def suite_label(manifest: Manifest) -> str:
     """`constraints-easy`, `compose2-hard`, `transforms-easy`, `lipograms`,
-    `lipograms-length`, `chronogram`, `vigilance`, `turns`, `positions`."""
-    return label_of(manifest.suite, manifest.level, manifest.compose, manifest.lipogram_ladder)
+    `lipograms-length`, `chronogram`, `vigilance`, `turns`, `positions`; a non-English run's
+    with its language appended (`lipograms-de`, R194)."""
+    return label_of(
+        manifest.suite, manifest.level, manifest.compose, manifest.lipogram_ladder, manifest.lang
+    )
 
 
 def unit_key(record: InstanceRecord) -> str:

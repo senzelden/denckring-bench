@@ -2288,6 +2288,30 @@ runs. No German headline set is written by this section.
 templates. The pool's English-only rows are excluded as `language: not offered in de`, as
 `phase1_pool` already does.
 
+**Rulings during the build.** The German snowball and reverse_snowball templates do not carry
+the fold sentence: those checkers count ß as one letter, so ß as ss would be false there.
+`levels.LEVEL_UNPROVEN` excludes German charade, pangrammatic_window, snowball and
+reverse_snowball at medium and hard (`level_unproven: <level> setting not shown satisfiable in
+de`), since the bench has no German witness for those settings. The German medium liponym words
+(`mint.COMMON_WORDS_DE`) are the Leipzig top list's ranks 11 to 160 that have three or more
+letters and are in band 10, less names, units and abbreviations (the constant's comment lists
+every word left out). "worden" is not in band 10, so it is left out. The German letter sets follow
+Beutelspacher's ranking (`enisratdh`, `enisratdhu`, with ß counted apart from s in the ranking). The
+German frequency table sums to 1.0031 and is not renormalised. The English pin tests were changed
+only in what they hash, the `"en"` entry, and their values are identical. The German repair
+feedback quotes found and expected values in ASCII JSON quotes (the shared `_quote`), not „…“.
+This is left for the fluent reader's review. All German text (templates, wrapper text and
+feedback) needs that review before any paid German run.
+
+**Validation, 2026-10-17.** With the fake backend, each German suite (constraints at easy and at
+hard, lipograms, the length ladder, chronogram and vigilance) runs at `--n 2`, seed 1. Each
+manifest records `lang: "de"` and the German versions and constants, and `rescore` finds no move
+(`tests/test_german_runs.py`). A German run is labelled with the suffix (`lipograms-de`) and never
+pools with an English run of the same model. `--suite transforms`, `turns`, `positions` and
+`--compose 2` refuse with `--lang de`, exit 2, and write nothing. English is unchanged (R188).
+`report runs/rescored-060-final/*.json --criterion` again yields the same five suites under
+headline "4"'s five fingerprints, with gpt-oss 0.527, Sonnet 0.423 and gemma4 0.069.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

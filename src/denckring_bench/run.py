@@ -148,7 +148,7 @@ from denckring_bench.prompts import (
 )
 from denckring_bench.reasoning import level_of
 from denckring_bench.taxonomy import taxonomy_version
-from denckring_bench.templates import Ladder, Suite
+from denckring_bench.templates import SUITES, Ladder, Suite
 from denckring_bench.tiers import Exclusion, Row
 from denckring_bench.transforms import mint_transform, transform_rows
 from denckring_bench.transforms import word_source as transform_word_source
@@ -257,6 +257,31 @@ def composite_seed(seed: int, k: int, index: int) -> int:
     `composition.mint_composite` derives every draw and component seed from it.
     """
     return random.Random(f"composite:{seed}:{k}:{index}").getrandbits(63)
+
+
+#: The suites each language the bench has prompts for has templates for (spec D18, R195):
+#: `run` refuses any other before any call. `tests/test_german_runs.py` holds the table to the
+#: rows `select_rows` finds.
+TEMPLATE_SUITES: dict[Lang, frozenset[Suite]] = {
+    "en": frozenset(SUITES),
+    "de": frozenset({"constraints", "lipograms", "chronogram", "vigilance"}),
+}
+
+#: The languages whose composites have templates (`--compose` 2 or 3, spec D8).
+COMPOSE_LANGS: frozenset[Lang] = frozenset({"en"})
+
+#: Each language's name in a refusal.
+LANGUAGE_NAMES: dict[Lang, str] = {"en": "English", "de": "German"}
+
+
+def language_refusal(suite: Suite, lang: Lang, compose: int) -> str | None:
+    """Why `run` refuses `suite`, `compose` rows at a time, in `lang`, or `None` (R195)."""
+    name = LANGUAGE_NAMES[lang]
+    if suite not in TEMPLATE_SUITES[lang]:
+        return f"no {name} templates for {suite}"
+    if compose != 1 and lang not in COMPOSE_LANGS:
+        return f"no {name} templates for composition"
+    return None
 
 
 def select_rows(

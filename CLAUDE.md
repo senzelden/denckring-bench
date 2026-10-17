@@ -29,7 +29,8 @@ End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Au
 
 ## Upstream dependency
 
-`denckring[en]` is the released package from PyPI, pinned exactly in `pyproject.toml` (spec D1).
+`denckring[en,de,de-frequency]` is the released package from PyPI, pinned exactly in
+`pyproject.toml` (spec D1).
 The prompt templates are the bench's own, in `src/denckring_bench/data/prompts.en.toml` (spec
 D6), not denckring's catalogue hints: editing one bumps `PROMPT_TEMPLATE_VERSION` (a test pins it
 to the templates' hash), and the guards in `tests/test_templates.py` hold each template to its
@@ -64,6 +65,17 @@ lexicon's SHA-256, so new upstream word data fails its snapshot too.
 - Feedback modes: the `count` and `blind` text (`prompts._FEEDBACK_MODES`),
   `FEEDBACK_MODE_TEMPLATE_VERSION`, pinned with rendered examples in
   `tests/test_feedback_modes.py`.
+- German (spec D18, R188-R195): `src/denckring_bench/data/prompts.de.toml` (the 36 German pool
+  rows), `lipograms.de.toml`, `lipograms-length.de.toml`, `chronograms.de.toml` and
+  `letter_frequencies.de.toml`, with the German wrapper text in `prompts.py`. Each suite's
+  version is its `*_TEMPLATE_VERSIONS["de"]` entry (`prompts.py`; bump that entry, never the
+  English constant), and the lipogram, chronogram and vigilance constants functions take
+  `lang`. Snapshots are `tests/data/*-snapshot.de.json`. `tests/test_german_claims.py` holds
+  every fold claim to its checker, and `levels.LEVEL_UNPROVEN` lists the rows excluded in German
+  at medium and hard. Only the five headline suites have German text: `run.TEMPLATE_SUITES`
+  refuses the rest, and `--compose` is refused too (R195). A non-English label carries `-<lang>`
+  (`pooling.label_of`, R194). All German text needs a fluent reader's review before any paid
+  German run.
 
 The headline set (spec D13, R156-R158) is `src/denckring_bench/data/headline.toml`, chosen by
 `denckring-bench report --criterion` and never by hand, recording each suite's fingerprint as

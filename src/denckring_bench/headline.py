@@ -25,7 +25,7 @@ from collections.abc import Iterable
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench import exclusions
-from denckring_bench.pooling import SUITE_LABELS, PooledSuite
+from denckring_bench.pooling import SUITE_LABELS, PooledSuite, label_lang
 from denckring_bench.protocol import PROTOCOL_VERSION, versions
 from denckring_bench.reasoning import Level
 from denckring_bench.stats import bootstrap_mean_interval
@@ -95,6 +95,10 @@ class HeadlineSet(BaseModel):
         unknown = [label for label in self.suites if label not in SUITE_LABELS]
         if unknown:
             raise ValueError(f"{', '.join(unknown)}: not a suite label")
+        langs = sorted({label_lang(label) for label in self.suites})
+        if len(langs) > 1:
+            # Spec D18, R194: a headline averages suites of one language.
+            raise ValueError(f"a set is in one language, not {', '.join(langs)} (R194)")
         excluded = [label for label in self.suites if never_headline(label)]
         if excluded:
             raise ValueError(f"{', '.join(excluded)}: {NEVER_HEADLINE_REASON}")

@@ -46,7 +46,11 @@ def test_label_of_agrees_with_suite_label(tmp_path: Path) -> None:
     ]
     for update in cases:
         got = m.model_copy(update=update)
-        assert label_of(got.suite, got.level, got.compose, got.lipogram_ladder) == suite_label(got)
+        for lang in ("en", "de"):
+            got = got.model_copy(update={"lang": lang})
+            assert label_of(
+                got.suite, got.level, got.compose, got.lipogram_ladder, got.lang
+            ) == suite_label(got)
 
 
 def test_run_refuses_an_excluded_suite_on_its_backend(tmp_path: Path) -> None:
