@@ -432,7 +432,10 @@ def test_the_suite_has_one_row_proven_by_construction() -> None:
     rows, excluded = chronogram_rows("en")
     assert [r.procedure_id for r in rows] == [PROCEDURE_ID] and excluded == []
     assert not rows[0].external_proof
+    # German has its own template (spec D18, R192); French has none.
     rows, excluded = chronogram_rows("de")
+    assert [r.procedure_id for r in rows] == [PROCEDURE_ID] and excluded == []
+    rows, excluded = chronogram_rows("fr")
     assert rows == [] and [e.procedure_id for e in excluded] == [PROCEDURE_ID]
 
 

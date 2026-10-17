@@ -1,0 +1,205 @@
+{
+ "lipogram_length_template_version": "1",
+ "history": {
+  "lipogram_length_template_version=1": "b896f6a5b9e23e78111fded804c1f04fd380fe91d70f674b1c2b69d55b779262"
+ },
+ "content": {
+  "text": {
+   "inputs": "d0c596d55c38efd4afc8880c1f696b2bdeba7a2ab83fbffb3bba110ccfb7a6cb"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "es"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 75
+    },
+    "prompt": "Schreibe einen Text von mindestens 75 und höchstens 83 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „e“, „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "td"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 75
+    },
+    "prompt": "Schreibe einen Text von mindestens 75 und höchstens 83 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „t“, „d“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "at"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 75
+    },
+    "prompt": "Schreibe einen Text von mindestens 75 und höchstens 83 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „a“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "es"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 und höchstens 165 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „e“, „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "td"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 und höchstens 165 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „t“, „d“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "at"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 und höchstens 165 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „a“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "es"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 300
+    },
+    "prompt": "Schreibe einen Text von mindestens 300 und höchstens 330 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „e“, „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "td"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 300
+    },
+    "prompt": "Schreibe einen Text von mindestens 300 und höchstens 330 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „t“, „d“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "at"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 300
+    },
+    "prompt": "Schreibe einen Text von mindestens 300 und höchstens 330 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „a“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "es"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 600
+    },
+    "prompt": "Schreibe einen Text von mindestens 600 und höchstens 660 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „e“, „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "td"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 600
+    },
+    "prompt": "Schreibe einen Text von mindestens 600 und höchstens 660 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „t“, „d“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "at"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms",
+     "words": 600
+    },
+    "prompt": "Schreibe einen Text von mindestens 600 und höchstens 660 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „a“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   }
+  ]
+ }
+}

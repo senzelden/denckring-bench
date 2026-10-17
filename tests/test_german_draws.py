@@ -14,7 +14,6 @@ import json
 import math
 import random
 import tomllib
-from collections.abc import Iterator
 from itertools import combinations
 from string import ascii_lowercase
 from typing import Any
@@ -31,36 +30,12 @@ from denckring_bench.letters import (
     table_version,
 )
 from denckring_bench.levels import Level
-from denckring_bench.templates import Ladder, Suite, TurnPart, data_dir
+from denckring_bench.templates import data_dir
 
 SEEDS = range(1, 21)
 
 #: ß's share in Beutelspacher's table, which `letter_frequencies.de.toml` adds to s (R191).
 SHARP_S_SHARE = 0.0031
-
-
-# --- the template lookup, until the German templates exist ------------------------------------
-
-
-@pytest.fixture
-def german_placeholders(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """German templates arrive in a later task (spec D18, R192). Until then a German draw reads
-    its placeholders from the English template, which names the same parameters; the draws and
-    the witnesses under test do not read the template's text."""
-    real = mint.placeholder_schemas
-
-    def lookup(
-        procedure_id: str,
-        lang: Lang,
-        suite: Suite = "constraints",
-        ladder: Ladder = "size",
-        part: TurnPart | None = None,
-    ) -> tuple[tuple[str, ...], dict[str, Any]]:
-        return real(procedure_id, "en" if lang == "de" else lang, suite, ladder, part)
-
-    for module in (mint, lipograms, chronograms, vigilance):
-        monkeypatch.setattr(module, "placeholder_schemas", lookup)
-    yield
 
 
 # --- the lexicon (R190) ------------------------------------------------------------------------
@@ -287,7 +262,6 @@ def test_the_english_only_suites_refuse_another_language() -> None:
 
 
 @pytest.mark.parametrize("size", lipograms.SIZES)
-@pytest.mark.usefixtures("german_placeholders")
 def test_every_german_lipogram_is_minted_and_proven(size: int) -> None:
     letters = set(lipograms.letters_for("de"))
     for seed in SEEDS:
@@ -298,7 +272,6 @@ def test_every_german_lipogram_is_minted_and_proven(size: int) -> None:
 
 
 @pytest.mark.parametrize("words", lipograms.LENGTHS)
-@pytest.mark.usefixtures("german_placeholders")
 def test_every_german_length_lipogram_is_minted_and_proven(words: int) -> None:
     for seed in SEEDS:
         instance = lipograms.mint_length_lipogram(words, "de", seed)
@@ -306,7 +279,6 @@ def test_every_german_length_lipogram_is_minted_and_proven(words: int) -> None:
 
 
 @pytest.mark.parametrize("words", chronograms.RUNGS)
-@pytest.mark.usefixtures("german_placeholders")
 def test_every_german_chronogram_is_minted_and_proven(words: int) -> None:
     for seed in SEEDS:
         instance = chronograms.mint_chronogram(words, "de", seed)
@@ -315,7 +287,6 @@ def test_every_german_chronogram_is_minted_and_proven(words: int) -> None:
 
 
 @pytest.mark.parametrize("procedure_id", vigilance.ROWS)
-@pytest.mark.usefixtures("german_placeholders")
 def test_every_german_vigilance_row_is_minted_and_proven(procedure_id: str) -> None:
     assert "de" in get(procedure_id).meta.languages
     for seed in SEEDS:

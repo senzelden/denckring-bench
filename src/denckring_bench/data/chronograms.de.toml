@@ -1,0 +1,12 @@
+# The chronogram suite's German prompt template (spec D11 §2, D18), owned by the bench, for its
+# one row, chronogram. Written for spec D18 on 2026-10-17 by Claude from the English template
+# (chronograms.en.toml), pending a fluent reader's review. {year} is the checker's parameter;
+# {words} is the rung's floor W, a suite placeholder (templates.SUITE_PLACEHOLDERS). The counting
+# rule is the installed checker's, stated whole (ruling R102): the seven letters and their
+# values, added wherever they fall and never subtracted, in either case; ä, ö, ü and ß fold to
+# letters that are no numerals; digits are no letters. Editing this file changes every German
+# chronogram prompt: bump the German entry of prompts.CHRONOGRAM_TEMPLATE_VERSIONS (a test pins
+# it to this file's hash).
+
+[de]
+chronogram = "Schreibe einen Text von mindestens {words} Wörtern, dessen römische Zahlbuchstaben zusammen genau {year} ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern."

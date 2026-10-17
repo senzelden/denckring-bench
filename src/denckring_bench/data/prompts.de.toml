@@ -1,0 +1,49 @@
+# German prompt templates for the benchmark's rows (spec D18, R192).
+#
+# The benchmark owns this text. It was written for spec D18 on 2026-10-17 by Claude, from the
+# English templates (prompts.en.toml), for every row of the English mintable pool that declares
+# German; it is pending a fluent reader's review, recorded in spec D18 when done. Editing it
+# bumps the German entry of PROMPT_TEMPLATE_VERSIONS (a test pins it to this file's hash), and of
+# VIGILANCE_TEMPLATE_VERSIONS for the vigilance suite's six rows. Placeholders are str.format
+# fields naming the row's parameters; a format spec names a value's grammatical form
+# (templates.VALUE_FORMS: {unit} the singular, {unit:pl} the plural, {unit:ein} the accusative
+# with the indefinite article). Every template that names letters states the checker's fold:
+# case does not matter, ä counts as a, ö as o, ü as u and ß as ss.
+
+[de]
+abecedarian = "Schreibe {unit:pl}, die der Reihe nach mit „{start}“, dem nächsten Buchstaben des Alphabets, dem darauf folgenden und so weiter beginnen. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+acrostic = "Schreibe ein Gedicht, das für jeden Buchstaben von „{target}“ genau {unit:ein} hat; die {unit:pl} beginnen der Reihe nach mit diesen Buchstaben. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+alliterative_verse = "Teile jede Zeile durch eine Zäsur und lass die betonten Silben über die Zäsur hinweg alliterieren, sodass in jeder Zeile mindestens {minimum} Wörter denselben Anfangsbuchstaben haben."
+alphabetical_sentence = "Schreibe einen Satz, dessen Wörter in alphabetischer Reihenfolge stehen."
+beau_present = "Schreibe eine Widmung an „{name}“, die nur Buchstaben verwendet, die in diesem Namen vorkommen. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+belle_absente = "Schreibe für jeden Buchstaben von „{name}“ eine Zeile; jede Zeile lässt diesen Buchstaben aus und verwendet jeden anderen Buchstaben des Alphabets von a bis z. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+bivocalic = "Schreibe einen Text, der keine anderen Vokale enthält als die beiden in „{vowels}“. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+charade = "Schreibe eine Zeile, in der sich jedes Wort, wie kurz es auch ist, glatt in genau {parts} kleinere Wörter zerlegen lässt."
+chronogram = "Schreibe eine Wendung, deren römische Zahlbuchstaben zusammen {year} ergeben; gezählt wird jedes i, v, x, l, c, d und m in Groß- oder Kleinschreibung."
+consonantal_lipogram = "Schreibe einen Text, der keinen der Konsonanten in „{forbidden}“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+double_acrostic = "Schreibe Zeilen, deren Anfangsbuchstaben „{first}“ und deren Endbuchstaben „{last}“ ergeben. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+eodermdrome = "Schreibe ein Wort oder eine Wendung aus mindestens zwei Buchstaben, und nichts sonst, deren Buchstaben, als eine einzige Folge gelesen, einen geschlossenen Weg bilden: Die Folge endet mit dem Buchstaben, mit dem sie beginnt, und wiederholt kein Paar benachbarter Buchstaben, in keiner der beiden Reihenfolgen. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+heterogram = "Schreibe eine Wendung, in der kein Buchstabe von a bis z mehr als einmal vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+homoteleuton = "Schreibe einen Text, in dem jedes Wort auf den Buchstaben „{final}“ endet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+letter_bank = "Schreibe nur mit den Buchstaben von „{bank}“ und verwende jeden davon mindestens einmal. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+lipogram = "Schreibe einen Text, der den Buchstaben „{forbidden}“ nie verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+liponym = "Schreibe einen Text, der das Wort „{forbidden}“ nie verwendet, auch nicht großgeschrieben."
+monoconsonantal = "Schreibe einen Text, in dem „{consonant}“ der einzige Konsonant ist, der vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+palindrome = "Schreibe einen Satz, der rückwärts gelesen derselbe ist wie vorwärts, {unit} für {unit}. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+pangram = "Schreibe einen Satz, der jeden Buchstaben von a bis z mindestens einmal verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+pangrammatic_lipogram = "Schreibe einen Satz, der jeden Buchstaben von a bis z verwendet außer „{forbidden}“, der überhaupt nicht vorkommen darf. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+pangrammatic_window = "Finde ein Stück gewöhnlicher Prosa von höchstens {max_length} Buchstaben, das jeden Buchstaben von a bis z enthält. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+paragram = "Ändere einen Buchstaben eines Wortes, sodass ein anderes Wort entsteht, mindestens {minimum}-mal mit jeweils einem anderen Paar, und baue den Satz auf diesen Vertauschungen auf, sodass beide Wörter jedes Paares darin vorkommen."
+prisoners_constraint = "Schreibe nur mit Buchstaben, die innerhalb der x-Höhe bleiben – vermeide b, d, f, g, h, j, k, l, p, q, t und y sowie ä, ö, ü und ß."
+reverse_snowball = "Schreibe einen Satz, dessen erstes Wort {start} Buchstaben hat und dessen Wortlänge sich dann von Wort zu Wort um {step} ändert; höre auf, bevor ein Wort weniger als einen Buchstaben bräuchte. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+semordnilap = "Schreibe eine Liste von Wörtern und nichts sonst; jedes davon ergibt rückwärts gelesen ein anderes Wort."
+serial_lipogram = "Schreibe für jeden Buchstaben des Alphabets {unit:ein}, 26 insgesamt, beginnend bei „{start}“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+snowball = "Schreibe einen Satz, dessen erstes Wort {start} Buchstaben hat und dessen spätere Wörter jeweils {step} Buchstaben mehr haben als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+supervocalic = "Schreibe ein Wort oder eine Wendung, in der jeder der Vokale a, e, i, o und u im ganzen Text genau einmal vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+tautogram = "Schreibe einen Text, in dem jedes einzelne Wort mit dem Buchstaben „{initial}“ beginnt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+tautonym = "Schreibe nur Wörter, die aus einer zweimal hintereinander geschriebenen Buchstabenfolge bestehen, jedes als ein Wort ohne Bindestrich."
+telestich = "Schreibe ein Gedicht, das für jeden Buchstaben von „{target}“ genau {unit:ein} hat; die {unit:pl} enden der Reihe nach mit diesen Buchstaben. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+tmesis = "Trenne Wörter auf und schiebe andere Wörter hinein, mindestens {minimum}-mal; schreibe jede Trennung als eine durch Bindestriche verbundene Folge: das erste Stück des Wortes, das eingefügte Wort oder die eingefügten Wörter, dann sein letztes Stück. Verwende keine anderen Bindestriche."
+univocalic = "Schreibe einen Text, in dem „{vowel}“ der einzige Vokal ist, der vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+word_ladder = "Schreibe eine Kette echter Wörter und nichts sonst; jedes ist so lang wie das vorige und unterscheidet sich von ihm in genau einem Buchstaben. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
+word_square = "Baue ein Quadrat aus Wörtern, das sich in jeder Zeile waagerecht genauso liest wie in der entsprechenden Spalte senkrecht."

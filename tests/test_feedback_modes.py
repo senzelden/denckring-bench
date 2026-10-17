@@ -143,7 +143,9 @@ def test_located_text_is_pinned_to_its_versions_for_every_shape() -> None:
 
 
 def test_count_and_blind_text_is_pinned_to_its_version() -> None:
-    assert (FEEDBACK_MODE_TEMPLATE_VERSION, _FEEDBACK_MODES, _shapes("count")) == (
+    # English's entry only: German has its own version (spec D18, R193).
+    english = {"en": _FEEDBACK_MODES["en"]}
+    assert (FEEDBACK_MODE_TEMPLATE_VERSION, english, _shapes("count")) == (
         "1",
         {
             "en": {

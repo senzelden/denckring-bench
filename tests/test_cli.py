@@ -139,7 +139,7 @@ def test_bad_lang_or_reasoning_is_a_usage_error_not_a_traceback(args: list[str])
 
 def test_run_rejects_installed_languages_without_a_prompt_wrapper(tmp_path: Path) -> None:
     out = tmp_path / "run.json"
-    args = ["run", "--fake", "--seed", "1", "--lang", "de", "--limit", "1", "--out", str(out)]
+    args = ["run", "--fake", "--seed", "1", "--lang", "fr", "--limit", "1", "--out", str(out)]
     result = CliRunner().invoke(app, args)
     assert result.exit_code == 2, result.output
     assert "Phase 1 prompts exist only for" in result.output

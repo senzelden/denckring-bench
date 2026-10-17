@@ -73,6 +73,12 @@ offset, no found or expected value, no word count. `blind` is one fixed line, th
 suite and every failure, and the fence instruction: no score, no rule, no constraint number. The
 format messages are the same in every mode. The `count` and `blind` text is versioned by
 `FEEDBACK_MODE_TEMPLATE_VERSION`.
+
+Every version above is English's. German (spec D18, R192, R193) has its own templates
+(`data/*.de.toml`) and wrapper text (the `"de"` entries below), and its own versions, the
+`"de"` entries of the `*_VERSIONS` tables, each starting at "1"; their `"en"` entries are the
+constants above, so English never moves with German. A run's manifest records its language's
+entry. The composite, transform and turns text has no German, and their versions stay English.
 """
 
 import json
@@ -181,6 +187,32 @@ TURN_PLACEHOLDER: dict[Lang, str] = {"en": "(No text.)"}
 #: comparable with "2".
 POSITIONS_TEMPLATE_VERSION: str = "3"
 
+#: Each version per language (spec D18, R193): `"en"` is the constant above, `"de"` the German
+#: text's, pinned by tests/test_german_prompts.py to its German inputs (the German template
+#: file, the German wrapper text it covers and the suite's German constants). Bump an entry when
+#: that language's inputs change; a German change never moves an English version.
+PROMPT_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": PROMPT_TEMPLATE_VERSION, "de": "1"}
+FEEDBACK_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": FEEDBACK_TEMPLATE_VERSION, "de": "1"}
+FEEDBACK_MODE_TEMPLATE_VERSIONS: dict[Lang, str] = {
+    "en": FEEDBACK_MODE_TEMPLATE_VERSION,
+    "de": "1",
+}
+LIPOGRAM_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": LIPOGRAM_TEMPLATE_VERSION, "de": "1"}
+LIPOGRAM_LENGTH_TEMPLATE_VERSIONS: dict[Lang, str] = {
+    "en": LIPOGRAM_LENGTH_TEMPLATE_VERSION,
+    "de": "1",
+}
+CHRONOGRAM_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": CHRONOGRAM_TEMPLATE_VERSION, "de": "1"}
+VIGILANCE_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": VIGILANCE_TEMPLATE_VERSION, "de": "1"}
+
+
+def version_in(versions: dict[Lang, str], lang: Lang) -> str:
+    """`versions`' entry for `lang`; `ValueError` for a language with no text."""
+    version = versions.get(lang)
+    if version is None:
+        raise ValueError(f"no template version for language {lang!r}")
+    return version
+
 
 def turn_placeholder(lang: Lang) -> str:
     """`TURN_PLACEHOLDER` in `lang`."""
@@ -202,6 +234,10 @@ _FENCE_INSTRUCTION: dict[Lang, str] = {
         "Write only the text itself. Put it inside a single fenced code block (```), "
         "with nothing else inside the block."
     ),
+    "de": (
+        "Schreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks "
+        "(```), ohne etwas anderes in diesem Block."
+    ),
 }
 
 #: The label over a transform's source block (spec D9).
@@ -221,7 +257,10 @@ _TRANSFORM_FEEDBACK: dict[Lang, dict[str, str]] = {
 
 #: The wrapper line stating an instance's word floor (`levels`).
 #: Numerals are named because they are the one plausible thing `levels.count_words` skips.
-_WORD_FLOOR: dict[Lang, str] = {"en": "Write at least {floor} words (numerals do not count)."}
+_WORD_FLOOR: dict[Lang, str] = {
+    "en": "Write at least {floor} words (numerals do not count).",
+    "de": "Schreibe mindestens {floor} Wörter (Ziffern zählen nicht als Wörter).",
+}
 
 _FEEDBACK: dict[Lang, dict[str, str]] = {
     "en": {
@@ -236,6 +275,21 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
         "floor_found": "{words} words",
         "floor_expected": "at least {floor} words",
     },
+    "de": {
+        "lead": (
+            "Ein Prüfprogramm hat festgestellt, dass dein Text die Vorgabe nicht erfüllt. "
+            "Überarbeite ihn."
+        ),
+        "floor_lead": "Dein Text erfüllt die Vorgabe, ist aber zu kurz. Überarbeite ihn.",
+        "score": "Punktzahl: {score:.3f} (1.000 bedeutet, dass die Vorgabe erfüllt ist).",
+        "rule": "Regel {rule}",
+        "found": "gefunden {found}",
+        "expected": "erwartet {expected}",
+        "offset": "bei Zeichen {offset} deines Textes, ab 0 gezählt",
+        "more": "... und {count} weitere",
+        "floor_found": "{words} Wörter",
+        "floor_expected": "mindestens {floor} Wörter",
+    },
 }
 
 #: The lines a length-ladder lipogram's feedback adds for an answer above its window's ceiling
@@ -246,6 +300,10 @@ _CEILING_FEEDBACK: dict[Lang, dict[str, str]] = {
     "en": {
         "ceiling_lead": "Your text meets the constraint but is too long. Revise it.",
         "ceiling_expected": "at most {ceiling} words",
+    },
+    "de": {
+        "ceiling_lead": "Dein Text erfüllt die Vorgabe, ist aber zu lang. Überarbeite ihn.",
+        "ceiling_expected": "höchstens {ceiling} Wörter",
     },
 }
 
@@ -276,6 +334,14 @@ _FEEDBACK_MODES: dict[Lang, dict[str, str]] = {
         "count_one": "- rule {rule}: 1 violation",
         "count_many": "- rule {rule}: {count} violations",
     },
+    "de": {
+        "blind": (
+            "Ein Prüfprogramm hat festgestellt, dass dein Text die Aufgabe nicht erfüllt. Finde "
+            "heraus, was falsch ist, und überarbeite ihn."
+        ),
+        "count_one": "- Regel {rule}: 1 Verstoß",
+        "count_many": "- Regel {rule}: {count} Verstöße",
+    },
 }
 
 #: The format messages (ruling R41), by the extraction status they answer. Each starts with a line
@@ -290,6 +356,17 @@ _FORMAT_FEEDBACK: dict[Lang, dict[str, str]] = {
             "Your answer could not be checked because it did not contain exactly one fenced "
             "code block: it had more than one, or one that was never closed. Write the text "
             "again."
+        ),
+    },
+    "de": {
+        "empty": (
+            "Deine Antwort enthielt keinen Text zum Prüfen: Sie war leer, oder ihr Codeblock war "
+            "es. Schreibe den Text noch einmal."
+        ),
+        "ambiguous": (
+            "Deine Antwort konnte nicht geprüft werden, weil sie nicht genau einen Codeblock "
+            "enthielt: Sie hatte mehr als einen oder einen, der nie geschlossen wurde. Schreibe "
+            "den Text noch einmal."
         ),
     },
 }

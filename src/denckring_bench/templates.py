@@ -60,6 +60,12 @@ target's length, and so is `{target_words}`, the real words the target spells; i
 shown letter by letter, space-separated (`show_spelled`, `SUITE_SHOW`), so reading the
 target off a run of letters is no part of the task; its
 omissions are `[positions.<procedure_id>]` (none needed).
+
+A German template (spec D18, R192) may name a value in a grammatical form, by a `str.format`
+spec on its placeholder: `{unit}` is the singular noun, `{unit:pl}` the plural and `{unit:ein}`
+the accusative with the indefinite article (`VALUE_FORMS`). A language or parameter with no
+forms renders as above, so English bytes never move with them. The lipogram suites name their
+letters in the language's words (`show_letters(value, lang)`).
 """
 
 import tomllib
@@ -421,24 +427,80 @@ def show(value: Any) -> str:
     return str(value)
 
 
-def show_letters(value: str) -> str:
+def show_letters(value: str, lang: Lang = "en") -> str:
     """The forbidden letters as the lipogram prompt names them (spec D10, ruling R77): `the
     letter "r"` for one, `any of the letters "e", "t"` for more; each quoted, so a set of letters
-    never reads as a word."""
+    never reads as a word. In German (spec D18) `den Buchstaben „r“` and `einen der Buchstaben
+    „e“, „t“`."""
+    if lang == "de":
+        quoted = ", ".join(f"„{letter}“" for letter in value)
+        return f"den Buchstaben {quoted}" if len(value) == 1 else f"einen der Buchstaben {quoted}"
+    if lang != "en":
+        raise ValueError(f"no letter names for language {lang!r}")
     quoted = ", ".join(f'"{letter}"' for letter in value)
     return f"the letter {quoted}" if len(value) == 1 else f"any of the letters {quoted}"
 
 
-def show_spelled(value: str) -> str:
+def show_spelled(value: str, lang: Lang = "en") -> str:
     """A positions target as its prompt shows it (spec D11 §6): its letters one by one,
     space-separated, so each letter reads apart whatever the target's run of letters would
-    tokenise as."""
+    tokenise as. The same in every language."""
     return " ".join(value)
 
 
+#: A parameter value's grammatical forms in a language's templates (spec D18, R192): language
+#: -> parameter -> value -> format spec -> text. `{unit}` (spec "") is the singular noun,
+#: `{unit:pl}` the plural, `{unit:ein}` the accusative with the indefinite article. English has
+#: none: its templates use no spec, and render as they always have.
+VALUE_FORMS: dict[Lang, dict[str, dict[str, dict[str, str]]]] = {
+    "de": {
+        "unit": {
+            "line": {"": "Zeile", "pl": "Zeilen", "ein": "eine Zeile"},
+            "word": {"": "Wort", "pl": "Wörter", "ein": "ein Wort"},
+            "letter": {"": "Buchstabe", "pl": "Buchstaben", "ein": "einen Buchstaben"},
+            "paragraph": {"": "Absatz", "pl": "Absätze", "ein": "einen Absatz"},
+        },
+    },
+}
+
+
+class _Forms(str):
+    """A value with its grammatical forms: formatted with a spec, it is that spec's form, and an
+    unknown spec is refused, never rendered as the raw value."""
+
+    forms: Mapping[str, str]
+
+    def __new__(cls, forms: Mapping[str, str]) -> "_Forms":
+        made = super().__new__(cls, forms[""])
+        made.forms = forms
+        return made
+
+    def __format__(self, spec: str) -> str:
+        if spec not in self.forms:
+            raise ValueError(f"no form {spec!r} of {str(self)!r}; forms: {sorted(self.forms)}")
+        return self.forms[spec]
+
+
+def value_forms(lang: Lang, name: str, value: Any) -> Mapping[str, str] | None:
+    """The forms of parameter `name`'s `value` in `lang`'s templates, or `None` if the parameter
+    has none there; `ValueError` for a value the parameter's forms do not cover."""
+    by_value = VALUE_FORMS.get(lang, {}).get(name)
+    if by_value is None:
+        return None
+    forms = by_value.get(str(value))
+    if forms is None:
+        raise ValueError(f"{name}: no {lang} forms for the value {value!r}")
+    return forms
+
+
+def format_specs(text: str) -> list[tuple[str, str]]:
+    """Each placeholder of a template with its format spec ("" for none), in order."""
+    return [(name, spec or "") for _, name, spec, _ in Formatter().parse(text) if name is not None]
+
+
 #: How a suite's templates show a parameter where `show` would not do (spec D10: a lipogram
-#: prompt names each forbidden letter, never the raw string).
-SUITE_SHOW: dict[Suite, dict[str, Callable[[Any], str]]] = {
+#: prompt names each forbidden letter, never the raw string), given the value and the language.
+SUITE_SHOW: dict[Suite, dict[str, Callable[[Any, Lang], str]]] = {
     "lipograms": {"forbidden": show_letters},
     "turns": {"forbidden": show_letters},
     "positions": {"target": show_spelled},
@@ -478,5 +540,11 @@ def render_hint(
             continue
         if values.get(name) is None:
             raise UnsetTemplateParameter(procedure_id, name)
-        filled[name] = shown.get(name, show)(values[name])
+        forms = value_forms(lang, name, values[name])
+        if forms is not None:
+            filled[name] = _Forms(forms)
+        elif name in shown:
+            filled[name] = shown[name](values[name], lang)
+        else:
+            filled[name] = show(values[name])
     return text.format(**filled)

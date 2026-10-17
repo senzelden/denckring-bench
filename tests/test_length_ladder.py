@@ -494,7 +494,8 @@ def test_a_result_refuses_records_of_another_ladder_or_window() -> None:
 def _length_digest() -> str:
     path = lipogram_length_template_path("en")
     constants = json.dumps(length_constants(), sort_keys=True)
-    feedback = json.dumps(_CEILING_FEEDBACK, sort_keys=True)
+    # English's entry only: German has its own version (spec D18, R193).
+    feedback = json.dumps({"en": _CEILING_FEEDBACK["en"]}, sort_keys=True)
     payload = b"\0".join([path.read_bytes(), constants.encode(), feedback.encode()])
     return hashlib.sha256(payload).hexdigest()
 

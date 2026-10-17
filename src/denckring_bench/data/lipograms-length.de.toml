@@ -1,0 +1,12 @@
+# The lipogram suite's German length-ladder template (spec D11 §1, D18), owned by the bench, for
+# its one row, consonantal_lipogram. Written for spec D18 on 2026-10-17 by Claude from the
+# English template (lipograms-length.en.toml), pending a fluent reader's review. It is the size
+# ladder's German template (`lipograms.de.toml`) with the floor made a window: {words} is the
+# rung's floor W and {ceiling} its ceiling, ceil(1.1 W) (lipograms.ceiling_of), both suite
+# placeholders (templates.LADDER_PLACEHOLDERS). {forbidden} renders as the size ladder's does
+# (templates.show_letters). The last sentence is the checker's fold. Editing this file changes
+# every German length-ladder prompt: bump the German entry of
+# prompts.LIPOGRAM_LENGTH_TEMPLATE_VERSIONS (a test pins it to this file's hash).
+
+[de]
+consonantal_lipogram = "Schreibe einen Text von mindestens {words} und höchstens {ceiling} Wörtern (Ziffern zählen nicht als Wörter), der niemals {forbidden} verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."

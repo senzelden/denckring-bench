@@ -1,0 +1,115 @@
+{
+ "chronogram_template_version": "1",
+ "history": {
+  "chronogram_template_version=1": "7b51cffd9f40b2f812dd1f3ef3a9589d701328c098175f2fe08a06ccf9d715fd"
+ },
+ "content": {
+  "text": {
+   "inputs": "024498d701774675eec53db905c75bfda2a592e8429688e2c1c7463d90c26cb9"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "de",
+     "params": {
+      "year": 1504
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 100
+    },
+    "prompt": "Schreibe einen Text von mindestens 100 Wörtern, dessen römische Zahlbuchstaben zusammen genau 1504 ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "65731b0ac2dfff643fa70cc6d84e21c353ae9e729b9e24778bce960f26816fc6"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "de",
+     "params": {
+      "year": 2021
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 100
+    },
+    "prompt": "Schreibe einen Text von mindestens 100 Wörtern, dessen römische Zahlbuchstaben zusammen genau 2021 ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "b8ba72d0d1dc93c1eabe2e1a9e27c7994449cb3e6c47c7625ba9b9692fb79eb8"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "de",
+     "params": {
+      "year": 2703
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 100
+    },
+    "prompt": "Schreibe einen Text von mindestens 100 Wörtern, dessen römische Zahlbuchstaben zusammen genau 2703 ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "3a49962c12220bd60ca84c15af70269dc4215c60994b18abe4e0caf91c918565"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "de",
+     "params": {
+      "year": 1504
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern, dessen römische Zahlbuchstaben zusammen genau 1504 ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "83354d86ac515eb154eb6c16149af12b600d4d9bc4b4d7d1d233a70d4c6fb23a"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "de",
+     "params": {
+      "year": 2021
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern, dessen römische Zahlbuchstaben zusammen genau 2021 ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "513e8392226b14b055cd36f269dd1b9eb82eb8da1abbd1ece74071e17a3bef7a"
+   },
+   {
+    "instance": {
+     "procedure_id": "chronogram",
+     "lang": "de",
+     "params": {
+      "year": 2703
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "chronogram",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern, dessen römische Zahlbuchstaben zusammen genau 2703 ergeben. Zähle jedes i als 1, v als 5, x als 10, l als 50, c als 100, d als 500 und m als 1000, in Groß- oder Kleinschreibung, wo immer es in einem Wort steht, und addiere alle: Ziehe nie ab, „iv“ zählt also 6. Ä, ö, ü und ß enthalten keinen dieser Buchstaben. Ziffern zählen weder zur Summe noch zu den Wörtern.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "5c233c32756130ec9aa2d8f68394c78e036942c916822daad3c0158fd17f2c52"
+   }
+  ]
+ }
+}

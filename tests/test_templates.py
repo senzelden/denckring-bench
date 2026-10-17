@@ -141,8 +141,8 @@ def test_a_row_without_a_template_in_the_language_is_refused(
 ) -> None:
     """No fallback to another language, and no fallback to upstream's catalogue."""
     with pytest.raises(NoPromptTemplate):
-        render_hint("lipogram", "de", {})
-    assert template("lipogram", "de") is None
+        render_hint("lipogram", "fr", {})
+    assert template("lipogram", "fr") is None
     without = {pid: text for pid, text in TEMPLATES.items() if pid != "lipogram"}
     monkeypatch.setattr(templates_module, "templates", lambda lang: without)
     with pytest.raises(NoPromptTemplate):

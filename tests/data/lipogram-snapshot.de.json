@@ -1,0 +1,193 @@
+{
+ "lipogram_template_version": "1",
+ "history": {
+  "lipogram_template_version=1": "cbe6c87cc05d22ae9c28d36f1c0d0fa234249231de237b0642c789b0bb959435"
+ },
+ "content": {
+  "text": {
+   "inputs": "4b74f2eb8d15a252c3316c02091e49ef22a9bba8e3fcef258e9e017704695179"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "n"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals den Buchstaben „n“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "s"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals den Buchstaben „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "e"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals den Buchstaben „e“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "es"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „e“, „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "td"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „t“, „d“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "at"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „a“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "rdn"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „r“, „d“, „n“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "nit"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „n“, „i“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "nis"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „n“, „i“, „s“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "sanh"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „s“, „a“, „n“, „h“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "hant"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „h“, „a“, „n“, „t“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   },
+   {
+    "instance": {
+     "procedure_id": "consonantal_lipogram",
+     "lang": "de",
+     "params": {
+      "forbidden": "idhn"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "lipograms"
+    },
+    "prompt": "Schreibe einen Text von mindestens 150 Wörtern (Ziffern zählen nicht als Wörter), der niemals einen der Buchstaben „i“, „d“, „h“, „n“ verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+   }
+  ]
+ }
+}

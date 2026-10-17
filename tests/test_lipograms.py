@@ -422,7 +422,10 @@ def test_the_suite_has_one_row_proven_by_construction() -> None:
     rows, excluded = lipogram_rows("en")
     assert [r.procedure_id for r in rows] == [PROCEDURE_ID] and excluded == []
     assert not rows[0].external_proof, "the proof is the witness built at minting"
+    # German has its own template (spec D18, R192); French has none.
     rows, excluded = lipogram_rows("de")
+    assert [r.procedure_id for r in rows] == [PROCEDURE_ID] and excluded == []
+    rows, excluded = lipogram_rows("fr")
     assert rows == [] and [e.procedure_id for e in excluded] == [PROCEDURE_ID]
 
 

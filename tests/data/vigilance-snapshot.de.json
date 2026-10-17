@@ -1,0 +1,313 @@
+{
+ "vigilance_template_version": "1",
+ "history": {
+  "vigilance_template_version=1": "bb62a6524c67694c623db36769795c53d9e8fe1ba168e91a08c55f0ab467a1c9"
+ },
+ "content": {
+  "text": {
+   "inputs": "882d0691957b9fe7b7761e374e4b9203ca34dcef1161b5b449850dff6b3168b2"
+  },
+  "entries": [
+   {
+    "instance": {
+     "procedure_id": "univocalic",
+     "lang": "de",
+     "params": {
+      "vowel": "o"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, in dem „o“ der einzige Vokal ist, der vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "2431b29b719b4593c2a535e642cffdba891f60f0a41872a92005996f46e5eedb"
+   },
+   {
+    "instance": {
+     "procedure_id": "univocalic",
+     "lang": "de",
+     "params": {
+      "vowel": "e"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, in dem „e“ der einzige Vokal ist, der vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "d68c3b99f443a160c5ca7c6977fa7fa4d027c76b974ba50cc5016e045c0f03a6"
+   },
+   {
+    "instance": {
+     "procedure_id": "univocalic",
+     "lang": "de",
+     "params": {
+      "vowel": "e"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, in dem „e“ der einzige Vokal ist, der vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "d68c3b99f443a160c5ca7c6977fa7fa4d027c76b974ba50cc5016e045c0f03a6"
+   },
+   {
+    "instance": {
+     "procedure_id": "bivocalic",
+     "lang": "de",
+     "params": {
+      "vowels": "ao"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, der keine anderen Vokale enthält als die beiden in „ao“. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "a0caf022e18ba6143f91f8d84d25941e6ee94f4f076d8478cf0168b6c2fa6b7b"
+   },
+   {
+    "instance": {
+     "procedure_id": "bivocalic",
+     "lang": "de",
+     "params": {
+      "vowels": "io"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, der keine anderen Vokale enthält als die beiden in „io“. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "25485f3b2517035bac16d2464626fb40d3990e0a5fa96fcdffd41f2902939279"
+   },
+   {
+    "instance": {
+     "procedure_id": "bivocalic",
+     "lang": "de",
+     "params": {
+      "vowels": "ou"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, der keine anderen Vokale enthält als die beiden in „ou“. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "52f9ee413b181aad628006ee5091bfdbdf35db87b20341e36812964ecc863c01"
+   },
+   {
+    "instance": {
+     "procedure_id": "letter_bank",
+     "lang": "de",
+     "params": {
+      "bank": "dehinrstu"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe nur mit den Buchstaben von „dehinrstu“ und verwende jeden davon mindestens einmal. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "d08a37be9af33f96ca1e79cba96e9117d03f11384f62c56f7bea5361d3645365"
+   },
+   {
+    "instance": {
+     "procedure_id": "letter_bank",
+     "lang": "de",
+     "params": {
+      "bank": "adhinrstu"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe nur mit den Buchstaben von „adhinrstu“ und verwende jeden davon mindestens einmal. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "4a5011091de3e4fa1df5496838814241c249cfed9e0e9486cf548ad9248d3be8"
+   },
+   {
+    "instance": {
+     "procedure_id": "letter_bank",
+     "lang": "de",
+     "params": {
+      "bank": "adehinrstu"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe nur mit den Buchstaben von „adehinrstu“ und verwende jeden davon mindestens einmal. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "9b98069f97089d3b0b035b9814abc4a2fce3193ed3055bf0ee3a52b285e3385c"
+   },
+   {
+    "instance": {
+     "procedure_id": "prisoners_constraint",
+     "lang": "de",
+     "params": {},
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe nur mit Buchstaben, die innerhalb der x-Höhe bleiben – vermeide b, d, f, g, h, j, k, l, p, q, t und y sowie ä, ö, ü und ß.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "002bd3dfe477afc5ef980059183c3b3320599bc0263b78b410ad3d235390885e"
+   },
+   {
+    "instance": {
+     "procedure_id": "prisoners_constraint",
+     "lang": "de",
+     "params": {},
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe nur mit Buchstaben, die innerhalb der x-Höhe bleiben – vermeide b, d, f, g, h, j, k, l, p, q, t und y sowie ä, ö, ü und ß.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "002bd3dfe477afc5ef980059183c3b3320599bc0263b78b410ad3d235390885e"
+   },
+   {
+    "instance": {
+     "procedure_id": "prisoners_constraint",
+     "lang": "de",
+     "params": {},
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe nur mit Buchstaben, die innerhalb der x-Höhe bleiben – vermeide b, d, f, g, h, j, k, l, p, q, t und y sowie ä, ö, ü und ß.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "002bd3dfe477afc5ef980059183c3b3320599bc0263b78b410ad3d235390885e"
+   },
+   {
+    "instance": {
+     "procedure_id": "tautogram",
+     "lang": "de",
+     "params": {
+      "initial": "m"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, in dem jedes einzelne Wort mit dem Buchstaben „m“ beginnt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "f0360c539933b9a87a1f0f3fd7a3c96b2f706fd9d5de2ca72bde86a29b698396"
+   },
+   {
+    "instance": {
+     "procedure_id": "tautogram",
+     "lang": "de",
+     "params": {
+      "initial": "k"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, in dem jedes einzelne Wort mit dem Buchstaben „k“ beginnt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "6f1ff561e54e6114f37a805bea8b686ecd50014896448daa0d126ee6d1eed4ac"
+   },
+   {
+    "instance": {
+     "procedure_id": "tautogram",
+     "lang": "de",
+     "params": {
+      "initial": "r"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance",
+     "words": 150
+    },
+    "prompt": "Schreibe einen Text, in dem jedes einzelne Wort mit dem Buchstaben „r“ beginnt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe mindestens 150 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "53648e9a2162aa96636ac743cde92d486dfef94c28ad9595f6a07fa3536ed6ea"
+   },
+   {
+    "instance": {
+     "procedure_id": "serial_lipogram",
+     "lang": "de",
+     "params": {
+      "start": "y",
+      "unit": "line"
+     },
+     "seed": 1,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance"
+    },
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets eine Zeile, 26 insgesamt, beginnend bei „y“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "de14fbefa6e6b88ccba4a63e86155267aa84804fbe9b82f7037d4288a122f5d2"
+   },
+   {
+    "instance": {
+     "procedure_id": "serial_lipogram",
+     "lang": "de",
+     "params": {
+      "start": "a",
+      "unit": "paragraph"
+     },
+     "seed": 2,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance"
+    },
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt, beginnend bei „a“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "b655799b3e5f90caa1524df1cb99128f92075025a04b162df7a5645dbbb416b0"
+   },
+   {
+    "instance": {
+     "procedure_id": "serial_lipogram",
+     "lang": "de",
+     "params": {
+      "start": "d",
+      "unit": "paragraph"
+     },
+     "seed": 3,
+     "origin": "minted",
+     "level": "easy",
+     "word_floor": null,
+     "suite": "vigilance"
+    },
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt, beginnend bei „d“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "witness_sha256": "5fabadd7b2d304502270e35b71271c38cc0acf69bc9e8190c2a6299c17a3ca2c"
+   }
+  ]
+ }
+}

@@ -123,20 +123,20 @@ from denckring_bench.positions import constants as positions_constants
 from denckring_bench.positions import mint_positions, positions_rows
 from denckring_bench.positions import word_source as positions_word_source
 from denckring_bench.prompts import (
-    CHRONOGRAM_TEMPLATE_VERSION,
+    CHRONOGRAM_TEMPLATE_VERSIONS,
     COMPOSITE_TEMPLATE_VERSION,
     FEEDBACK_LANGS,
-    FEEDBACK_MODE_TEMPLATE_VERSION,
+    FEEDBACK_MODE_TEMPLATE_VERSIONS,
     FEEDBACK_MODES,
-    FEEDBACK_TEMPLATE_VERSION,
+    FEEDBACK_TEMPLATE_VERSIONS,
     FORMAT_REPAIR_STATUSES,
-    LIPOGRAM_LENGTH_TEMPLATE_VERSION,
-    LIPOGRAM_TEMPLATE_VERSION,
+    LIPOGRAM_LENGTH_TEMPLATE_VERSIONS,
+    LIPOGRAM_TEMPLATE_VERSIONS,
     POSITIONS_TEMPLATE_VERSION,
-    PROMPT_TEMPLATE_VERSION,
+    PROMPT_TEMPLATE_VERSIONS,
     TRANSFORM_TEMPLATE_VERSION,
     TURNS_TEMPLATE_VERSION,
-    VIGILANCE_TEMPLATE_VERSION,
+    VIGILANCE_TEMPLATE_VERSIONS,
     FeedbackMode,
     render_composite_feedback,
     render_feedback,
@@ -144,6 +144,7 @@ from denckring_bench.prompts import (
     render_prompt,
     render_transform_feedback,
     turn_placeholder,
+    version_in,
 )
 from denckring_bench.reasoning import level_of
 from denckring_bench.taxonomy import taxonomy_version
@@ -859,7 +860,8 @@ def suite_fields(
 ) -> dict[str, Any]:
     """The manifest fields a run's suite and settings decide under the installed bench: its
     version, floor, word source, templates, tables and constants. `run` records them, and
-    `rescore` records them again for a stored run's settings (ruling R185)."""
+    `rescore` records them again for a stored run's settings (ruling R185). A version with a
+    German entry (spec D18, R193) is `lang`'s, and the constants are `lang`'s."""
     composed = compose if compose != 1 else None
     transforms = suite == "transforms"
     lipograms = suite == "lipograms"
@@ -883,11 +885,13 @@ def suite_fields(
         "bench_version": __version__,
         "word_floor": floor,
         "levels_version": levels_version(),
-        "prompt_template_version": PROMPT_TEMPLATE_VERSION,
-        "feedback_template_version": FEEDBACK_TEMPLATE_VERSION if repair_rounds else None,
+        "prompt_template_version": version_in(PROMPT_TEMPLATE_VERSIONS, lang),
+        "feedback_template_version": (
+            version_in(FEEDBACK_TEMPLATE_VERSIONS, lang) if repair_rounds else None
+        ),
         "feedback_mode": None if feedback == "located" else feedback,
         "feedback_mode_template_version": (
-            None if feedback == "located" else FEEDBACK_MODE_TEMPLATE_VERSION
+            None if feedback == "located" else version_in(FEEDBACK_MODE_TEMPLATE_VERSIONS, lang)
         ),
         "word_source": suite_word_source(suite, lang, level) if origin == "minted" else None,
         "taxonomy_version": taxonomy_version(),
@@ -896,16 +900,24 @@ def suite_fields(
         "composite_template_version": COMPOSITE_TEMPLATE_VERSION if composed else None,
         "suite": None if suite == "constraints" else suite,
         "transform_template_version": TRANSFORM_TEMPLATE_VERSION if transforms else None,
-        "lipogram_template_version": LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
+        "lipogram_template_version": (
+            version_in(LIPOGRAM_TEMPLATE_VERSIONS, lang) if lipograms else None
+        ),
         "lipogram_constants": ladder_constants(ladder, lang) if lipograms else None,
         "letter_frequencies_version": (
             letter_frequencies_version(lang) if lipograms or vigilance or turned else None
         ),
         "ladder": ladder if lipograms else None,
-        "lipogram_length_template_version": LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
-        "chronogram_template_version": CHRONOGRAM_TEMPLATE_VERSION if chronogram else None,
+        "lipogram_length_template_version": (
+            version_in(LIPOGRAM_LENGTH_TEMPLATE_VERSIONS, lang) if length else None
+        ),
+        "chronogram_template_version": (
+            version_in(CHRONOGRAM_TEMPLATE_VERSIONS, lang) if chronogram else None
+        ),
         "chronogram_constants": chronogram_constants(lang) if chronogram else None,
-        "vigilance_template_version": VIGILANCE_TEMPLATE_VERSION if vigilance else None,
+        "vigilance_template_version": (
+            version_in(VIGILANCE_TEMPLATE_VERSIONS, lang) if vigilance else None
+        ),
         "vigilance_constants": vigilance_constants(lang) if vigilance else None,
         "turns_template_version": TURNS_TEMPLATE_VERSION if turned else None,
         "turns_constants": turns_constants() if turned else None,

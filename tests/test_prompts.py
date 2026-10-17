@@ -44,7 +44,9 @@ def test_wrapper_text_is_pinned_to_the_template_version() -> None:
     # palindrome and alphabetical_sentence lost the line at medium and hard; "5": the
     # templates of the rows that refuse a copy say so (denckring 0.4.0), and eodermdrome's
     # states its two-letter floor. The fence instruction is unchanged.
-    assert (PROMPT_TEMPLATE_VERSION, _FENCE_INSTRUCTION, _WORD_FLOOR) == (
+    # English's entries only: German has its own version (spec D18, R193).
+    english = ({"en": _FENCE_INSTRUCTION["en"]}, {"en": _WORD_FLOOR["en"]})
+    assert (PROMPT_TEMPLATE_VERSION, *english) == (
         "5",
         {
             "en": "Write only the text itself. Put it inside a single fenced code block (```), "
@@ -55,15 +57,16 @@ def test_wrapper_text_is_pinned_to_the_template_version() -> None:
 
 
 def _template_files_digest() -> str:
-    """SHA-256 over every packaged `prompts.*.toml`, name and bytes, in name order.
+    """SHA-256 over the English `prompts.en.toml`, name and bytes.
 
     `.gitattributes` keeps these files LF in every checkout, so the bytes are the same on any
-    platform; a new language's file changes the digest too.
+    platform. Another language's file has its own version (spec D18, R193), pinned in
+    `tests/test_german_prompts.py`; before it existed this digest covered every
+    `prompts.*.toml`, which was then the English file alone, so the pin is unchanged.
     """
     digest = hashlib.sha256()
-    for path in sorted(data_dir().iterdir(), key=lambda f: f.name):
-        if path.name.startswith("prompts.") and path.name.endswith(".toml"):
-            digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    path = data_dir().joinpath("prompts.en.toml")
+    digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
     return digest.hexdigest()
 
 
@@ -196,8 +199,8 @@ def test_deterministic() -> None:
 
 
 def test_unsupported_language_raises() -> None:
-    instance = Instance(procedure_id="lipogram", lang="de", params={}, seed=None, origin="minted")
-    with pytest.raises(ValueError, match="'de'"):
+    instance = Instance(procedure_id="lipogram", lang="fr", params={}, seed=None, origin="minted")
+    with pytest.raises(ValueError, match="'fr'"):
         render_prompt(instance)
 
 
@@ -289,8 +292,8 @@ def test_format_feedback_covers_exactly_the_repaired_statuses_and_is_feedback() 
     for status in ("fenced", "bare", "refused"):
         with pytest.raises(ValueError, match=status):
             render_format_feedback(status, "en")
-    with pytest.raises(ValueError, match="'de'"):
-        render_format_feedback("empty", "de")
+    with pytest.raises(ValueError, match="'fr'"):
+        render_format_feedback("empty", "fr")
 
 
 def test_feedback_ends_with_the_first_prompts_fence_instruction() -> None:
@@ -336,8 +339,8 @@ def test_feedback_is_rendered_from_the_report_alone() -> None:
 
 
 def test_feedback_in_an_unsupported_language_raises() -> None:
-    with pytest.raises(ValueError, match="'de'"):
-        render_feedback(_report([]), "de")
+    with pytest.raises(ValueError, match="'fr'"):
+        render_feedback(_report([]), "fr")
 
 
 def test_feedback_exists_for_every_prompt_language() -> None:

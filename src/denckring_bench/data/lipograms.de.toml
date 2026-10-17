@@ -1,0 +1,11 @@
+# The lipogram suite's German prompt template (spec D10, D18), owned by the bench, for its one
+# row, consonantal_lipogram. Written for spec D18 on 2026-10-17 by Claude from the English
+# template (lipograms.en.toml), pending a fluent reader's review. {forbidden} is the checker's
+# parameter, rendered as `den Buchstaben „r“` or `einen der Buchstaben „e“, „t“`
+# (templates.show_letters); {words} is the suite's own floor (lipograms.LIPOGRAM_WORDS,
+# templates.SUITE_PLACEHOLDERS), not a checker parameter. The last sentence is the checker's
+# fold. Editing this file changes every German lipogram prompt: bump the German entry of
+# prompts.LIPOGRAM_TEMPLATE_VERSIONS (a test pins it to this file's hash).
+
+[de]
+consonantal_lipogram = "Schreibe einen Text von mindestens {words} Wörtern (Ziffern zählen nicht als Wörter), der niemals {forbidden} verwendet. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."

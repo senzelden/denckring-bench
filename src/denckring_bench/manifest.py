@@ -431,6 +431,8 @@ class Manifest(BaseModel):
     levels_version: str | None = None
     #: `prompts.PROMPT_TEMPLATE_VERSION`. In a transform or lipogram run it covers only the fence
     #: instruction, the one part of the constraints wrapper those prompts read (review M3).
+    #: This and every template version below with a per-language table (`prompts.*_VERSIONS`,
+    #: spec D18, R193) is the entry of the run's `lang`, as are the constants.
     prompt_template_version: str
     #: Rounds of violation feedback allowed per instance; 0 is a single-turn run. Defaults
     #: here and on the repair aggregates are the K = 0 values, so results written before repair@k
