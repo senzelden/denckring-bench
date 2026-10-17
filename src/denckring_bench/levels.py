@@ -163,6 +163,31 @@ def level_proof(procedure_id: str, level: Level) -> Proof | None:
     return None if note is None else note.proof
 
 
+#: The rows whose `levels.toml` claim at a level is not shown in a language (spec D18): at
+#: `tests/test_levels.py`'s `WITNESS_SEEDS` the bench has no passing witness for them there (in
+#: German the charade, snowball and reverse-snowball constructions and the pangrammatic window's
+#: perfect pangram draw on words or golden cases German lacks). Such a row is excluded from that
+#: language's pool at that level (`mintable_pool`), not reworded; a test holds the table to the
+#: witnesses both ways. English has no entry: its pool and `levels.toml` are as they were (R188).
+LEVEL_UNPROVEN: dict[Lang, dict[Level, frozenset[str]]] = {
+    "de": {
+        "medium": frozenset({"charade", "pangrammatic_window", "reverse_snowball", "snowball"}),
+        "hard": frozenset({"charade", "pangrammatic_window", "reverse_snowball", "snowball"}),
+    },
+}
+
+
+def level_unproven(procedure_id: str, level: Level, lang: Lang) -> bool:
+    """Whether the row's `level` setting is not shown satisfiable in `lang` (`LEVEL_UNPROVEN`);
+    never at easy, which makes no level claim."""
+    return procedure_id in LEVEL_UNPROVEN.get(lang, {}).get(level, frozenset())
+
+
+def level_unproven_reason(level: Level, lang: Lang) -> str:
+    """The exclusion reason of a row `level_unproven` names."""
+    return f"level_unproven: {level} setting not shown satisfiable in {lang}"
+
+
 def count_words(text: str, lang: Lang) -> int:
     """The number of words in `text` by the pack's segmentation (see the module docstring)."""
     return len(get_pack(lang).tokenize(text))

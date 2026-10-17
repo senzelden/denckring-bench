@@ -44,7 +44,7 @@ from pydantic import (
     model_validator,
 )
 
-from denckring_bench.levels import Level, word_floor
+from denckring_bench.levels import Level, level_unproven, level_unproven_reason, word_floor
 from denckring_bench.templates import (
     Ladder,
     NoPromptTemplate,
@@ -853,8 +853,10 @@ def placeholder_schemas(
     return tuple(names), schema.get("properties", {})
 
 
-def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:
-    """The Phase 1 pool with unmintable rows moved to the exclusions (`unmintable: <param>`)."""
+def mintable_pool(lang: Lang = "en", level: Level = "easy") -> tuple[list[Row], list[Exclusion]]:
+    """The Phase 1 pool with unmintable rows moved to the exclusions (`unmintable: <param>`),
+    and at a harder `level` the rows whose setting there is not shown in `lang`
+    (`levels.level_unproven`, spec D18; none in English)."""
     pool = phase1_pool(lang)
     rows: list[Row] = []
     excluded = list(pool.excluded)
@@ -863,6 +865,10 @@ def mintable_pool(lang: Lang = "en") -> tuple[list[Row], list[Exclusion]]:
             mint(row.procedure_id, lang, seed=0)
         except Unmintable as error:
             reason = f"unmintable: {error.param} ({error.reason})"
+            excluded.append(Exclusion(procedure_id=row.procedure_id, reason=reason))
+            continue
+        if level_unproven(row.procedure_id, level, lang):
+            reason = level_unproven_reason(level, lang)
             excluded.append(Exclusion(procedure_id=row.procedure_id, reason=reason))
             continue
         rows.append(row)

@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import all_procedures, check
+from denckring import Lang, all_procedures, check
 from typer.testing import CliRunner
 
 import denckring_bench.cli as cli_module
@@ -93,11 +93,15 @@ def _accented(letter: str) -> str:
     return next(f for m in marks if len(f := unicodedata.normalize("NFC", letter + m)) == 1)
 
 
+@pytest.mark.parametrize("lang", ["en", "de"])
 @pytest.mark.parametrize("letter", sorted(ROMAN))
-def test_the_checker_counts_each_numeral_in_any_case_or_accented_form(letter: str) -> None:
-    """Ruling R102: the prompt says "in any case or accented form"; the checker folds both."""
+def test_the_checker_counts_each_numeral_in_any_case_or_accented_form(
+    letter: str, lang: Lang
+) -> None:
+    """Ruling R102: the prompt says "in any case or accented form"; the checker folds both. The
+    German prompt says "in Groß- oder Kleinschreibung" (spec D18), which the same fold holds."""
     for shown in (letter, letter.upper(), _accented(letter), _accented(letter.upper())):
-        report = check(PROCEDURE_ID, f"ab{shown}ab", lang="en", year=1)
+        report = check(PROCEDURE_ID, f"ab{shown}ab", lang=lang, year=1)
         assert report.metrics["total"] == ROMAN[letter], shown
 
 

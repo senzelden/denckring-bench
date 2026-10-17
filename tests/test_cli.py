@@ -153,7 +153,7 @@ def test_prompt_langs_come_from_the_wrapper_dict() -> None:
 def test_empty_plan_exits_nonzero_and_writes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(run_module, "mintable_pool", lambda lang: ([], []))
+    monkeypatch.setattr(run_module, "mintable_pool", lambda lang, level="easy": ([], []))
     out = tmp_path / "run.json"
     result = CliRunner().invoke(app, ["run", "--fake", "--seed", "1", "--out", str(out)])
     assert result.exit_code == 1

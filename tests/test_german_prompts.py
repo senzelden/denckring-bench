@@ -376,7 +376,7 @@ def _vigilance_inputs() -> str:
 GERMAN_PINS: dict[str, tuple[Callable[[], str], str]] = {
     "prompt": (
         _prompt_inputs,
-        "36418f7b090d57beebd004c221d823322d3d993f7d1aa1d5a5fe888751af5255",
+        "8e9d7a4be546793597ab461ed0ab558dc4a29b697d0d45969ee4c70d0edf951c",
     ),
     "feedback": (
         _feedback_inputs,

@@ -4,7 +4,7 @@
 from functools import cache
 
 import pytest
-from denckring import check
+from denckring import Lang, check
 from denckring import rules as upstream_rules
 
 from denckring_bench import manifest, taxonomy
@@ -37,17 +37,33 @@ from denckring_bench.transforms import transform_rows
 
 
 @cache
-def _pool_ids() -> tuple[str, ...]:
-    rows, _ = mintable_pool("en")
+def _pool_ids(lang: Lang = "en") -> tuple[str, ...]:
+    rows, _ = mintable_pool(lang)
     return tuple(r.procedure_id for r in rows)
 
 
 # --- the guard ------------------------------------------------------------------------------
 
 
-def test_every_rule_the_pool_can_emit_is_mapped() -> None:
-    unmapped = (pool_rules("en") | BENCH_RULES) - mapped_rules()
+#: The languages with a pool and suites (spec D18).
+LANGS: tuple[Lang, ...] = ("en", "de")
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_every_rule_the_pool_can_emit_is_mapped(lang: Lang) -> None:
+    unmapped = (pool_rules(lang) | BENCH_RULES) - mapped_rules()
     assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_every_rule_a_headline_suite_can_emit_is_mapped_in_every_language(lang: Lang) -> None:
+    """Spec D18: the five headline suites' rows in each language, each suite read in its own
+    right."""
+    for rules in (pool_rules, lipogram_rules, chronogram_rules, vigilance_rules):
+        found = rules(lang)
+        assert found, (rules.__name__, lang)
+        unmapped = found - mapped_rules()
+        assert not unmapped, f"{rules.__name__}({lang}): add {sorted(unmapped)}"
 
 
 def test_every_rule_a_transform_row_can_emit_is_mapped() -> None:
@@ -56,10 +72,11 @@ def test_every_rule_a_transform_row_can_emit_is_mapped() -> None:
     assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
 
 
-def test_every_rule_the_lipogram_row_can_emit_is_mapped() -> None:
+@pytest.mark.parametrize("lang", LANGS)
+def test_every_rule_the_lipogram_row_can_emit_is_mapped(lang: Lang) -> None:
     """The lipogram suite's rules are classified in their own right (spec D10), whatever the
     constraints pool holds; `mean_forbidden_hits` counts `forbidden_letter` among them."""
-    rules = lipogram_rules("en")
+    rules = lipogram_rules(lang)
     assert FORBIDDEN_LETTER in rules
     unmapped = rules - mapped_rules()
     assert not unmapped, f"add to data/failure_classes.toml: {sorted(unmapped)}"
@@ -81,16 +98,17 @@ def test_the_transcription_class_holds_only_transform_rules() -> None:
     assert set(transcription.rules) == only_transforms
 
 
-def test_the_published_vocabulary_misses_no_rule_a_golden_case_emits() -> None:
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_published_vocabulary_misses_no_rule_a_golden_case_emits(lang: Lang) -> None:
     # The cross-check: a row's published rules must not under-approximate what its checker does.
-    suites = [*transform_rows("en")[0], *lipogram_rows("en")[0], *chronogram_rows("en")[0]]
-    ids = tuple(dict.fromkeys(_pool_ids() + tuple(r.procedure_id for r in suites)))
+    suites = [*transform_rows(lang)[0], *lipogram_rows(lang)[0], *chronogram_rows(lang)[0]]
+    ids = tuple(dict.fromkeys(_pool_ids(lang) + tuple(r.procedure_id for r in suites)))
     published = emittable_rules(ids)
     seen: set[str] = set()
-    for case in met_cases("en"):
+    for case in met_cases(lang):
         if case.procedure not in ids:
             continue
-        report = check(case.procedure, case.text, lang="en", **dict(case.params))
+        report = check(case.procedure, case.text, lang=lang, **dict(case.params))
         for violation in report.violations:
             seen.add(violation.rule)
             assert violation.rule in published[case.procedure], (case.procedure, violation.rule)

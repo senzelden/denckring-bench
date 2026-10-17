@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import InvalidParams, all_procedures, check
+from denckring import InvalidParams, Lang, all_procedures, check
 from typer.testing import CliRunner
 
 import denckring_bench.cli as cli_module
@@ -39,6 +39,7 @@ from denckring_bench.lipograms import (
     NoLipogramDraw,
     drawing_constants,
     free_words,
+    letters_for,
     lipogram_key,
     lipogram_rows,
     mint_lipogram,
@@ -179,14 +180,15 @@ def test_a_size_off_the_ladder_is_refused(size: int) -> None:
 # --- the proof -------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("lang", ["en", "de"])
 @pytest.mark.parametrize("size", SIZES)
-def test_every_witness_passes_the_checker_and_the_floor(size: int) -> None:
+def test_every_witness_passes_the_checker_and_the_floor(size: int, lang: Lang) -> None:
     for seed in PROOF_SEEDS:
-        instance = mint_lipogram(size, "en", seed)
+        instance = mint_lipogram(size, lang, seed)
         text = witness(instance)
-        assert check(PROCEDURE_ID, text, lang="en", **instance.params).satisfied, (size, seed)
-        assert count_words(text, "en") >= LIPOGRAM_WORDS, (size, seed)
-        assert set(text.split()) <= set(free_words(instance.params["forbidden"], "en"))
+        assert check(PROCEDURE_ID, text, lang=lang, **instance.params).satisfied, (size, seed)
+        assert count_words(text, lang) >= LIPOGRAM_WORDS, (size, seed)
+        assert set(text.split()) <= set(free_words(instance.params["forbidden"], lang))
 
 
 def test_the_witness_is_seeded_by_the_instance() -> None:
@@ -514,18 +516,23 @@ def _accented(letter: str) -> str:
     return next(f for m in _MARKS if len(f := unicodedata.normalize("NFC", letter + m)) == 1)
 
 
+#: Each language's suite letters (spec D18: German draws its own nine).
+_SUITE_LETTERS = [(lang, letter) for lang in ("en", "de") for letter in letters_for(lang)]
+
+
 @pytest.mark.parametrize("form", ["lower", "upper", "accented"])
-@pytest.mark.parametrize("letter", LETTERS)
+@pytest.mark.parametrize(("lang", "letter"), _SUITE_LETTERS)
 def test_the_checker_catches_every_letter_in_any_case_or_accented_form(
-    letter: str, form: str
+    lang: Lang, letter: str, form: str
 ) -> None:
     """The suite forbids vowels too, and its template promises "any case or accented form":
     the checker, called as the suite calls it, counts each such letter once (the checker
-    documents `forbidden` as consonants, so this is behaviour no API promises)."""
+    documents `forbidden` as consonants, so this is behaviour no API promises). German's
+    template states case and the umlauts' fold (spec D18; `tests/test_german_claims.py`)."""
     shown = {"lower": letter, "upper": letter.upper(), "accented": _accented(letter)}[form]
-    filler = free_words(letter, "en")[0]
+    filler = free_words(letter, lang)[0]
     text = f"{filler} {shown}{filler} {filler}"
-    report = check(PROCEDURE_ID, text, lang="en", **{"forbidden": letter})
+    report = check(PROCEDURE_ID, text, lang=lang, **{"forbidden": letter})
     assert [v.rule for v in report.violations] == [FORBIDDEN_LETTER], (shown, report.violations)
 
 

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 import versioned_snapshot
-from denckring import check, get_pack
+from denckring import Lang, check, get_pack
 from typer.testing import CliRunner
 
 import denckring_bench.cli as cli_module
@@ -402,16 +402,23 @@ def _with_letter(text: str, letter: str) -> str:
     return f"{letter}{first} {rest}"
 
 
+#: The languages the vigilance suite has text in (spec D18).
+LANGS: tuple[Lang, ...] = ("en", "de")
+
+
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("pid", list(LETTER_ROWS))
-def test_each_forbidden_letter_is_one_violation_of_the_rows_letter_rule(pid: str) -> None:
+def test_each_forbidden_letter_is_one_violation_of_the_rows_letter_rule(
+    pid: str, lang: Lang
+) -> None:
     """Ruling R107: the forbidden set is the checker's. Every letter in it, added once to the
     witness, is one violation of the row's letter rule; every other letter is none."""
     for seed in PROOF_SEEDS[:3]:
-        instance = mint_vigilance(pid, "en", seed)
+        instance = mint_vigilance(pid, lang, seed)
         forbidden = forbidden_letters(instance)
         assert forbidden
-        for letter in get_pack("en").alphabet():
-            report = check(pid, _with_letter(witness(instance), letter), lang="en",
+        for letter in get_pack(lang).alphabet():
+            report = check(pid, _with_letter(witness(instance), letter), lang=lang,
                            **instance.params)  # fmt: skip
             rules = [v.rule for v in report.violations if v.rule == LETTER_ROWS[pid]]
             assert len(rules) == (letter in forbidden), (pid, instance.params, letter)
@@ -423,14 +430,22 @@ def test_the_prisoners_set_is_the_one_its_prompt_names() -> None:
     assert forbidden_letters(instance) == "".join(named.replace(" and ", ", ").split(", "))
 
 
+#: An ASCII sentence with tall and short letters and every vowel, per language.
+SAMPLE_SENTENCES: dict[str, str] = {
+    "en": "The quick brown fox jumps over.",
+    "de": "Der schnelle braune Fuchs springt quer.",
+}
+
+
+@pytest.mark.parametrize("lang", LANGS)
 @pytest.mark.parametrize("pid", list(LETTER_ROWS))
-def test_the_lipogram_checker_counts_the_rows_own_hits(pid: str) -> None:
+def test_the_lipogram_checker_counts_the_rows_own_hits(pid: str, lang: Lang) -> None:
     """Ruling R107: hits are counted by the lipogram checker on the row's set; on ASCII text
     they are the row checker's own letter violations."""
     for seed in PROOF_SEEDS[:5]:
-        instance = mint_vigilance(pid, "en", seed)
-        for text in (witness(instance), stray(instance), "The quick brown fox jumps over."):
-            own = check(pid, text, lang="en", **instance.params)
+        instance = mint_vigilance(pid, lang, seed)
+        for text in (witness(instance), stray(instance), SAMPLE_SENTENCES[lang]):
+            own = check(pid, text, lang=lang, **instance.params)
             counted = letter_report(instance, text)
             hits = sum(v.rule == FORBIDDEN_LETTER for v in counted.violations)
             assert hits == sum(v.rule == LETTER_ROWS[pid] for v in own.violations), text
@@ -470,8 +485,9 @@ def test_only_the_letter_rows_have_a_forbidden_set() -> None:
         letter_report(mint_vigilance("tautogram", "en", 1), "text")
 
 
-def test_the_letter_rules_are_ones_the_rows_can_emit() -> None:
-    assert set(LETTER_ROWS.values()) <= vigilance_rules("en")
+@pytest.mark.parametrize("lang", LANGS)
+def test_the_letter_rules_are_ones_the_rows_can_emit(lang: Lang) -> None:
+    assert set(LETTER_ROWS.values()) <= vigilance_rules(lang)
 
 
 # --- the run ---------------------------------------------------------------------------------

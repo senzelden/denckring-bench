@@ -5,18 +5,21 @@ import random
 from typing import Any
 
 import pytest
-from denckring import InvalidParams, check, get
+from denckring import InvalidParams, Lang, check, get
 
 from denckring_bench import levels as levels_module
 from denckring_bench import mint as mint_module
 from denckring_bench.levels import (
     HARDER_LEVELS,
+    LEVEL_UNPROVEN,
+    LEVELS,
     WORD_FLOORS,
     LengthVerdict,
     Level,
     count_words,
     length_verdict,
     level_proof,
+    level_unproven,
     levels_version,
     parse_levels,
     row_levels,
@@ -45,6 +48,7 @@ from denckring_bench.mint import (
     rng_key,
     word_source,
 )
+from denckring_bench.run import select_rows
 from denckring_bench.templates import MalformedTemplateFile, placeholders, render_hint, template
 from denckring_bench.tiers import Row, met_cases
 from denckring_bench.witnesses import GOLDEN_ROWS, WITNESSES, witness
@@ -417,14 +421,14 @@ def test_easy_word_source_is_the_digest_form_with_no_liponym() -> None:
 # --- satisfiability (spec D4) ---------------------------------------------------------------
 
 
-def _witnessed(pid: str, level: Level, seed: int) -> list[str]:
+def _witnessed(pid: str, level: Level, seed: int, lang: Lang = "en") -> list[str]:
     """Why the row's witness fails at this draw; empty if it meets checker and floor."""
-    instance = mint(pid, "en", seed, level)
+    instance = mint(pid, lang, seed, level)
     text = witness(instance)
     if text is None:
         return [f"no witness for {instance.params}"]
-    report = check(pid, text, lang="en", **instance.params)
-    verdict = length_verdict(text, instance.word_floor, "en")
+    report = check(pid, text, lang=lang, **instance.params)
+    verdict = length_verdict(text, instance.word_floor, lang)
     problems = [f"{v.rule}: {v.found!r}" for v in report.violations]
     if not report.satisfied and not problems:
         problems.append("unsatisfied")
@@ -433,18 +437,56 @@ def _witnessed(pid: str, level: Level, seed: int) -> list[str]:
     return [f"{instance.params}: {p}" for p in problems]
 
 
+#: The languages whose pools the satisfiability claims are checked in (spec D18).
+CLAIM_LANGS: tuple[Lang, ...] = ("en", "de")
+
+
+def _claim_cases() -> list[tuple[str, Lang]]:
+    return [(r.procedure_id, lang) for lang in CLAIM_LANGS for r in mintable_pool(lang)[0]]
+
+
 @pytest.mark.parametrize("level", HARDER_LEVELS)
-@pytest.mark.parametrize("pid", _pool_ids())
-def test_every_proven_or_constructed_setting_has_a_passing_witness(pid: str, level: Level) -> None:
+@pytest.mark.parametrize(
+    ("pid", "lang"), _claim_cases(), ids=[f"{p}:{x}" for p, x in _claim_cases()]
+)
+def test_every_proven_or_constructed_setting_has_a_passing_witness(
+    pid: str, lang: Lang, level: Level
+) -> None:
+    """In each language; a row whose claim fails in a language is excluded there at that level
+    (`levels.LEVEL_UNPROVEN`, spec D18), and the table lists exactly those rows."""
     proof = level_proof(pid, level)
     if proof == "unproven":
         pytest.skip("unproven: no witness is claimed")
-    problems = [p for seed in WITNESS_SEEDS for p in _witnessed(pid, level, seed)]
-    assert problems == [], problems[:3]
+    problems = [p for seed in WITNESS_SEEDS for p in _witnessed(pid, level, seed, lang)]
+    if level_unproven(pid, level, lang):
+        assert problems, f"{pid} is shown satisfiable in {lang} at {level}: drop it from the table"
+    else:
+        assert problems == [], problems[:3]
+
+
+def test_english_has_no_level_unproven_row() -> None:
+    """R188: the English pool at every level is the pool as it was."""
+    assert "en" not in LEVEL_UNPROVEN
+    for level in LEVELS:
+        assert mintable_pool("en", level) == mintable_pool("en")
+
+
+@pytest.mark.parametrize("level", HARDER_LEVELS)
+def test_a_level_unproven_row_is_excluded_at_that_level_with_its_reason(level: Level) -> None:
+    rows, excluded = mintable_pool("de", level)
+    unproven = LEVEL_UNPROVEN["de"][level]
+    assert unproven and not unproven & {r.procedure_id for r in rows}
+    reason = f"level_unproven: {level} setting not shown satisfiable in de"
+    assert {e.procedure_id for e in excluded if e.reason == reason} == unproven
+    easy, _ = mintable_pool("de")
+    assert unproven <= {r.procedure_id for r in easy}, "easy has no level claim to fail"
+    assert select_rows("constraints", "de", "size", level) == (rows, excluded)
 
 
 def test_proven_means_a_golden_text_and_unproven_means_no_witness() -> None:
     golden_texts = {c.text for c in met_cases("en") if c.satisfied}
+    german_golden = {c.text for c in met_cases("de") if c.satisfied}
+    german_pool = {r.procedure_id for r in mintable_pool("de")[0]}
     for pid, entry in row_levels().items():
         for level in HARDER_LEVELS:
             proof = entry.at(level)
@@ -453,6 +495,8 @@ def test_proven_means_a_golden_text_and_unproven_means_no_witness() -> None:
                 assert pid in GOLDEN_ROWS, pid
                 text = witness(mint(pid, "en", 0, level))
                 assert text in golden_texts, pid
+                if pid in german_pool and not level_unproven(pid, level, "de"):
+                    assert witness(mint(pid, "de", 0, level)) in german_golden, pid
             elif proof.proof == "construction":
                 assert pid not in GOLDEN_ROWS, f"{pid}: a golden witness is proven"
             else:

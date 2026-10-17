@@ -259,10 +259,13 @@ def composite_seed(seed: int, k: int, index: int) -> int:
     return random.Random(f"composite:{seed}:{k}:{index}").getrandbits(63)
 
 
-def select_rows(suite: Suite, lang: Lang, ladder: Ladder) -> tuple[list[Row], list[Exclusion]]:
+def select_rows(
+    suite: Suite, lang: Lang, ladder: Ladder, level: Level = "easy"
+) -> tuple[list[Row], list[Exclusion]]:
     """The rows a run of `suite` in `lang` (on `ladder`, for lipograms) plans from, and the
     pool's exclusions: `run_command` selects with it, and `rows_for` re-selects a stored run's
-    with the same code (ruling R185)."""
+    with the same code (ruling R185). The constraints pool at a harder `level` leaves out the
+    rows whose setting there is not shown in `lang` (`levels.level_unproven`, spec D18)."""
     if suite == "transforms":
         return transform_rows(lang)
     if suite == "lipograms":
@@ -275,14 +278,15 @@ def select_rows(suite: Suite, lang: Lang, ladder: Ladder) -> tuple[list[Row], li
         return turns_rows(lang)
     if suite == "positions":
         return positions_rows(lang)
-    return mintable_pool(lang)
+    return mintable_pool(lang, level)
 
 
 def rows_for(manifest: Manifest) -> list[Row]:
     """The rows `run_command` selects for the run `manifest` records: its suite, language and
-    ladder (`select_rows`); its level and `compose` choose from these rows in `plan_instances`."""
+    ladder and level (`select_rows`); its level and `compose` choose from these rows in
+    `plan_instances`."""
     suite: Suite = manifest.suite or "constraints"
-    return select_rows(suite, manifest.lang, manifest.lipogram_ladder or "size")[0]
+    return select_rows(suite, manifest.lang, manifest.lipogram_ladder or "size", manifest.level)[0]
 
 
 @overload

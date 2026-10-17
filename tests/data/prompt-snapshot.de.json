@@ -1,11 +1,11 @@
 {
  "prompt_template_version": "1",
  "history": {
-  "prompt_template_version=1": "2c5e845f0383ee7d190faeceba513ea814c9ad5d2f2ea07f8c23ef27bbdeeef0"
+  "prompt_template_version=1": "81eef49bd17425450cec7c2db2cd17c1edd2621518ada28191cdb874746eb309"
  },
  "content": {
   "text": {
-   "inputs": "36418f7b090d57beebd004c221d823322d3d993f7d1aa1d5a5fe888751af5255"
+   "inputs": "8e9d7a4be546793597ab461ed0ab558dc4a29b697d0d45969ee4c70d0edf951c"
   },
   "entries": [
    {
@@ -679,7 +679,7 @@
      "level": "easy",
      "word_floor": null
     },
-    "prompt": "Schreibe einen Satz, dessen erstes Wort 7 Buchstaben hat und dessen Wortlänge sich dann von Wort zu Wort um -2 ändert; höre auf, bevor ein Wort weniger als einen Buchstaben bräuchte. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe einen Satz, dessen erstes Wort 7 Buchstaben hat und dessen Wortlänge sich dann von Wort zu Wort um -2 ändert; höre auf, bevor ein Wort weniger als einen Buchstaben bräuchte.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -694,7 +694,7 @@
      "level": "hard",
      "word_floor": null
     },
-    "prompt": "Schreibe einen Satz, dessen erstes Wort 13 Buchstaben hat und dessen Wortlänge sich dann von Wort zu Wort um -1 ändert; höre auf, bevor ein Wort weniger als einen Buchstaben bräuchte. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe einen Satz, dessen erstes Wort 13 Buchstaben hat und dessen Wortlänge sich dann von Wort zu Wort um -1 ändert; höre auf, bevor ein Wort weniger als einen Buchstaben bräuchte.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -763,7 +763,7 @@
      "level": "easy",
      "word_floor": null
     },
-    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und in dem jedes weitere Wort 2 Buchstaben mehr hat als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und in dem jedes weitere Wort 2 Buchstaben mehr hat als das vorige.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -778,7 +778,7 @@
      "level": "hard",
      "word_floor": null
     },
-    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und in dem jedes weitere Wort 1 Buchstaben mehr hat als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und in dem jedes weitere Wort 1 Buchstaben mehr hat als das vorige.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {

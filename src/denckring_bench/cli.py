@@ -479,7 +479,7 @@ def run_command(
     )
     origin: Origin = "fixture" if fixture_params else "minted"
     # The same selection `rescore` repeats from a stored manifest (`run.rows_for`, R185).
-    rows, excluded = select_rows(checked_suite, checked_lang, checked_ladder)
+    rows, excluded = select_rows(checked_suite, checked_lang, checked_ladder, checked_level)
     # Rulings R124, R133, R134: a paired plan's limit keeps every seed's group whole; a
     # positions group is one instance per kind the language offers (final re-review I3).
     kinds = len(rows) if positioned else None

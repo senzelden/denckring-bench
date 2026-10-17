@@ -74,6 +74,26 @@ TEMPLATES = dict(templates("en"))
 IDS = sorted(TEMPLATES)
 
 
+def _langs_of(prefix: str) -> list[Lang]:
+    """Every language with a packaged `<prefix>.<lang>.toml` (spec D18: the guards run over every
+    language a file of that kind is packaged in)."""
+    names = [f.name for f in templates_module.data_dir().iterdir()]
+    langs: list[Lang] = [
+        name.removeprefix(f"{prefix}.").removesuffix(".toml")  # type: ignore[misc]
+        for name in sorted(names)
+        if name.startswith(f"{prefix}.") and name.endswith(".toml")
+    ]
+    return langs
+
+
+def _template_langs() -> list[Lang]:
+    return _langs_of("prompts")
+
+
+TEMPLATED = [(pid, lang) for lang in _template_langs() for pid in sorted(templates(lang))]
+TEMPLATED_IDS = [f"{pid}:{lang}" for pid, lang in TEMPLATED]
+
+
 def _properties(pid: str) -> dict[str, Any]:
     properties: dict[str, Any] = PROCEDURES[pid].params_schema().get("properties", {})
     return properties
@@ -206,38 +226,33 @@ def test_an_empty_template_counts_as_none(monkeypatch: pytest.MonkeyPatch) -> No
 # --- guards ---------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("pid", IDS)
-def test_every_template_belongs_to_a_registered_row(pid: str) -> None:
-    assert pid in PROCEDURES, f"{pid}: a template for no installed row"
+@pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=TEMPLATED_IDS)
+def test_every_template_belongs_to_a_registered_row(pid: str, lang: Lang) -> None:
+    assert pid in PROCEDURES, f"{pid}:{lang}: a template for no installed row"
 
 
-@pytest.mark.parametrize("pid", IDS)
-def test_every_placeholder_names_a_parameter_of_its_row(pid: str) -> None:
+@pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=TEMPLATED_IDS)
+def test_every_placeholder_names_a_parameter_of_its_row(pid: str, lang: Lang) -> None:
     """A placeholder naming no parameter can never be filled."""
-    named = placeholders(TEMPLATES[pid])
+    named = placeholders(templates(lang)[pid])
     unknown = sorted(set(named) - set(_properties(pid)))
-    assert not unknown, f"{pid}: placeholders {unknown} name no parameter"
-
-
-def _template_langs() -> list[Lang]:
-    names = [f.name for f in templates_module.data_dir().iterdir()]
-    langs: list[Lang] = [
-        name.removeprefix("prompts.").removesuffix(".toml")  # type: ignore[misc]
-        for name in sorted(names)
-        if name.startswith("prompts.") and name.endswith(".toml")
-    ]
-    return langs
-
-
-TEMPLATED = [(pid, lang) for lang in _template_langs() for pid in sorted(templates(lang))]
+    assert not unknown, f"{pid}:{lang}: placeholders {unknown} name no parameter"
 
 
 def test_every_packaged_template_file_is_checked() -> None:
-    assert "en" in _template_langs()
+    assert {"en", "de"} <= set(_template_langs())
     assert len(TEMPLATED) == sum(len(templates(lang)) for lang in _template_langs())
+    for prefix in ("lipograms", "lipograms-length", "chronograms"):
+        assert {"en", "de"} <= set(_langs_of(prefix)), prefix
 
 
-@pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=[f"{p}:{lang}" for p, lang in TEMPLATED])
+def test_a_length_ladder_file_is_no_size_ladder_file() -> None:
+    """`lipograms-length.<lang>.toml` starts with "lipograms" but is not a `lipograms.` file."""
+    assert len(_langs_of("lipograms")) == len(set(_langs_of("lipograms")))
+    assert all("length" not in lang for lang in _langs_of("lipograms"))
+
+
+@pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=TEMPLATED_IDS)
 def test_every_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
     """The prompt states what the checker judges: a parameter the template leaves at its
     default is a deliberate omission with a reason, never an accident. A new checker
@@ -353,7 +368,10 @@ def test_the_eodermdrome_template_states_the_letter_floor_the_checker_holds() ->
 
 #: What every template of a row carrying `allow_identity` says, the switch being off (its
 #: default since denckring 0.4.0, and a house omission whose reason is this sentence): the
-#: checker's `unchanged` rule.
+#: checker's `unchanged` rule. English only: no row that refuses a copy is in another language's
+#: files (spec D18 has no German transform and no German identity row), so the sentence and the
+#: copies the checker refuses are English facts; a test below holds that no other language has
+#: such a template, and would need this sentence's translation first.
 COPY_RULE = (
     "Do not hand back the source itself: a text whose letters are exactly the source's, all of "
     "them and no others, in the source's order, fails as a copy however it is spaced, "
@@ -421,6 +439,17 @@ def test_every_template_of_a_row_that_refuses_a_copy_says_so() -> None:
     assert not any("allow_identity" in role_excused(pid) for pid in IDENTITY_ROWS)
 
 
+def test_no_other_language_has_a_template_of_a_row_that_refuses_a_copy() -> None:
+    """`COPY_RULE` is English; the guard above would name a German identity row as missing it,
+    and this names it first, as needing the sentence in its own language."""
+    for lang in _template_langs():
+        if lang == "en":
+            continue
+        tables = [templates(lang), transform_templates(lang), *_suite_template_families(lang)]
+        held = sorted({pid for table in tables for pid in table if pid in IDENTITY_ROWS})
+        assert not held, f"{lang}: {held} need the copy rule in {lang}"
+
+
 def test_the_copy_rule_guard_names_a_template_that_drops_it() -> None:
     """Red-proof: a template of a row that refuses a copy fails without the sentence."""
     texts = {"anagram": "Rearrange the letters.", "lipogram": "Avoid {forbidden}."}
@@ -451,7 +480,8 @@ def test_the_copy_the_templates_name_is_the_one_the_checker_refuses(pid: str) ->
 
 
 #: How an English template names each mark `clause_spans` splits on; it also cuts at every
-#: line break.
+#: line break. English only: the clause-unit rows (anaphora, epistrophe) declare no German, so
+#: no German template names a clause mark (a test below holds it).
 CLAUSE_MARK_NAMES: dict[str, str] = {
     ",": "comma",
     ";": "semicolon",
@@ -466,6 +496,13 @@ def _clause_unit_rows() -> list[str]:
 
 def test_there_is_a_clause_unit_row_to_guard() -> None:
     assert _clause_unit_rows(), "no template of a clause-unit row: is the unit schema still read?"
+
+
+def test_only_english_has_a_clause_unit_template() -> None:
+    """`CLAUSE_MARK_NAMES` is English; a clause-unit row in another language needs its names."""
+    for lang in _template_langs():
+        if lang != "en":
+            assert not set(_clause_unit_rows()) & set(templates(lang)), lang
 
 
 def _clause_marks(pid: str) -> str:
@@ -503,21 +540,28 @@ def test_a_clause_unit_template_names_every_mark_that_ends_a_clause(pid: str) ->
 #: where no letter precedes it and closes only where none follows, so the apostrophes of
 #: "don't" and "one's" are not quotes. A curly closing quote doubles as the typographic
 #: apostrophe, so it closes only before a non-letter. One holding a placeholder quotes the
-#: instance's value ("{forbidden}") and is skipped.
+#: instance's value ("{forbidden}") and is skipped. German quotes open low and close high
+#: („…“, spec D18), so they are tried first: their closing mark is English's opening one.
 QUOTED = re.compile(
-    r"\"([^\"]*)\""
+    r"„([^“]*)“"
+    r"|\"([^\"]*)\""
     r"|“([^”]*)”"
     r"|(?<!\w)'([^'\s](?:[^']*\S)?)'(?!\w)"
     r"|‘(.+?)’(?!\w)"
 )
-#: The phrase an example marker introduces, up to the next clause punctuation.
+#: The phrase an example marker introduces, up to the next clause punctuation; the German
+#: markers (spec D18) beside the English ones, "wie etwa" before "etwa".
 EXAMPLE_PHRASE = re.compile(
-    r"\b(?:such as|as in|e\.g\.|for example|for instance|like),?\s+([^;:.()]+?)(?=[,;:.()]|$)",
+    r"(?:\b(?:such as|as in|e\.g\.|for example|for instance|like"
+    r"|wie etwa|zum Beispiel|beispielsweise|etwa)|\bz\. B\.)"
+    r",?\s+([^;:.()]+?)(?=[,;:.()]|$)",
     re.IGNORECASE,
 )
 #: "as stressed spells desserts": an example given as a worked transformation.
 WORKED_EXAMPLE = re.compile(r"\bas (\w+) (?:spells|becomes|reads|turns into) (\w+)", re.IGNORECASE)
-_QUOTE_MARKS = "\"'“‘"
+_QUOTE_MARKS = "\"'“‘„"
+#: Where a listed example phrase splits into items, in English and German.
+_ITEM_SPLIT = re.compile(r",| or | and | oder | und ")
 
 
 def template_examples(text: str) -> list[str]:
@@ -531,7 +575,7 @@ def template_examples(text: str) -> list[str]:
     for match in EXAMPLE_PHRASE.finditer(text):
         phrase = match.group(1)
         if not any(mark in phrase for mark in _QUOTE_MARKS):
-            found += [item.strip() for item in re.split(r",| or | and ", phrase) if item.strip()]
+            found += [item.strip() for item in _ITEM_SPLIT.split(phrase) if item.strip()]
     for match in WORKED_EXAMPLE.finditer(text):
         found += [match.group(1), match.group(2)]
     return found
@@ -560,6 +604,14 @@ def template_examples(text: str) -> list[str]:
         # Apostrophes inside or after a word are not quotes.
         ("Don't repeat one's words or the writers' lines.", []),
         ("Don’t repeat one’s words.", []),
+        # German (spec D18): low-high quotes and the German example markers.
+        ("Schreibe „Kuckuck“.", ["Kuckuck"]),
+        ("Lass „{forbidden}“ aus und schreibe „Wauwau“.", ["Wauwau"]),
+        ("Verdopple Wörter wie etwa Wauwau oder Bonbon.", ["Wauwau", "Bonbon"]),
+        ("Verdopple Wörter, z. B. Bonbon.", ["Bonbon"]),
+        ("Verdopple Wörter, zum Beispiel Wauwau und Bonbon.", ["Wauwau", "Bonbon"]),
+        ("Verdopple Wörter, etwa Bonbon.", ["Bonbon"]),
+        ("Verdopple Wörter, beispielsweise Bonbon.", ["Bonbon"]),
     ],
 )
 def test_template_examples_finds_every_kind_of_example(text: str, expected: list[str]) -> None:
@@ -587,44 +639,46 @@ def _default_values(model: type[BaseModel]) -> dict[str, Any]:
     }
 
 
-def _judged_params(pid: str) -> list[dict[str, Any]]:
-    """Every task the template can state: its defaults (or, where they do not fill it, each
-    golden case's params), plus every instance the bench mints or takes from a fixture."""
+def _judged_params(pid: str, lang: Lang = "en") -> list[dict[str, Any]]:
+    """Every task the template in `lang` can state: its defaults (or, where they do not fill it,
+    each of the language's golden cases' params), plus every instance the bench mints or takes
+    from a fixture in that language."""
     procedure = PROCEDURES[pid]
-    unfilled = set(placeholders(TEMPLATES[pid])) - set(_default_values(procedure.params_model()))
+    text = templates(lang)[pid]
+    unfilled = set(placeholders(text)) - set(_default_values(procedure.params_model()))
     judged: list[dict[str, Any]]
     if not unfilled and not procedure.params_schema().get("required"):
         judged = [{}]
     else:
-        cases = [case for case in golden_cases() if case.procedure == pid and case.lang == "en"]
+        cases = [case for case in golden_cases() if case.procedure == pid and case.lang == lang]
         judged = [dict(case.params) for case in cases if unfilled <= set(case.params)] or [
             {**UNFIXTURED_SLOTS.get(pid, {}), **case.params} for case in cases
         ]
-    pool = {row.procedure_id for row in mintable_pool("en")[0]}
+    pool = {row.procedure_id for row in mintable_pool(lang)[0]}
     if pid in pool:
-        judged += [mint(pid, "en", seed).params for seed in range(5)]
-        judged += [instance.params for instance in from_fixture(pid, "en")]
+        judged += [mint(pid, lang, seed).params for seed in range(5)]
+        judged += [instance.params for instance in from_fixture(pid, lang)]
     return judged
 
 
-@pytest.mark.parametrize("pid", IDS)
-def test_no_example_in_a_template_is_itself_a_passing_answer(pid: str) -> None:
+@pytest.mark.parametrize(("pid", "lang"), TEMPLATED, ids=TEMPLATED_IDS)
+def test_no_example_in_a_template_is_itself_a_passing_answer(pid: str, lang: Lang) -> None:
     """A template states the task; it never hands over an answer.
 
     The prompt is the template and a wrapper, so an example that satisfies the checker on
     its own turns the row into a copying test: "such as couscous" in the tautonym hint made
     "couscous" a perfect score.
     """
-    for example in template_examples(TEMPLATES[pid]):
-        for params in _judged_params(pid):
-            report = check(pid, example, lang="en", **params)
-            assert not report.satisfied, f"{pid}: the example {example!r} passes {params}"
+    for example in template_examples(templates(lang)[pid]):
+        for params in _judged_params(pid, lang):
+            report = check(pid, example, lang=lang, **params)
+            assert not report.satisfied, f"{pid}:{lang}: the example {example!r} passes {params}"
 
 
-def test_the_example_guard_judges_every_pool_row() -> None:
-    lang: Lang = "en"
+@pytest.mark.parametrize("lang", _template_langs())
+def test_the_example_guard_judges_every_pool_row(lang: Lang) -> None:
     for row in mintable_pool(lang)[0]:
-        assert _judged_params(row.procedure_id), row.procedure_id
+        assert _judged_params(row.procedure_id, lang), row.procedure_id
 
 
 # --- the lipogram template (spec D10) -------------------------------------------------------
@@ -636,6 +690,12 @@ def test_the_example_guard_judges_every_pool_row() -> None:
 LIPOGRAM_TEMPLATES = dict(lipogram_templates("en"))
 LIPOGRAM_IDS = sorted(LIPOGRAM_TEMPLATES)
 TURN_TEMPLATES = dict(turn_templates("en"))
+#: Every packaged language's lipogram suite template, as (row, language).
+LIPOGRAM_LANGS = _langs_of("lipograms")
+LIPOGRAM_CASES = [
+    (pid, lang) for lang in LIPOGRAM_LANGS for pid in sorted(lipogram_templates(lang))
+]
+LIPOGRAM_CASE_IDS = [f"{pid}:{lang}" for pid, lang in LIPOGRAM_CASES]
 
 
 def test_only_the_lipogram_chronogram_turns_and_positions_suites_state_placeholders() -> None:
@@ -647,20 +707,23 @@ def test_only_the_lipogram_chronogram_turns_and_positions_suites_state_placehold
 
 
 def test_a_suite_placeholder_shadows_no_parameter_of_its_suites_rows() -> None:
-    """Else `{words}` could mean the checker's value or the suite's."""
-    tables = {"constraints": TEMPLATES, "transforms": dict(transform_templates("en"))}
-    tables["lipograms"] = LIPOGRAM_TEMPLATES
-    tables["chronogram"] = dict(chronogram_templates("en"))
-    tables["vigilance"] = TEMPLATES  # spec D11 §3, ruling R105: the constraints templates
-    tables["turns"] = dict.fromkeys(TURN_TEMPLATES, "")  # the row ids alone are read
-    tables["positions"] = dict(positions_templates("en"))
-    for suite, names in SUITE_PLACEHOLDERS.items():
-        for pid in tables[suite]:
-            assert not names & set(_properties(pid)), f"{suite}:{pid} has a parameter {names}"
+    """Else `{words}` could mean the checker's value or the suite's, in any language."""
+    for lang in _template_langs():
+        tables = {"constraints": dict(templates(lang))}
+        tables["transforms"] = dict(transform_templates(lang))
+        tables["lipograms"] = dict(lipogram_templates(lang))
+        tables["chronogram"] = dict(chronogram_templates(lang))
+        tables["vigilance"] = tables["constraints"]  # spec D11 §3, R105: the constraints file
+        tables["turns"] = dict.fromkeys(turn_templates(lang), "")  # the row ids alone are read
+        tables["positions"] = dict(positions_templates(lang))
+        for suite, names in SUITE_PLACEHOLDERS.items():
+            for pid in tables[suite]:
+                assert not names & set(_properties(pid)), f"{lang}:{suite}:{pid} {names}"
 
 
-def test_the_lipogram_template_is_its_one_row() -> None:
-    assert LIPOGRAM_IDS == [LIPOGRAM_ROW]
+@pytest.mark.parametrize("lang", LIPOGRAM_LANGS)
+def test_the_lipogram_template_is_its_one_row(lang: Lang) -> None:
+    assert sorted(lipogram_templates(lang)) == [LIPOGRAM_ROW]
     assert LIPOGRAM_ROW in PROCEDURES
 
 
@@ -668,10 +731,13 @@ def _unnamed_lipogram_placeholders(pid: str, text: str) -> list[str]:
     return sorted(set(placeholders(text)) - set(_properties(pid)) - SUITE_PLACEHOLDERS["lipograms"])
 
 
-@pytest.mark.parametrize("pid", LIPOGRAM_IDS)
-def test_every_lipogram_placeholder_names_a_parameter_or_the_suites_floor(pid: str) -> None:
-    assert not _unnamed_lipogram_placeholders(pid, LIPOGRAM_TEMPLATES[pid])
-    assert SUITE_PLACEHOLDERS["lipograms"] <= set(placeholders(LIPOGRAM_TEMPLATES[pid])), (
+@pytest.mark.parametrize(("pid", "lang"), LIPOGRAM_CASES, ids=LIPOGRAM_CASE_IDS)
+def test_every_lipogram_placeholder_names_a_parameter_or_the_suites_floor(
+    pid: str, lang: Lang
+) -> None:
+    text = lipogram_templates(lang)[pid]
+    assert not _unnamed_lipogram_placeholders(pid, text)
+    assert SUITE_PLACEHOLDERS["lipograms"] <= set(placeholders(text)), (
         "the template states the suite's floor"
     )
 
@@ -689,9 +755,9 @@ def _unexplained_lipogram(pid: str, text: str) -> list[str]:
     return unexplained(pid, text, omissions().lipograms)
 
 
-@pytest.mark.parametrize("pid", LIPOGRAM_IDS)
-def test_every_lipogram_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
-    assert not _unexplained_lipogram(pid, LIPOGRAM_TEMPLATES[pid]), pid
+@pytest.mark.parametrize(("pid", "lang"), LIPOGRAM_CASES, ids=LIPOGRAM_CASE_IDS)
+def test_every_lipogram_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
+    assert not _unexplained_lipogram(pid, lipogram_templates(lang)[pid]), (pid, lang)
 
 
 def test_the_lipogram_omission_guard_names_a_parameter_the_template_drops() -> None:
@@ -702,9 +768,10 @@ def test_the_lipogram_omission_guard_names_a_parameter_the_template_drops() -> N
 def test_every_lipogram_omission_is_a_parameter_its_template_leaves_unstated() -> None:
     for pid, params in omissions().lipograms.items():
         assert pid in LIPOGRAM_TEMPLATES, f"lipogram omissions for {pid}, which has no template"
+        texts = [lipogram_templates(lang)[pid] for lang in LIPOGRAM_LANGS]
         for name in params:
             assert name in _properties(pid), f"{pid}.{name}"
-            assert name not in placeholders(LIPOGRAM_TEMPLATES[pid]), f"{pid}.{name} is stated"
+            assert not any(name in placeholders(text) for text in texts), f"{pid}.{name} stated"
 
 
 def test_the_omissions_file_reads_lipogram_tables() -> None:
@@ -713,19 +780,20 @@ def test_the_omissions_file_reads_lipogram_tables() -> None:
     assert parse_omissions("", "f").lipograms == {}
 
 
-def test_the_lipogram_suite_mints_exactly_the_parameters_its_template_states() -> None:
-    names, _ = placeholder_schemas(LIPOGRAM_ROW, "en", "lipograms")
+@pytest.mark.parametrize("lang", LIPOGRAM_LANGS)
+def test_the_lipogram_suite_mints_exactly_the_parameters_its_template_states(lang: Lang) -> None:
+    names, _ = placeholder_schemas(LIPOGRAM_ROW, lang, "lipograms")
     assert names == ("forbidden",), "the suite's floor is no drawn parameter"
-    assert set(mint_lipogram(1, "en", 1).params) == set(names)
+    assert set(mint_lipogram(1, lang, 1).params) == set(names)
 
 
-@pytest.mark.parametrize("pid", LIPOGRAM_IDS)
-def test_no_example_in_the_lipogram_template_is_a_passing_answer(pid: str) -> None:
-    for example in template_examples(LIPOGRAM_TEMPLATES[pid]):
+@pytest.mark.parametrize(("pid", "lang"), LIPOGRAM_CASES, ids=LIPOGRAM_CASE_IDS)
+def test_no_example_in_the_lipogram_template_is_a_passing_answer(pid: str, lang: Lang) -> None:
+    for example in template_examples(lipogram_templates(lang)[pid]):
         for size in LIPOGRAM_SIZES:
             for seed in range(5):
-                params = mint_lipogram(size, "en", seed).params
-                assert not check(pid, example, lang="en", **params).satisfied, (example, params)
+                params = mint_lipogram(size, lang, seed).params
+                assert not check(pid, example, lang=lang, **params).satisfied, (example, params)
 
 
 # --- the length ladder's template (spec D11 §1) ---------------------------------------------
@@ -734,22 +802,28 @@ def test_no_example_in_the_lipogram_template_is_a_passing_answer(pid: str) -> No
 # Its suite placeholders are the window's two ends (`LADDER_PLACEHOLDERS`), and it shares the
 # lipogram omissions: one row, one set of parameters.
 
-LENGTH_TEMPLATES = dict(lipogram_length_templates("en"))
-LENGTH_IDS = sorted(LENGTH_TEMPLATES)
+LENGTH_LANGS = _langs_of("lipograms-length")
+LENGTH_CASES = [
+    (pid, lang) for lang in LENGTH_LANGS for pid in sorted(lipogram_length_templates(lang))
+]
+LENGTH_CASE_IDS = [f"{pid}:{lang}" for pid, lang in LENGTH_CASES]
 
 
-def test_the_length_template_is_the_lipogram_row() -> None:
-    assert LENGTH_IDS == LIPOGRAM_IDS
+@pytest.mark.parametrize("lang", LENGTH_LANGS)
+def test_the_length_template_is_the_lipogram_row(lang: Lang) -> None:
+    assert sorted(lipogram_length_templates(lang)) == sorted(lipogram_templates(lang))
+    assert sorted(lipogram_length_templates(lang)) == LIPOGRAM_IDS
 
 
 def _unnamed_length_placeholders(pid: str, text: str) -> list[str]:
     return sorted(set(placeholders(text)) - set(_properties(pid)) - LADDER_PLACEHOLDERS)
 
 
-@pytest.mark.parametrize("pid", LENGTH_IDS)
-def test_every_length_placeholder_names_a_parameter_or_the_window(pid: str) -> None:
-    assert not _unnamed_length_placeholders(pid, LENGTH_TEMPLATES[pid])
-    assert set(placeholders(LENGTH_TEMPLATES[pid])) >= LADDER_PLACEHOLDERS, (
+@pytest.mark.parametrize(("pid", "lang"), LENGTH_CASES, ids=LENGTH_CASE_IDS)
+def test_every_length_placeholder_names_a_parameter_or_the_window(pid: str, lang: Lang) -> None:
+    text = lipogram_length_templates(lang)[pid]
+    assert not _unnamed_length_placeholders(pid, text)
+    assert set(placeholders(text)) >= LADDER_PLACEHOLDERS, (
         "the template states the window, floor and ceiling"
     )
     assert not LADDER_PLACEHOLDERS & set(_properties(pid)), "the window shadows a parameter"
@@ -761,22 +835,34 @@ def test_the_length_placeholder_guard_names_an_unknown_placeholder() -> None:
     assert _unnamed_length_placeholders(LIPOGRAM_ROW, text) == ["letters"]
 
 
-@pytest.mark.parametrize("pid", LENGTH_IDS)
-def test_every_length_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
-    assert not _unexplained_lipogram(pid, LENGTH_TEMPLATES[pid]), pid
+@pytest.mark.parametrize(("pid", "lang"), LENGTH_CASES, ids=LENGTH_CASE_IDS)
+def test_every_length_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
+    assert not _unexplained_lipogram(pid, lipogram_length_templates(lang)[pid]), (pid, lang)
 
 
-def test_the_length_template_is_the_size_ones_with_the_floor_made_a_window() -> None:
+#: Each language's floor phrase in the size template and the window that replaces it in the
+#: length template.
+LENGTH_WINDOWS: dict[str, tuple[str, str]] = {
+    "en": ("at least {words} words", "at least {words} and at most {ceiling} words"),
+    "de": ("mindestens {words} Wörtern", "mindestens {words} und höchstens {ceiling} Wörtern"),
+}
+
+
+@pytest.mark.parametrize("lang", LENGTH_LANGS)
+def test_the_length_template_is_the_size_ones_with_the_floor_made_a_window(lang: Lang) -> None:
     """Every rule but the length is D10's: the size template with its floor widened."""
-    size, length = LIPOGRAM_TEMPLATES[LIPOGRAM_ROW], LENGTH_TEMPLATES[LIPOGRAM_ROW]
-    assert length == size.replace("at least {words} words", "at least {words} and at most "
-                                  "{ceiling} words")  # fmt: skip
+    size = lipogram_templates(lang)[LIPOGRAM_ROW]
+    length = lipogram_length_templates(lang)[LIPOGRAM_ROW]
+    floor, window = LENGTH_WINDOWS[lang]
+    assert size.count(floor) == 1
+    assert length == size.replace(floor, window)
 
 
-def test_the_length_ladder_mints_exactly_the_parameters_its_template_states() -> None:
-    names, _ = placeholder_schemas(LIPOGRAM_ROW, "en", "lipograms", "length")
+@pytest.mark.parametrize("lang", LENGTH_LANGS)
+def test_the_length_ladder_mints_exactly_the_parameters_its_template_states(lang: Lang) -> None:
+    names, _ = placeholder_schemas(LIPOGRAM_ROW, lang, "lipograms", "length")
     assert names == ("forbidden",), "the window is no drawn parameter"
-    assert set(mint_length_lipogram(LENGTHS[0], "en", 1).params) == set(names)
+    assert set(mint_length_lipogram(LENGTHS[0], lang, 1).params) == set(names)
 
 
 def test_a_length_ladder_is_the_lipogram_suites_alone() -> None:
@@ -787,12 +873,12 @@ def test_a_length_ladder_is_the_lipogram_suites_alone() -> None:
     assert suite_placeholders("lipograms", "size") == SUITE_PLACEHOLDERS["lipograms"]
 
 
-@pytest.mark.parametrize("pid", LENGTH_IDS)
-def test_no_example_in_the_length_template_is_a_passing_answer(pid: str) -> None:
-    for example in template_examples(LENGTH_TEMPLATES[pid]):
+@pytest.mark.parametrize(("pid", "lang"), LENGTH_CASES, ids=LENGTH_CASE_IDS)
+def test_no_example_in_the_length_template_is_a_passing_answer(pid: str, lang: Lang) -> None:
+    for example in template_examples(lipogram_length_templates(lang)[pid]):
         for seed in range(5):
-            params = mint_length_lipogram(LENGTHS[0], "en", seed).params
-            assert not check(pid, example, lang="en", **params).satisfied, (example, params)
+            params = mint_length_lipogram(LENGTHS[0], lang, seed).params
+            assert not check(pid, example, lang=lang, **params).satisfied, (example, params)
 
 
 # --- the chronogram template (spec D11 §2) ---------------------------------------------------
@@ -800,12 +886,16 @@ def test_no_example_in_the_length_template_is_a_passing_answer(pid: str) -> None
 # The same guards over `data/chronograms.<lang>.toml` and its own omissions. Its `{words}` is
 # the rung's floor, a suite placeholder.
 
-CHRONOGRAM_TEMPLATES = dict(chronogram_templates("en"))
-CHRONOGRAM_IDS = sorted(CHRONOGRAM_TEMPLATES)
+CHRONOGRAM_LANGS = _langs_of("chronograms")
+CHRONOGRAM_CASES = [
+    (pid, lang) for lang in CHRONOGRAM_LANGS for pid in sorted(chronogram_templates(lang))
+]
+CHRONOGRAM_CASE_IDS = [f"{pid}:{lang}" for pid, lang in CHRONOGRAM_CASES]
 
 
-def test_the_chronogram_template_is_its_one_row() -> None:
-    assert CHRONOGRAM_IDS == [CHRONOGRAM_ROW]
+@pytest.mark.parametrize("lang", CHRONOGRAM_LANGS)
+def test_the_chronogram_template_is_its_one_row(lang: Lang) -> None:
+    assert sorted(chronogram_templates(lang)) == [CHRONOGRAM_ROW]
     assert CHRONOGRAM_ROW in PROCEDURES
 
 
@@ -814,10 +904,13 @@ def _unnamed_chronogram_placeholders(pid: str, text: str) -> list[str]:
     return sorted(set(placeholders(text)) - set(_properties(pid)) - own)
 
 
-@pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
-def test_every_chronogram_placeholder_names_a_parameter_or_the_rungs_floor(pid: str) -> None:
-    assert not _unnamed_chronogram_placeholders(pid, CHRONOGRAM_TEMPLATES[pid])
-    assert SUITE_PLACEHOLDERS["chronogram"] <= set(placeholders(CHRONOGRAM_TEMPLATES[pid])), (
+@pytest.mark.parametrize(("pid", "lang"), CHRONOGRAM_CASES, ids=CHRONOGRAM_CASE_IDS)
+def test_every_chronogram_placeholder_names_a_parameter_or_the_rungs_floor(
+    pid: str, lang: Lang
+) -> None:
+    text = chronogram_templates(lang)[pid]
+    assert not _unnamed_chronogram_placeholders(pid, text)
+    assert SUITE_PLACEHOLDERS["chronogram"] <= set(placeholders(text)), (
         "the template states the rung's floor"
     )
 
@@ -832,9 +925,9 @@ def _unexplained_chronogram(pid: str, text: str) -> list[str]:
     return unexplained(pid, text, omissions().chronogram)
 
 
-@pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
-def test_every_chronogram_parameter_is_stated_or_listed_as_omitted(pid: str) -> None:
-    assert not _unexplained_chronogram(pid, CHRONOGRAM_TEMPLATES[pid]), pid
+@pytest.mark.parametrize(("pid", "lang"), CHRONOGRAM_CASES, ids=CHRONOGRAM_CASE_IDS)
+def test_every_chronogram_parameter_is_stated_or_listed_as_omitted(pid: str, lang: Lang) -> None:
+    assert not _unexplained_chronogram(pid, chronogram_templates(lang)[pid]), (pid, lang)
 
 
 def test_the_chronogram_omission_guard_names_a_parameter_the_template_drops() -> None:
@@ -844,10 +937,11 @@ def test_the_chronogram_omission_guard_names_a_parameter_the_template_drops() ->
 
 def test_every_chronogram_omission_is_a_parameter_its_template_leaves_unstated() -> None:
     for pid, params in omissions().chronogram.items():
-        assert pid in CHRONOGRAM_TEMPLATES, f"chronogram omissions for {pid}, no template"
+        texts = [chronogram_templates(lang)[pid] for lang in CHRONOGRAM_LANGS]
+        assert pid in chronogram_templates("en"), f"chronogram omissions for {pid}, no template"
         for name in params:
             assert name in _properties(pid), f"{pid}.{name}"
-            assert name not in placeholders(CHRONOGRAM_TEMPLATES[pid]), f"{pid}.{name} is stated"
+            assert not any(name in placeholders(text) for text in texts), f"{pid}.{name} stated"
 
 
 def test_the_omissions_file_reads_chronogram_tables() -> None:
@@ -856,21 +950,22 @@ def test_the_omissions_file_reads_chronogram_tables() -> None:
     assert parse_omissions("", "f").chronogram == {}
 
 
-def test_the_chronogram_suite_mints_exactly_the_parameters_its_template_states() -> None:
-    names, _ = placeholder_schemas(CHRONOGRAM_ROW, "en", "chronogram")
+@pytest.mark.parametrize("lang", CHRONOGRAM_LANGS)
+def test_the_chronogram_suite_mints_exactly_the_parameters_its_template_states(lang: Lang) -> None:
+    names, _ = placeholder_schemas(CHRONOGRAM_ROW, lang, "chronogram")
     assert names == ("year",), "the rung's floor is no drawn parameter"
-    assert set(mint_chronogram(CHRONOGRAM_RUNGS[0], "en", 1).params) == set(names)
+    assert set(mint_chronogram(CHRONOGRAM_RUNGS[0], lang, 1).params) == set(names)
 
 
-@pytest.mark.parametrize("pid", CHRONOGRAM_IDS)
-def test_no_example_in_the_chronogram_template_is_a_passing_answer(pid: str) -> None:
-    examples = template_examples(CHRONOGRAM_TEMPLATES[pid])
+@pytest.mark.parametrize(("pid", "lang"), CHRONOGRAM_CASES, ids=CHRONOGRAM_CASE_IDS)
+def test_no_example_in_the_chronogram_template_is_a_passing_answer(pid: str, lang: Lang) -> None:
+    examples = template_examples(chronogram_templates(lang)[pid])
     assert examples, "the additive example is found"
     for example in examples:
         for words in CHRONOGRAM_RUNGS:
             for seed in range(5):
-                params = mint_chronogram(words, "en", seed).params
-                assert not check(pid, example, lang="en", **params).satisfied, (example, params)
+                params = mint_chronogram(words, lang, seed).params
+                assert not check(pid, example, lang=lang, **params).satisfied, (example, params)
 
 
 # --- the turns templates (spec D11 §5) ------------------------------------------------------
