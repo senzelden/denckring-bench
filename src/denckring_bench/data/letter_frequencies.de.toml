@@ -1,0 +1,44 @@
+# German letter frequencies (spec D18, R191): the share of each letter among the letters of
+# unconstrained German text, for the avoidance ratio of a German run (`letters.py`), as the
+# English table (`letter_frequencies.toml`) is for an English one.
+#
+# Source: Albrecht Beutelspacher, "Kryptologie", 7th edition, Vieweg, 2005, p. 10, as reproduced
+# in German Wikipedia's "Buchstabenhäufigkeit" article (the percentages divided by 100). The
+# table counts ä, ö and ü as ae, oe and ue. Its separate ß (0.0031) is added to s here (R191),
+# since the checkers fold ß to ss: s is 0.0727 in the source. The source's 26 letters sum to
+# 1.0000 with ß apart, so these sum to 1.0031; they are not renormalised.
+#
+# A run records the hash of this file's parsed content (comments aside) as
+# `letter_frequencies_version`; avoidance ratios compare only across runs of one version.
+
+lang = "de"
+source = "Albrecht Beutelspacher, Kryptologie, 7. Auflage, Vieweg, 2005, p. 10"
+year = 2005
+
+[frequencies]
+a = 0.0651
+b = 0.0189
+c = 0.0306
+d = 0.0508
+e = 0.1740
+f = 0.0166
+g = 0.0301
+h = 0.0476
+i = 0.0755
+j = 0.0027
+k = 0.0121
+l = 0.0344
+m = 0.0253
+n = 0.0978
+o = 0.0251
+p = 0.0079
+q = 0.0002
+r = 0.0700
+s = 0.0758
+t = 0.0615
+u = 0.0435
+v = 0.0067
+w = 0.0189
+x = 0.0003
+y = 0.0004
+z = 0.0113

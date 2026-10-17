@@ -144,6 +144,13 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+de = [
+    { name = "denckring-de-data" },
+]
+de-frequency = [
+    { name = "denckring-de-data" },
+    { name = "denckring-de-frequency" },
+]
 en = [
     { name = "denckring-en-data" },
 ]
@@ -154,7 +161,7 @@ version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
-    { name = "denckring", extra = ["en"] },
+    { name = "denckring", extra = ["de", "de-frequency", "en"] },
     { name = "httpx2" },
     { name = "pydantic" },
     { name = "typer" },
@@ -170,7 +177,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=1.9,<2" },
-    { name = "denckring", extras = ["en"], specifier = "==0.6.0" },
+    { name = "denckring", extras = ["en", "de", "de-frequency"], specifier = "==0.6.0" },
     { name = "httpx2", specifier = ">=2.13.1" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "typer", specifier = ">=0.12" },
@@ -181,6 +188,30 @@ dev = [
     { name = "mypy" },
     { name = "pytest" },
     { name = "ruff" },
+]
+
+[[package]]
+name = "denckring-de-data"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "denckring" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/88/51/1849adfe157c10364b398d62fce6f2c72e8d78310e2133e210efd0785427/denckring_de_data-0.6.0.tar.gz", hash = "sha256:901c05f670bfd612c4ea9bf5b02340fee844e8cda487923bd83f15aba76ed2ee", size = 2663750, upload-time = "2026-10-15T10:46:01.729Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/70/dc/04571f06a43f6b862c19f4a4514bac81c58881e913c4a87adc1972c3dfae/denckring_de_data-0.6.0-py3-none-any.whl", hash = "sha256:e675df0052cfe51f0853ec537221bd143b5c206713dc0735b4767163f31e79a4", size = 2661086, upload-time = "2026-10-15T10:45:59.157Z" },
+]
+
+[[package]]
+name = "denckring-de-frequency"
+version = "0.6.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "denckring-de-data" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cb/b4/26a9ad7565cd4c8de4728fff29371ff31dc205c0792a881cffc8f0e125c9/denckring_de_frequency-0.6.0.tar.gz", hash = "sha256:0984fed596eef5193ad3eaa2a015eae0f016a656653785915ff78159dc486af3", size = 449576, upload-time = "2026-10-15T10:46:04.253Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d7/a1/37b08f7c6a205c75e120f8a209d2736a52ae4ef79be5043a7123da3ae2ae/denckring_de_frequency-0.6.0-py3-none-any.whl", hash = "sha256:6582957a757e0ba27cf7d5a3decc240844a2d5d20ffb9e5b3d1cb612ceea68b6", size = 444852, upload-time = "2026-10-15T10:46:02.518Z" },
 ]
 
 [[package]]

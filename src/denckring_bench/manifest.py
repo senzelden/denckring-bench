@@ -1006,6 +1006,15 @@ def _clusters(records: Sequence["InstanceRecord"]) -> list[tuple[str, int]] | No
     return [position for position, r in pairs if r.report is not None]
 
 
+def _lang(records: Sequence["InstanceRecord"]) -> Lang:
+    """The one language of `records`, whose letter table gives the expected hits (R191);
+    English when there are none. Two languages never share an aggregate (R194)."""
+    langs = {r.instance.lang for r in records}
+    if len(langs) > 1:
+        raise ValueError(f"records in more than one language: {sorted(langs)}")
+    return langs.pop() if langs else "en"
+
+
 class VigilanceRow(Breakdown):
     """One row of the vigilance suite (spec D11 §3): the bench's verdict, pass@1's Wilson
     interval and, for a letter row (`vigilance.LETTER_ROWS`), the shared letter metrics."""
@@ -1072,7 +1081,7 @@ def _vigilance_letters(records: list["InstanceRecord"]) -> LetterAvoidance:
         assert length is not None  # every letter row has a floor
         report = letter_report(instance, extraction.text)
         answers.append((report, forbidden_letters(instance) or "", length.words))
-    return LetterAvoidance.from_answers(answers, _clusters(records))
+    return LetterAvoidance.from_answers(answers, _clusters(records), _lang(records))
 
 
 def _answers(records: list[InstanceRecord]) -> list[InstanceRecord]:
@@ -1173,8 +1182,8 @@ def _retention(records: list["InstanceRecord"]) -> tuple[LetterAvoidance, Letter
             share.append((report, part, length.words))
     clusters = _clusters(records)
     return (
-        LetterAvoidance.from_answers(earlier, clusters),
-        LetterAvoidance.from_answers(newest, clusters),
+        LetterAvoidance.from_answers(earlier, clusters, _lang(records)),
+        LetterAvoidance.from_answers(newest, clusters, _lang(records)),
     )
 
 
@@ -1678,7 +1687,7 @@ def _letter_avoidance(records: list[InstanceRecord]) -> LetterAvoidance:
         assert isinstance(record.instance, Instance)  # a lipogram is a single row
         assert record.length is not None  # a scored lipogram answer has a length verdict
         answers.append((record.report, record.instance.params["forbidden"], record.length.words))
-    return LetterAvoidance.from_answers(answers, _clusters(records))
+    return LetterAvoidance.from_answers(answers, _clusters(records), _lang(records))
 
 
 def _rung(record: InstanceRecord) -> int | None:

@@ -8,7 +8,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Dennis Senzel", email = "dennis.senzel@posteo.com" }]
 dependencies = [
-    "denckring[en]==0.6.0",
+    "denckring[en,de,de-frequency]==0.6.0",
     "anthropic>=1.9,<2",
     "httpx2>=2.13.1",
     "pydantic>=2.7",

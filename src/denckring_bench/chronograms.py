@@ -96,12 +96,13 @@ def fewest_words(lang: Lang, top: int = YEARS[1]) -> tuple[int | None, ...]:
     return tuple(best)
 
 
-def constants() -> dict[str, Any]:
-    """What a draw and its witness depend on beyond the code, for the version pin
-    (`CHRONOGRAM_TEMPLATE_VERSION`) and the manifest, the English lexicon's content included."""
-    words = json.dumps(list(lexicon("en"))).encode()
+def constants(lang: Lang = "en") -> dict[str, Any]:
+    """What a draw and its witness in `lang` depend on beyond the code, for the version pin
+    (`CHRONOGRAM_TEMPLATE_VERSION`) and the manifest, that language's lexicon's content
+    included. English's are what they were before German (R188)."""
+    words = json.dumps(list(lexicon(lang))).encode()
     return {
-        "lexicon_sha256": {"en": hashlib.sha256(words).hexdigest()},
+        "lexicon_sha256": {lang: hashlib.sha256(words).hexdigest()},
         "procedure_id": PROCEDURE_ID,
         "rungs": list(RUNGS),
         "years": list(YEARS),

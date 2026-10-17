@@ -2,11 +2,11 @@
 
 A lipogram instance is `consonantal_lipogram` with `forbidden` set to 1 to 4 letters (`SIZES`;
 the set size is the rung), drawn without replacement from the nine commonest English letters
-(`LETTERS`, vowels included) and kept in draw order. A set is redrawn from the same generator
-while it leaves fewer than `MIN_WORDS_LEFT` words of the everyday lexicon (`mint.lexicon`:
-`graded_words()`, band <= `WORD_BAND`, ASCII lower-case) free of every forbidden letter; the
-floor is a writability proxy, not a proof. After `MAX_ATTEMPTS` draws below it, minting raises
-`NoLipogramDraw`.
+(`LETTERS`, vowels included; another language's nine, `letters_for`) and kept in draw order.
+A set is redrawn from the same generator while it leaves fewer than `MIN_WORDS_LEFT` words of
+the everyday lexicon (`mint.lexicon`: `graded_words()`, band <= `WORD_BAND`, ASCII lower-case)
+free of every forbidden letter; the floor is a writability proxy, not a proof. After
+`MAX_ATTEMPTS` draws below it, minting raises `NoLipogramDraw`.
 
 The generator is the suite's own (`lipogram_key`), keyed by seed, size and language, so a
 lipogram draw never shares a stream with a constraints or transform row, nor one rung with
@@ -59,6 +59,12 @@ SIZES: tuple[int, ...] = (1, 2, 3, 4)
 #: The letters a set is drawn from: the nine commonest in English, vowels included.
 LETTERS = "etaoinshr"
 
+#: Each language's letters a set is drawn from (R191): the nine commonest in its letter table
+#: (`letters.letter_frequencies`, a test holds both). German's are Beutelspacher's nine in his
+#: own order, where ß is a letter apart; the table adds ß to s, which moves s above i but leaves
+#: the set as it is.
+LETTERS_BY_LANG: dict[Lang, str] = {"en": LETTERS, "de": "enisratdh"}
+
 #: A drawn set must leave at least this many everyday words to write with.
 MIN_WORDS_LEFT = 250
 
@@ -97,14 +103,23 @@ def lexicon_digest(lang: Lang) -> str:
     return hashlib.sha256(json.dumps(list(lexicon(lang))).encode()).hexdigest()
 
 
-def drawing_constants() -> dict[str, Any]:
-    """What the draws depend on beyond the code, for the version pin
-    (`LIPOGRAM_TEMPLATE_VERSION`), the English lexicon's content included."""
+def letters_for(lang: Lang) -> str:
+    """The letters a lipogram set in `lang` is drawn from; `ValueError` for a language without
+    them."""
+    if (letters := LETTERS_BY_LANG.get(lang)) is None:
+        raise ValueError(f"no lipogram letters for {lang!r}")
+    return letters
+
+
+def drawing_constants(lang: Lang = "en") -> dict[str, Any]:
+    """What the draws in `lang` depend on beyond the code, for the version pin
+    (`LIPOGRAM_TEMPLATE_VERSION`), that language's lexicon's content included. English's are
+    what they were before German (R188)."""
     return {
-        "lexicon_sha256": {"en": lexicon_digest("en")},
+        "lexicon_sha256": {lang: lexicon_digest(lang)},
         "procedure_id": PROCEDURE_ID,
         "sizes": list(SIZES),
-        "letters": LETTERS,
+        "letters": letters_for(lang),
         "min_words_left": MIN_WORDS_LEFT,
         "lipogram_words": LIPOGRAM_WORDS,
         "max_attempts": MAX_ATTEMPTS,
@@ -117,21 +132,21 @@ def ceiling_of(words: int) -> int:
     return -(-CEILING_TENTHS * words // 10)
 
 
-def length_constants() -> dict[str, Any]:
+def length_constants(lang: Lang = "en") -> dict[str, Any]:
     """What a length-ladder draw depends on beyond the code: D10's drawing constants (the
     lexicon's content included) and the ladder's own, for the length ladder's version pin
     (`LIPOGRAM_LENGTH_TEMPLATE_VERSION`) and its manifest."""
     return {
-        **drawing_constants(),
+        **drawing_constants(lang),
         "lengths": list(LENGTHS),
         "length_set_size": LENGTH_SET_SIZE,
         "ceiling_tenths": CEILING_TENTHS,
     }
 
 
-def ladder_constants(ladder: Ladder) -> dict[str, Any]:
-    """The constants a run on `ladder` records (`Manifest.lipogram_constants`)."""
-    return drawing_constants() if ladder == "size" else length_constants()
+def ladder_constants(ladder: Ladder, lang: Lang = "en") -> dict[str, Any]:
+    """The constants a run in `lang` on `ladder` records (`Manifest.lipogram_constants`)."""
+    return drawing_constants(lang) if ladder == "size" else length_constants(lang)
 
 
 def floor_words(instance: Instance) -> int:
@@ -197,16 +212,17 @@ def lipogram_key(seed: int, size: int, lang: Lang) -> str:
 
 
 def draw_letters(rng: random.Random, size: int, lang: Lang) -> str:
-    """`size` distinct letters of `LETTERS` in draw order, redrawn while they leave fewer than
-    `MIN_WORDS_LEFT` everyday words; `NoLipogramDraw` after `MAX_ATTEMPTS` such draws."""
+    """`size` distinct letters of `letters_for(lang)` in draw order, redrawn while they leave
+    fewer than `MIN_WORDS_LEFT` everyday words; `NoLipogramDraw` after `MAX_ATTEMPTS` such draws."""
     if size not in SIZES:
         raise ValueError(f"a lipogram forbids one of {SIZES} letters, not {size}")
+    pool = letters_for(lang)
     for _ in range(MAX_ATTEMPTS):
-        letters = "".join(rng.sample(LETTERS, size))
+        letters = "".join(rng.sample(pool, size))
         if words_left(letters, lang) >= MIN_WORDS_LEFT:
             return letters
     raise NoLipogramDraw(
-        f"{MAX_ATTEMPTS} draws of {size} letters from {LETTERS!r} each left fewer than "
+        f"{MAX_ATTEMPTS} draws of {size} letters from {pool!r} each left fewer than "
         f"{MIN_WORDS_LEFT} everyday {lang} words"
     )
 

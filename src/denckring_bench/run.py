@@ -897,16 +897,16 @@ def suite_fields(
         "suite": None if suite == "constraints" else suite,
         "transform_template_version": TRANSFORM_TEMPLATE_VERSION if transforms else None,
         "lipogram_template_version": LIPOGRAM_TEMPLATE_VERSION if lipograms else None,
-        "lipogram_constants": ladder_constants(ladder) if lipograms else None,
+        "lipogram_constants": ladder_constants(ladder, lang) if lipograms else None,
         "letter_frequencies_version": (
-            letter_frequencies_version() if lipograms or vigilance or turned else None
+            letter_frequencies_version(lang) if lipograms or vigilance or turned else None
         ),
         "ladder": ladder if lipograms else None,
         "lipogram_length_template_version": LIPOGRAM_LENGTH_TEMPLATE_VERSION if length else None,
         "chronogram_template_version": CHRONOGRAM_TEMPLATE_VERSION if chronogram else None,
-        "chronogram_constants": chronogram_constants() if chronogram else None,
+        "chronogram_constants": chronogram_constants(lang) if chronogram else None,
         "vigilance_template_version": VIGILANCE_TEMPLATE_VERSION if vigilance else None,
-        "vigilance_constants": vigilance_constants() if vigilance else None,
+        "vigilance_constants": vigilance_constants(lang) if vigilance else None,
         "turns_template_version": TURNS_TEMPLATE_VERSION if turned else None,
         "turns_constants": turns_constants() if turned else None,
         "positions_template_version": POSITIONS_TEMPLATE_VERSION if positioned else None,

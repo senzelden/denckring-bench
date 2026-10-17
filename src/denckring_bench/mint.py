@@ -245,13 +245,22 @@ def _letter(rng: random.Random, lang: Lang) -> str:
     return rng.choice(get_pack(lang).alphabet())
 
 
+@cache
+def _vowels(lang: Lang) -> tuple[str, ...]:
+    """The vowels a vowel draw picks from, sorted: the pack's vowels that are in its alphabet
+    (R191). In English that is every vowel; in German it leaves out ä, ö and ü, which the
+    checkers count as a, o and u."""
+    pack = get_pack(lang)
+    return tuple(sorted(set(pack.vowels()) & set(pack.alphabet())))
+
+
 def _vowel(rng: random.Random, lang: Lang) -> str:
-    return rng.choice(sorted(get_pack(lang).vowels()))
+    return rng.choice(_vowels(lang))
 
 
 def _consonants(lang: Lang) -> list[str]:
-    pack = get_pack(lang)
-    return [c for c in pack.alphabet() if c not in pack.vowels()]
+    vowels = _vowels(lang)
+    return [c for c in get_pack(lang).alphabet() if c not in vowels]
 
 
 def _consonant(rng: random.Random, lang: Lang) -> str:
@@ -259,7 +268,7 @@ def _consonant(rng: random.Random, lang: Lang) -> str:
 
 
 def _two_vowels(rng: random.Random, lang: Lang) -> str:
-    return "".join(sorted(rng.sample(sorted(get_pack(lang).vowels()), 2)))
+    return "".join(sorted(rng.sample(_vowels(lang), 2)))
 
 
 def _some_consonants(rng: random.Random, lang: Lang) -> str:
@@ -322,8 +331,14 @@ def word_source(lang: Lang, level: Level = "easy") -> str:
     low, high = LEVEL_WORD_LENGTHS[level]
     source = f"{lexicon_source(lang)}:band<={WORD_BAND}:len{low}-{high}:ascii-lower"
     # A medium or hard liponym's word is not drawn from the lexicon.
-    liponym = {"medium": "+liponym:bench-common-words", "hard": "+liponym:brown-top10"}
-    return source + liponym.get(level, "")
+    return source + LIPONYM_SOURCES.get(lang, {}).get(level, "")
+
+
+#: The suffix naming where a medium or hard liponym's word comes from, per language.
+LIPONYM_SOURCES: dict[Lang, dict[Level, str]] = {
+    "en": {"medium": "+liponym:bench-common-words", "hard": "+liponym:brown-top10"},
+    "de": {"medium": "+liponym:bench-common-words-de", "hard": "+liponym:leipzig-top10"},
+}
 
 
 #: Integer ranges, inclusive: benchmark choices (rulings in the T2 report). The test holds each
@@ -427,6 +442,54 @@ COMMON_WORDS: tuple[str, ...] = (
     "part", "once", "high", "every", "school", "upon",
 )  # fmt: skip
 
+#: The ten most frequent German word forms (Projekt Deutscher Wortschatz, Universität Leipzig,
+#: top word forms as of 2001-01-08, as reproduced at
+#: de.wiktionary.org/wiki/Benutzer:Baisemain/10000), most frequent first: the words a hard German
+#: liponym forbids.
+FREQUENT_WORDS_DE: tuple[str, ...] = (
+    "der", "die", "und", "in", "den", "von", "zu", "das", "mit", "sich",
+)  # fmt: skip
+
+#: The words a medium German liponym forbids, curated as `COMMON_WORDS` is: ranks 11 to 160 of
+#: the same Leipzig list, lower-cased and de-duplicated, in rank order, each of at least three
+#: letters and in the everyday band (a test holds both), with names, units and abbreviations
+#: left out (prozent, mark, dm, uhr, deutschland), and the nouns mensch(en), million(en),
+#: jahr(e, en), ende and zeit, and the old spelling daß. A word with an umlaut stays: the liponym
+#: checker is given the word itself, not the ASCII lexicon.
+COMMON_WORDS_DE: tuple[str, ...] = (
+    "des", "auf", "für", "ist", "dem", "nicht", "ein", "eine", "als", "auch", "werden", "aus",
+    "hat", "sie", "nach", "wird", "bei", "einer", "sind", "noch", "wie", "einem", "über",
+    "einen", "zum", "war", "haben", "nur", "oder", "aber", "vor", "zur", "bis", "mehr", "durch",
+    "man", "sein", "wurde", "sei", "hatte", "kann", "gegen", "vom", "können", "schon", "wenn",
+    "habe", "seine", "ihre", "dann", "unter", "wir", "soll", "ich", "eines", "zwei", "diese",
+    "dieser", "wieder", "keine", "seiner", "will", "zwischen", "immer", "was", "sagte", "gibt",
+    "alle", "diesem", "seit", "wurden", "beim", "doch", "jedoch", "waren", "drei", "neue",
+    "neuen", "damit", "bereits", "ihr", "seinen", "müssen", "ihrer", "ohne", "sondern",
+    "selbst", "ersten", "nun", "etwa", "heute", "ihren", "weil", "ihm", "anderen", "werde",
+    "sagt", "rund", "ihn", "jetzt", "unternehmen", "sowie",
+)  # fmt: skip
+
+#: Each language's hard and medium liponym words; a language without an entry cannot mint one.
+FREQUENT_WORDS_BY_LANG: dict[Lang, tuple[str, ...]] = {
+    "en": FREQUENT_WORDS,
+    "de": FREQUENT_WORDS_DE,
+}
+COMMON_WORDS_BY_LANG: dict[Lang, tuple[str, ...]] = {"en": COMMON_WORDS, "de": COMMON_WORDS_DE}
+
+
+def frequent_words_for(lang: Lang) -> tuple[str, ...]:
+    """The words a hard liponym in `lang` forbids; `Unmintable` for a language without them."""
+    if (words := FREQUENT_WORDS_BY_LANG.get(lang)) is None:
+        raise Unmintable("liponym", "forbidden", f"no frequent-word list in {lang!r}")
+    return words
+
+
+def common_words_for(lang: Lang) -> tuple[str, ...]:
+    """The words a medium liponym in `lang` forbids; `Unmintable` for a language without them."""
+    if (words := COMMON_WORDS_BY_LANG.get(lang)) is None:
+        raise Unmintable("liponym", "forbidden", f"no common-word list in {lang!r}")
+    return words
+
 
 #: The lexicon's word lengths, inclusive: every length a word can have.
 LEXICON_LENGTHS: tuple[int, int] = (1, 1_000)
@@ -453,7 +516,7 @@ def frequent_letters(lang: Lang, consonants_only: bool = False) -> list[str]:
     """The `TOP_LETTERS` letters most lexicon words contain, most first."""
     counts = letter_counts(lang)
     if consonants_only:
-        counts = {c: n for c, n in counts.items() if c not in get_pack(lang).vowels()}
+        counts = {c: n for c, n in counts.items() if c not in _vowels(lang)}
     return _ranked(counts)[:TOP_LETTERS]
 
 
@@ -473,14 +536,14 @@ def usable_positional(lang: Lang, final: bool) -> list[str]:
 
 
 def _vowels_of(word: str, lang: Lang) -> frozenset[str]:
-    return frozenset(word) & get_pack(lang).vowels()
+    return frozenset(word) & frozenset(_vowels(lang))
 
 
 @cache
 def vowel_set_counts(lang: Lang, size: int) -> dict[str, int]:
     """For each set of `size` vowels (as sorted letters), how many lexicon words use some vowel
     and no vowel outside it."""
-    vowels = sorted(get_pack(lang).vowels())
+    vowels = _vowels(lang)
     words = [(w, _vowels_of(w, lang)) for w in lexicon(lang)]
     return {
         "".join(group): sum(1 for _, used in words if used and used <= set(group))
@@ -497,7 +560,7 @@ def rarest_vowel_sets(lang: Lang, size: int, keep: int) -> list[str]:
 def monoconsonantal_counts(lang: Lang) -> dict[str, int]:
     """For each consonant, how many lexicon words have it as their only consonant."""
     words = lexicon(lang)
-    vowels = get_pack(lang).vowels()
+    vowels = set(_vowels(lang))
     return {c: sum(set(w) - vowels == {c} for w in words) for c in _consonants(lang)}
 
 
@@ -567,11 +630,11 @@ def _one_of(*values: Any) -> Sampler:
 
 
 def _frequent_word(rng: random.Random, lang: Lang) -> str:
-    return rng.choice(FREQUENT_WORDS)
+    return rng.choice(frequent_words_for(lang))
 
 
 def _common_word(rng: random.Random, lang: Lang) -> str:
-    return rng.choice(COMMON_WORDS)
+    return rng.choice(common_words_for(lang))
 
 
 @cache

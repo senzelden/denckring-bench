@@ -32,7 +32,7 @@ from collections.abc import Hashable, Iterable, Sequence
 from functools import cache
 from string import ascii_lowercase
 
-from denckring import Report
+from denckring import Lang, Report
 from pydantic import BaseModel, ConfigDict
 
 from denckring_bench.lipograms import FORBIDDEN_LETTER
@@ -44,19 +44,36 @@ from denckring_bench.templates import MalformedTemplateFile, data_dir
 LETTERS_METRIC = "letters"
 
 
-def _frequencies_file() -> str:
-    return data_dir().joinpath("letter_frequencies.toml").read_text(encoding="utf-8")
+#: Each language's letter table, a file in `data/`: English's is the one it always was, so its
+#: version is unchanged (R188); German's is its own, with its own version (R191).
+FREQUENCY_FILES: dict[Lang, str] = {
+    "en": "letter_frequencies.toml",
+    "de": "letter_frequencies.de.toml",
+}
+
+
+def _frequency_file_name(lang: Lang) -> str:
+    if (name := FREQUENCY_FILES.get(lang)) is None:
+        raise ValueError(f"no letter frequency table for {lang!r}")
+    return name
+
+
+def _frequencies_file(lang: Lang = "en") -> str:
+    return data_dir().joinpath(_frequency_file_name(lang)).read_text(encoding="utf-8")
 
 
 @cache
-def letter_frequencies() -> dict[str, float]:
-    """Each lower-case letter a to z and its share of the letters of English text."""
-    data = tomllib.loads(_frequencies_file())
+def letter_frequencies(lang: Lang = "en") -> dict[str, float]:
+    """Each lower-case letter a to z and its share of the letters of text in `lang`."""
+    name = _frequency_file_name(lang)
+    data = tomllib.loads(_frequencies_file(lang))
     table = data.get("frequencies")
     if not isinstance(table, dict) or sorted(table) != list(ascii_lowercase):
-        raise MalformedTemplateFile("letter_frequencies.toml: [frequencies] must list a to z")
+        raise MalformedTemplateFile(f"{name}: [frequencies] must list a to z")
     if not all(isinstance(v, float) and 0 < v < 1 for v in table.values()):
-        raise MalformedTemplateFile("letter_frequencies.toml: each frequency is in (0, 1)")
+        raise MalformedTemplateFile(f"{name}: each frequency is in (0, 1)")
+    if data.get("lang") != lang:
+        raise MalformedTemplateFile(f"{name}: its lang is not {lang!r}")
     return {letter: float(table[letter]) for letter in ascii_lowercase}
 
 
@@ -67,9 +84,9 @@ def table_version(text: str) -> str:
 
 
 @cache
-def letter_frequencies_version() -> str:
-    """The table's version: avoidance ratios compare only across equal versions."""
-    return table_version(_frequencies_file())
+def letter_frequencies_version(lang: Lang = "en") -> str:
+    """`lang`'s table's version: avoidance ratios compare only across equal versions."""
+    return table_version(_frequencies_file(lang))
 
 
 def forbidden_hits(report: Report) -> int:
@@ -88,9 +105,9 @@ def letters_read(report: Report) -> int:
     return int(value)
 
 
-def expected_hits(letters: int, forbidden: str) -> float:
-    """The forbidden letters unconstrained English of `letters` letters would hold."""
-    table = letter_frequencies()
+def expected_hits(letters: int, forbidden: str, lang: Lang = "en") -> float:
+    """The forbidden letters unconstrained text in `lang` of `letters` letters would hold."""
+    table = letter_frequencies(lang)
     return letters * sum(table[letter] for letter in forbidden)
 
 
@@ -128,15 +145,17 @@ class LetterAvoidance(BaseModel):
         cls,
         answers: Iterable[tuple[Report, str, int]],
         clusters: Sequence[Hashable] | None = None,
+        lang: Lang = "en",
     ) -> "LetterAvoidance":
-        """Over `(report, forbidden letters, words)` per scored answer. With `clusters`, one
+        """Over `(report, forbidden letters, words)` per scored answer in `lang`, whose letter
+        table gives the expected hits. With `clusters`, one
         per answer (its instance, in a run with `--samples` K > 1), the cluster-robust intervals
         take each cluster's summed hits, words and expected hits as one unit (R180); Garwood's
         bound and the point values are over every answer either way."""
         found: Sequence[tuple[Report, str, int]] = list(answers)
         hits = [forbidden_hits(report) for report, _, _ in found]
         words = [n for _, _, n in found]
-        expected = [expected_hits(letters_read(r), f) for r, f, _ in found]
+        expected = [expected_hits(letters_read(r), f, lang) for r, f, _ in found]
         total_hits, total_words, total_expected = sum(hits), sum(words), math.fsum(expected)
         poisson = poisson_interval(total_hits) if total_words else None
         units_hits: Sequence[float] = hits

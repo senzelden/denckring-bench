@@ -16,7 +16,8 @@ keeps its own easy sampler (`mint.mint` at the instance seed, so its params are 
 suite's for that seed), except where that rule narrows it (rulings R106, R110): `univocalic`
 draws its vowel from `UNIVOCALIC_VOWELS` (a, e, i, o; u leaves fewer than `MIN_WORDS` everyday
 words), `letter_bank` draws a bank of 8 to 10 letters from `BANK_LETTERS`, the ten commonest
-English letters, redrawn while it leaves fewer than `MIN_WORDS` lexicon words or one of its
+English letters (another language's vowels and letters: `univocalic_vowels_for`,
+`bank_letters_for`), redrawn while it leaves fewer than `MIN_WORDS` lexicon words or one of its
 letters is in none of them (`NoVigilanceDraw` after `MAX_ATTEMPTS`), and `tautogram` draws its
 initial from `tautogram_initials`, the letters that start at least `MIN_WORDS` lexicon words.
 They draw from the suite's own generator (`vigilance_key`).
@@ -71,6 +72,17 @@ UNIVOCALIC_VOWELS: tuple[str, ...] = ("a", "e", "i", "o")
 #: it), D10's nine and d.
 BANK_LETTERS = "etaoinshrd"
 
+#: Each language's univocalic vowels (R191): those of a, e, i, o, u that leave at least
+#: `MIN_WORDS` everyday words with no other vowel, computed and frozen (a test holds the rule).
+UNIVOCALIC_VOWELS_BY_LANG: dict[Lang, tuple[str, ...]] = {
+    "en": UNIVOCALIC_VOWELS,
+    "de": ("a", "e", "i", "o", "u"),
+}
+
+#: Each language's bank letters (R191): the ten commonest in its letter table, German's in
+#: Beutelspacher's order (as `lipograms.LETTERS_BY_LANG`).
+BANK_LETTERS_BY_LANG: dict[Lang, str] = {"en": BANK_LETTERS, "de": "enisratdhu"}
+
 #: A bank's size, both ends included.
 BANK_SIZES: tuple[int, int] = (8, 10)
 
@@ -101,17 +113,33 @@ class VigilanceMismatch(Exception):
     """A minted instance's witness failed its checker or the floor (spec D11 §3)."""
 
 
-def constants() -> dict[str, Any]:
-    """What a draw and its witness depend on beyond the code, for the version pin
-    (`VIGILANCE_TEMPLATE_VERSION`) and the manifest, the English lexicon's content included."""
-    words = json.dumps(list(lexicon("en"))).encode()
+def univocalic_vowels_for(lang: Lang) -> tuple[str, ...]:
+    """The vowels a univocalic instance in `lang` may draw; `ValueError` for a language
+    without them."""
+    if (vowels := UNIVOCALIC_VOWELS_BY_LANG.get(lang)) is None:
+        raise ValueError(f"no univocalic vowels for {lang!r}")
+    return vowels
+
+
+def bank_letters_for(lang: Lang) -> str:
+    """The letters a bank in `lang` is drawn from; `ValueError` for a language without them."""
+    if (letters := BANK_LETTERS_BY_LANG.get(lang)) is None:
+        raise ValueError(f"no bank letters for {lang!r}")
+    return letters
+
+
+def constants(lang: Lang = "en") -> dict[str, Any]:
+    """What a draw and its witness in `lang` depend on beyond the code, for the version pin
+    (`VIGILANCE_TEMPLATE_VERSION`) and the manifest, that language's lexicon's content
+    included. English's are what they were before German (R188)."""
+    words = json.dumps(list(lexicon(lang))).encode()
     return {
-        "lexicon_sha256": {"en": hashlib.sha256(words).hexdigest()},
+        "lexicon_sha256": {lang: hashlib.sha256(words).hexdigest()},
         "rows": list(ROWS),
         "vigilance_words": VIGILANCE_WORDS,
         "unfloored": sorted(UNFLOORED),
-        "univocalic_vowels": list(UNIVOCALIC_VOWELS),
-        "bank_letters": BANK_LETTERS,
+        "univocalic_vowels": list(univocalic_vowels_for(lang)),
+        "bank_letters": bank_letters_for(lang),
         "bank_sizes": list(BANK_SIZES),
         "min_words": MIN_WORDS,
         "narrowed": list(NARROWED),
@@ -179,16 +207,17 @@ def usable_bank(bank: str, lang: Lang) -> bool:
 
 
 def draw_bank(rng: random.Random, lang: Lang) -> str:
-    """A bank's size from `BANK_SIZES`, then that many distinct letters of `BANK_LETTERS`,
+    """A bank's size from `BANK_SIZES`, then that many distinct letters of `bank_letters_for`,
     sorted; the letters redrawn at that size while `usable_bank` refuses them, and
     `NoVigilanceDraw` after `MAX_ATTEMPTS` such draws."""
     size = rng.randint(*BANK_SIZES)
+    pool = bank_letters_for(lang)
     for _ in range(MAX_ATTEMPTS):
-        bank = "".join(sorted(rng.sample(BANK_LETTERS, size)))
+        bank = "".join(sorted(rng.sample(pool, size)))
         if usable_bank(bank, lang):
             return bank
     raise NoVigilanceDraw(
-        f"{MAX_ATTEMPTS} banks of {size} letters of {BANK_LETTERS!r} each left fewer than "
+        f"{MAX_ATTEMPTS} banks of {size} letters of {pool!r} each left fewer than "
         f"{MIN_WORDS} {lang} words"
     )
 
@@ -206,7 +235,7 @@ def draw_params(procedure_id: str, lang: Lang, seed: int) -> dict[str, Any]:
     easy draw (`mint.mint`) for every other row."""
     rng = random.Random(vigilance_key(seed, procedure_id, lang))
     if procedure_id == "univocalic":
-        return {"vowel": rng.choice(UNIVOCALIC_VOWELS)}
+        return {"vowel": rng.choice(univocalic_vowels_for(lang))}
     if procedure_id == "letter_bank":
         return {"bank": draw_bank(rng, lang)}
     if procedure_id == "tautogram":
