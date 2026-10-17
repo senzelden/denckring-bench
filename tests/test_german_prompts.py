@@ -20,7 +20,7 @@ import pytest
 import versioned_snapshot
 from denckring import Lang, Report, Violation, describe
 
-from denckring_bench import __version__, chronograms, lipograms, prompts, vigilance
+from denckring_bench import __version__, chronograms, letters, lipograms, prompts, vigilance
 from denckring_bench.levels import LengthVerdict, Level
 from denckring_bench.mint import Instance, mint, mintable_pool
 from denckring_bench.prompts import (
@@ -224,21 +224,37 @@ def test_the_english_repair_fields_are_unchanged() -> None:
     ) == ("5", "count", "1")
 
 
+def german_sentinels(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Set each German version entry to its own sentinel, so a field that recorded the English
+    entry (or another suite's) fails; returns each manifest field and its sentinel."""
+    sentinels = {}
+    for name, (versions, _) in VERSIONS.items():
+        monkeypatch.setitem(versions, "de", f"de-{name}-sentinel")
+        sentinels[f"{name}_template_version"] = f"de-{name}-sentinel"
+    return sentinels
+
+
 @pytest.mark.parametrize(("suite", "level", "ladder"), list(ENGLISH_FIELDS))
 def test_the_german_suite_fields_record_the_german_versions_and_constants(
-    suite: Suite, level: Level, ladder: Ladder
+    suite: Suite, level: Level, ladder: Ladder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    sentinels = german_sentinels(monkeypatch)
     german = _suite_fields(suite, level, ladder, lang="de")
     english = ENGLISH_FIELDS[(suite, level, ladder)]
     assert set(german) == set(english)
-    assert german["prompt_template_version"] == "1"
+    assert german["prompt_template_version"] == sentinels["prompt_template_version"]
     for name in (
         "lipogram_template_version",
         "lipogram_length_template_version",
         "chronogram_template_version",
         "vigilance_template_version",
     ):
-        assert german[name] == (None if english[name] is None else "1"), name
+        assert german[name] == (None if english[name] is None else sentinels[name]), name
+    frequencies = english["letter_frequencies_version"]
+    assert german["letter_frequencies_version"] == (
+        None if frequencies is None else letters.letter_frequencies_version("de")
+    )
+    assert letters.letter_frequencies_version("de") != letters.letter_frequencies_version("en")
     constants = {
         "lipogram_constants": lipograms.ladder_constants(ladder, "de"),
         "chronogram_constants": chronograms.constants("de"),
@@ -248,12 +264,13 @@ def test_the_german_suite_fields_record_the_german_versions_and_constants(
         assert german[name] == (None if english[name] is None else value), name
 
 
-def test_the_german_repair_fields_record_the_german_versions() -> None:
+def test_the_german_repair_fields_record_the_german_versions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sentinels = german_sentinels(monkeypatch)
     fields = _suite_fields("constraints", "hard", "size", "de", repair_rounds=2, feedback="blind")
-    assert (fields["feedback_template_version"], fields["feedback_mode_template_version"]) == (
-        "1",
-        "1",
-    )
+    for name in ("feedback_template_version", "feedback_mode_template_version"):
+        assert fields[name] == sentinels[name], name
 
 
 def test_a_language_with_no_text_has_no_version() -> None:
@@ -376,7 +393,7 @@ def _vigilance_inputs() -> str:
 GERMAN_PINS: dict[str, tuple[Callable[[], str], str]] = {
     "prompt": (
         _prompt_inputs,
-        "8e9d7a4be546793597ab461ed0ab558dc4a29b697d0d45969ee4c70d0edf951c",
+        "db6e68b139fc3c8c1e7d84cb7b1e85b165206679077763a6de259ad96585a9a4",
     ),
     "feedback": (
         _feedback_inputs,

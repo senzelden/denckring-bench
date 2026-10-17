@@ -144,8 +144,16 @@ def _reasoning(value: str) -> ReasoningLevel:
 
 
 @app.command()
-def pool(lang: Annotated[str, typer.Option(help="Language code.")] = "en") -> None:
-    """List the eligible Phase 1 rows and the exclusions, grouped by reason."""
+def pool(
+    lang: Annotated[
+        str,
+        typer.Option(
+            help="Language code. Lists the easy pool; at medium and hard German also leaves out "
+            "the rows in levels.LEVEL_UNPROVEN."
+        ),
+    ] = "en",
+) -> None:
+    """List the eligible Phase 1 rows (the easy pool) and the exclusions, grouped by reason."""
     eligible, excluded = mintable_pool(_lang(lang))
     typer.echo(f"eligible: {len(eligible)}")
     for row in eligible:

@@ -258,9 +258,12 @@ runs with one another, not with a live run.
 `--lang de` runs the five headline suites in German (spec D18): `constraints` (the 36 pool rows
 that declare German, at easy, medium and hard), `lipograms` (both ladders), `chronogram` and
 `vigilance`. Their templates are `src/denckring_bench/data/prompts.de.toml`,
-`lipograms.de.toml`, `lipograms-length.de.toml` and `chronograms.de.toml`. Every German template
+`lipograms.de.toml`, `lipograms-length.de.toml` and `chronograms.de.toml`. A German template
 that names letters states the checker's fold: case does not matter, ä counts as a, ö as o, ü as u
-and ß as ss. Transforms, turns, positions and `--compose 2` or `3` have no German templates and
+and ß as ss. There are exceptions. Snowball and reverse_snowball count ß as one letter, so their
+templates state no fold. Prisoners_constraint, liponym and chronogram state claims of their own:
+umlauts and ß are tall or deep letters, the word is forbidden capitalised too, and umlauts and ß
+hold no numeral. Transforms, turns, positions and `--compose 2` or `3` have no German templates and
 are refused before any call. At medium and hard the German pool also leaves out charade,
 pangrammatic_window, snowball and reverse_snowball, because the bench has no German witness for
 those settings. A German result is labelled with the language (`lipograms-de`,

@@ -2251,8 +2251,9 @@ rule as the English one and frozen in code with a test holding it:
   from the same top list, holds words of at least three letters in the everyday band, and leaves
   out names, abbreviations and units.
 - **Letter frequencies.** `letter_frequencies.de.toml` holds Beutelspacher's table with ß's share
-  added to s. The table already counts umlauts as their base letters, which is the checker's fold
-  less the e of ae, oe and ue. Its version hash is separate from the English file's.
+  added to s. The table counts ä, ö and ü as ae, oe and ue. The checker's fold (ä to a) therefore
+  differs from the table's reading by that e. Its version hash is separate from the English
+  file's.
 
 A row whose level setting (`levels.toml`'s proof claims) does not hold in German at the tested
 seeds is excluded in German with a reason (`level_unproven`), not reworded.
@@ -2262,9 +2263,13 @@ counterpart, `prompts.de.toml`, `lipograms.de.toml`, `lipograms-length.de.toml` 
 `chronograms.de.toml`, written for the bench. The constraints file covers the 36 rows. The
 wrapper text gets German entries: fence instruction, floor line, repair feedback, ceiling
 feedback, the `count` and `blind` modes, and the format messages. Rule ids stay as they are,
-because they are identifiers. Every German template that names letters states the fold the
-checker applies: case does not matter, ä counts as a, ö as o, ü as u, and ß as ss. The
-prisoners_constraint template names ä, ö, ü and ß among the letters to avoid. The guards that
+because they are identifiers. A German template that names letters states the fold the checker
+applies: case does not matter, ä counts as a, ö as o, ü as u, and ß as ss. There are exceptions.
+Snowball and reverse_snowball count ß as one letter, so they state no fold (see "Rulings during
+the build"). Prisoners_constraint, liponym and chronogram state claims of their own. The
+prisoners_constraint template names ä, ö, ü and ß among the letters to avoid. The liponym
+template forbids the word capitalised too. The chronogram template says that ä, ö, ü and ß hold
+no numeral. The guards that
 hold English templates to their checkers run over every packaged language: every placeholder
 names a parameter, every parameter is stated or excused, no example passes, and clause marks are
 named. A German test holds each fold claim to the installed checker. The German text was written
@@ -2300,7 +2305,9 @@ Beutelspacher's ranking (`enisratdh`, `enisratdhu`, with ß counted apart from s
 German frequency table sums to 1.0031 and is not renormalised. The English pin tests were changed
 only in what they hash, the `"en"` entry, and their values are identical. The German repair
 feedback quotes found and expected values in ASCII JSON quotes (the shared `_quote`), not „…“.
-This is left for the fluent reader's review. All German text (templates, wrapper text and
+Its found and expected values also carry upstream's English checker text (for example
+`erwartet "4 letters"`), and its score has an English decimal point. All three are left for the
+fluent reader's review. All German text (templates, wrapper text and
 feedback) needs that review before any paid German run.
 
 **Validation, 2026-10-17.** With the fake backend, each German suite (constraints at easy and at

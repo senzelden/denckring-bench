@@ -11,6 +11,7 @@ from denckring_bench import run as run_module
 from denckring_bench.chronograms import constants as chronogram_constants
 from denckring_bench.cli import app
 from denckring_bench.headline import HeadlineSet
+from denckring_bench.letters import letter_frequencies_version
 from denckring_bench.lipograms import ladder_constants
 from denckring_bench.manifest import RunResult
 from denckring_bench.pooling import SUITE_LABELS, label_lang, label_of, pool, suite_label
@@ -134,6 +135,23 @@ def test_a_headline_set_is_in_one_language() -> None:
 # --- the five German suites end to end --------------------------------------------------------
 
 
+#: Each German version table, set to a sentinel of its own in the end-to-end runs, so a manifest
+#: field that read the English entry (equal to German's today) or another table fails.
+GERMAN_VERSIONS = {
+    "prompt": PROMPT_TEMPLATE_VERSIONS,
+    "lipogram": LIPOGRAM_TEMPLATE_VERSIONS,
+    "lipogram_length": LIPOGRAM_LENGTH_TEMPLATE_VERSIONS,
+    "chronogram": CHRONOGRAM_TEMPLATE_VERSIONS,
+    "vigilance": VIGILANCE_TEMPLATE_VERSIONS,
+}
+
+
+@pytest.fixture(autouse=True)
+def german_sentinels(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, versions in GERMAN_VERSIONS.items():
+        monkeypatch.setitem(versions, "de", f"de-{name}-sentinel")
+
+
 def _german(tmp_path: Path, *args: str) -> RunResult:
     out = tmp_path / "de.json"
     result = _run(out, "--lang", "de", "--n", "2", *args)
@@ -145,9 +163,14 @@ def _german(tmp_path: Path, *args: str) -> RunResult:
     run = RunResult.load(out)
     m = run.manifest
     assert m.lang == "de" and m.seed == 1 and m.n == 2
-    assert m.prompt_template_version == PROMPT_TEMPLATE_VERSIONS["de"]
+    assert m.prompt_template_version == "de-prompt-sentinel"
     assert m.word_source is not None
     return run
+
+
+def _german_letter_table(version: str | None) -> None:
+    assert version == letter_frequencies_version("de")
+    assert version != letter_frequencies_version("en")
 
 
 @pytest.mark.parametrize("level", ["easy", "hard"])
@@ -159,24 +182,26 @@ def test_german_constraints(tmp_path: Path, level: str) -> None:
 
 def test_german_lipograms(tmp_path: Path) -> None:
     m = _german(tmp_path, "--suite", "lipograms").manifest
-    assert m.lipogram_template_version == LIPOGRAM_TEMPLATE_VERSIONS["de"]
+    assert m.lipogram_template_version == "de-lipogram-sentinel"
     assert m.lipogram_constants == ladder_constants("size", "de")
     assert m.lipogram_constants != ladder_constants("size", "en")
     assert suite_label(m) == "lipograms-de"
+    _german_letter_table(m.letter_frequencies_version)
 
 
 def test_german_lipogram_length_ladder(tmp_path: Path) -> None:
     m = _german(tmp_path, "--suite", "lipograms", "--ladder", "length").manifest
-    assert m.lipogram_template_version == LIPOGRAM_TEMPLATE_VERSIONS["de"]
-    assert m.lipogram_length_template_version == LIPOGRAM_LENGTH_TEMPLATE_VERSIONS["de"]
+    assert m.lipogram_template_version == "de-lipogram-sentinel"
+    assert m.lipogram_length_template_version == "de-lipogram_length-sentinel"
     assert m.lipogram_constants == ladder_constants("length", "de")
     assert m.lipogram_constants != ladder_constants("length", "en")
     assert suite_label(m) == "lipograms-length-de"
+    _german_letter_table(m.letter_frequencies_version)
 
 
 def test_german_chronogram(tmp_path: Path) -> None:
     m = _german(tmp_path, "--suite", "chronogram").manifest
-    assert m.chronogram_template_version == CHRONOGRAM_TEMPLATE_VERSIONS["de"]
+    assert m.chronogram_template_version == "de-chronogram-sentinel"
     assert m.chronogram_constants == chronogram_constants("de")
     assert m.chronogram_constants != chronogram_constants("en")
     assert suite_label(m) == "chronogram-de"
@@ -184,7 +209,8 @@ def test_german_chronogram(tmp_path: Path) -> None:
 
 def test_german_vigilance(tmp_path: Path) -> None:
     m = _german(tmp_path, "--suite", "vigilance").manifest
-    assert m.vigilance_template_version == VIGILANCE_TEMPLATE_VERSIONS["de"]
+    assert m.vigilance_template_version == "de-vigilance-sentinel"
     assert m.vigilance_constants == vigilance_constants("de")
     assert m.vigilance_constants != vigilance_constants("en")
     assert suite_label(m) == "vigilance-de"
+    _german_letter_table(m.letter_frequencies_version)

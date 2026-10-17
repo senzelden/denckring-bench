@@ -203,6 +203,43 @@ def test_the_fold_check_names_a_row_that_counts_eszett_as_one_letter() -> None:
     assert fold_breaks("reverse_snowball", reverse, _pairs(["Schloss Fluss Mus O"]))
 
 
+#: Rows whose parameter is itself a letter, with the parameter set on a letter the fold reads
+#: (a, o, u or s), not the seed-1 draw: a text spelling it with ä, ö, ü or ß, the same text with
+#: the base letters, and whether the row is satisfied by both.
+PARAMETER_FOLDS: list[tuple[str, dict[str, Any], str, str, bool]] = [
+    ("tautogram", {"initial": "a"}, "Äpfel aßen Affen", "Apfel assen Affen", True),
+    ("tautogram", {"initial": "o"}, "Öfen offen Ofen", "Ofen offen Ofen", True),
+    ("tautogram", {"initial": "u"}, "Über uns Ufer", "Uber uns Ufer", True),
+    ("homoteleuton", {"final": "s"}, "Fuß muss Fass", "Fuss muss Fass", True),
+    ("lipogram", {"forbidden": "a"}, "Äpfel", "Apfel", False),
+    ("lipogram", {"forbidden": "o"}, "Öl", "Ol", False),
+    ("lipogram", {"forbidden": "u"}, "Über", "Uber", False),
+    ("lipogram", {"forbidden": "s"}, "Fuß", "Fuss", False),
+    ("monoconsonantal", {"consonant": "s"}, "Soße Asse", "Sosse Asse", True),
+]
+
+
+@pytest.mark.parametrize(
+    ("pid", "params", "text", "base", "satisfied"),
+    PARAMETER_FOLDS,
+    ids=[f"{p}-{next(iter(q.values()))}" for p, q, *_ in PARAMETER_FOLDS],
+)
+def test_a_letter_parameter_reads_the_umlaut_or_eszett_as_its_base(
+    pid: str, params: dict[str, Any], text: str, base: str, satisfied: bool
+) -> None:
+    assert templates("de")[pid].endswith(FOLD), pid
+    one = check(pid, text, lang="de", **params)
+    assert _verdict(one) == _verdict(check(pid, base, lang="de", **params)), (pid, text)
+    assert one.satisfied is satisfied, (pid, text)
+
+
+def test_eszett_is_a_consonant_s_and_not_another() -> None:
+    """Against another consonant, ß fails as the s it folds to."""
+    report = check("monoconsonantal", "Soße", lang="de", consonant="t")
+    assert {v.rule for v in report.violations} == {"foreign_consonant"}
+    assert not check("homoteleuton", "Fuß muss", lang="de", final="t").satisfied
+
+
 # --- the other claims -------------------------------------------------------------------------
 
 

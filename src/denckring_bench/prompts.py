@@ -78,7 +78,8 @@ Every version above is English's. German (spec D18, R192, R193) has its own temp
 (`data/*.de.toml`) and wrapper text (the `"de"` entries below), and its own versions, the
 `"de"` entries of the `*_VERSIONS` tables, each starting at "1"; their `"en"` entries are the
 constants above, so English never moves with German. A run's manifest records its language's
-entry. The composite, transform and turns text has no German, and their versions stay English.
+entry. The composite, transform, turns and positions text has no German, and their versions stay
+English.
 """
 
 import json

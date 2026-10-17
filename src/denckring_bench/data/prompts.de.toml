@@ -7,8 +7,10 @@
 # VIGILANCE_TEMPLATE_VERSIONS for the vigilance suite's six rows. Placeholders are str.format
 # fields naming the row's parameters; a format spec names a value's grammatical form
 # (templates.VALUE_FORMS: {unit} the singular, {unit:pl} the plural, {unit:ein} the accusative
-# with the indefinite article). Every template that names letters states the checker's fold:
-# case does not matter, ä counts as a, ö as o, ü as u and ß as ss.
+# with the indefinite article). A template that names letters states the checker's fold: case
+# does not matter, ä counts as a, ö as o, ü as u and ß as ss. The exceptions: snowball and
+# reverse_snowball count ß as one letter and state no fold, and prisoners_constraint and liponym
+# state claims of their own (tests/test_german_claims.py holds each).
 
 [de]
 abecedarian = "Schreibe {unit:pl}, die der Reihe nach mit „{start}“, dem nächsten Buchstaben des Alphabets, dem darauf folgenden und so weiter beginnen. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
