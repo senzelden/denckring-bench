@@ -2319,6 +2319,14 @@ pools with an English run of the same model. `--suite transforms`, `turns`, `pos
 `report runs/rescored-060-final/*.json --criterion` again yields the same five suites under
 headline "4"'s five fingerprints, with gpt-oss 0.527, Sonnet 0.423 and gemma4 0.069.
 
+**Validation, local smoke (2026-10-18).** gemma4 e4b, seed 1, protocol 1, from bench 8d4fe82
+(`runs/smoke-de.sh`, outputs `runs/smoke-de-gemma4-*.json`): all six German runs completed with
+no extraction or refusal failures beyond one server stop. Strict pass@1: constraints-easy-de 0.500
+(36 units; English gemma4 0.580), constraints-hard-de 0.125 (32 units; English 0.282),
+lipograms-de 0 of 12 (avoidance ratio 0.633), lipograms-length-de 0 of 8, chronogram-de 0 of 6,
+vigilance-de 0 of 12. gemma4 is at the floor on the four letter suites in German, as it is in
+English. This is a smoke test (one seed, small n) and chooses no headline.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
