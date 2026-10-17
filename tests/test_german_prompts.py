@@ -376,11 +376,11 @@ def _vigilance_inputs() -> str:
 GERMAN_PINS: dict[str, tuple[Callable[[], str], str]] = {
     "prompt": (
         _prompt_inputs,
-        "6d43cad37034af11a3c8f3da6dcaa8e2b1520fb9922e042c6bceafaff7f1a47a",
+        "36418f7b090d57beebd004c221d823322d3d993f7d1aa1d5a5fe888751af5255",
     ),
     "feedback": (
         _feedback_inputs,
-        "5062654fb9f77ccb0a6b12be160d703947329f43fc6abf2d04d260c26eadbfff",
+        "6eab39dd751f56dad88b1659934040b8da6fc8360e7deb4d1b9bb30ec24266ba",
     ),
     "feedback_mode": (
         _feedback_mode_inputs,
@@ -400,7 +400,7 @@ GERMAN_PINS: dict[str, tuple[Callable[[], str], str]] = {
     ),
     "vigilance": (
         _vigilance_inputs,
-        "882d0691957b9fe7b7761e374e4b9203ca34dcef1161b5b449850dff6b3168b2",
+        "9544fad0cc4c33addf64769d935929854326b450b3d1cab796e1e5c685722d97",
     ),
 }
 
@@ -546,7 +546,7 @@ def test_german_feedback_reads_in_german() -> None:
     assert text == (
         "Ein Prüfprogramm hat festgestellt, dass dein Text die Vorgabe nicht erfüllt. "
         "Überarbeite ihn.\n"
-        "Punktzahl: 0.062 (1.000 bedeutet, dass die Vorgabe erfüllt ist).\n"
+        "Punktzahl: 0.062 (1 bedeutet, dass die Vorgabe erfüllt ist).\n"
         '- Regel below_word_floor, gefunden "75 Wörter", erwartet "mindestens 300 Wörter"\n'
         '- Regel letter, gefunden "e", erwartet "kein e", bei Zeichen 3 deines Textes, ab 0 '
         "gezählt\n\n" + _FENCE_INSTRUCTION["de"]

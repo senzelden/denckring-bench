@@ -1,11 +1,11 @@
 {
  "vigilance_template_version": "1",
  "history": {
-  "vigilance_template_version=1": "bb62a6524c67694c623db36769795c53d9e8fe1ba168e91a08c55f0ab467a1c9"
+  "vigilance_template_version=1": "e5c15745d45d46e68f794441e58d969c10a07769d252f4c7beaa85146959bbde"
  },
  "content": {
   "text": {
-   "inputs": "882d0691957b9fe7b7761e374e4b9203ca34dcef1161b5b449850dff6b3168b2"
+   "inputs": "9544fad0cc4c33addf64769d935929854326b450b3d1cab796e1e5c685722d97"
   },
   "entries": [
    {
@@ -271,7 +271,7 @@
      "word_floor": null,
      "suite": "vigilance"
     },
-    "prompt": "Schreibe für jeden Buchstaben des Alphabets eine Zeile, 26 insgesamt, beginnend bei „y“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets eine Zeile, 26 insgesamt; beginne bei „y“ und mache nach z mit a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
     "witness_sha256": "de14fbefa6e6b88ccba4a63e86155267aa84804fbe9b82f7037d4288a122f5d2"
    },
    {
@@ -288,7 +288,7 @@
      "word_floor": null,
      "suite": "vigilance"
     },
-    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt, beginnend bei „a“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt; beginne bei „a“ und mache nach z mit a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
     "witness_sha256": "b655799b3e5f90caa1524df1cb99128f92075025a04b162df7a5645dbbb416b0"
    },
    {
@@ -305,7 +305,7 @@
      "word_floor": null,
      "suite": "vigilance"
     },
-    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt, beginnend bei „d“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt; beginne bei „d“ und mache nach z mit a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block.",
     "witness_sha256": "5fabadd7b2d304502270e35b71271c38cc0acf69bc9e8190c2a6299c17a3ca2c"
    }
   ]

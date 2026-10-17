@@ -281,7 +281,7 @@ _FEEDBACK: dict[Lang, dict[str, str]] = {
             "Überarbeite ihn."
         ),
         "floor_lead": "Dein Text erfüllt die Vorgabe, ist aber zu kurz. Überarbeite ihn.",
-        "score": "Punktzahl: {score:.3f} (1.000 bedeutet, dass die Vorgabe erfüllt ist).",
+        "score": "Punktzahl: {score:.3f} (1 bedeutet, dass die Vorgabe erfüllt ist).",
         "rule": "Regel {rule}",
         "found": "gefunden {found}",
         "expected": "erwartet {expected}",

@@ -429,6 +429,23 @@ def test_the_suite_has_one_row_proven_by_construction() -> None:
     assert rows == [] and [e.procedure_id for e in excluded] == [PROCEDURE_ID]
 
 
+def test_a_language_without_the_lipogram_template_is_excluded_with_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A language that offers the row but has no lipogram template is `no_prompt_hint`."""
+    import denckring_bench.mint as mint_module
+    import denckring_bench.templates as templates_module
+
+    monkeypatch.setattr(templates_module, "lipogram_templates", lambda lang: {})
+    mint_module.placeholder_schemas.cache_clear()  # a cached lookup would bypass the patch
+    try:
+        rows, excluded = lipogram_rows("de")
+    finally:
+        mint_module.placeholder_schemas.cache_clear()
+    assert rows == [] and [e.procedure_id for e in excluded] == [PROCEDURE_ID]
+    assert excluded[0].reason.startswith("no_prompt_hint"), excluded[0].reason
+
+
 def test_the_plan_is_n_instances_per_size_from_the_instance_seeds() -> None:
     plan = _plan(n=3, seed=7)
     assert [len(i.params["forbidden"]) for i in plan] == [s for s in SIZES for _ in range(3)]

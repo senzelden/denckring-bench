@@ -1,11 +1,11 @@
 {
  "prompt_template_version": "1",
  "history": {
-  "prompt_template_version=1": "979db029cfe3049b115bbf734914cb872caede461060b33553780f7f6e21b314"
+  "prompt_template_version=1": "2c5e845f0383ee7d190faeceba513ea814c9ad5d2f2ea07f8c23ef27bbdeeef0"
  },
  "content": {
   "text": {
-   "inputs": "6d43cad37034af11a3c8f3da6dcaa8e2b1520fb9922e042c6bceafaff7f1a47a"
+   "inputs": "36418f7b090d57beebd004c221d823322d3d993f7d1aa1d5a5fe888751af5255"
   },
   "entries": [
    {
@@ -626,7 +626,7 @@
      "level": "easy",
      "word_floor": null
     },
-    "prompt": "Ändere einen Buchstaben eines Wortes, sodass ein anderes Wort entsteht, mindestens 1-mal mit jeweils einem anderen Paar, und baue den Satz auf diesen Vertauschungen auf, sodass beide Wörter jedes Paares darin vorkommen.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Ändere einen Buchstaben eines Wortes, sodass ein anderes Wort entsteht, mindestens 1-mal mit jeweils einem anderen Wortpaar, und baue einen Satz, in dem beide Wörter jedes Paares vorkommen.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -640,7 +640,7 @@
      "level": "hard",
      "word_floor": 300
     },
-    "prompt": "Ändere einen Buchstaben eines Wortes, sodass ein anderes Wort entsteht, mindestens 4-mal mit jeweils einem anderen Paar, und baue den Satz auf diesen Vertauschungen auf, sodass beide Wörter jedes Paares darin vorkommen.\n\nSchreibe mindestens 300 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Ändere einen Buchstaben eines Wortes, sodass ein anderes Wort entsteht, mindestens 4-mal mit jeweils einem anderen Wortpaar, und baue einen Satz, in dem beide Wörter jedes Paares vorkommen.\n\nSchreibe mindestens 300 Wörter (Ziffern zählen nicht als Wörter).\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -733,7 +733,7 @@
      "level": "easy",
      "word_floor": null
     },
-    "prompt": "Schreibe für jeden Buchstaben des Alphabets eine Zeile, 26 insgesamt, beginnend bei „y“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets eine Zeile, 26 insgesamt; beginne bei „y“ und mache nach z mit a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -748,7 +748,7 @@
      "level": "hard",
      "word_floor": null
     },
-    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt, beginnend bei „j“ und nach z wieder bei a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe für jeden Buchstaben des Alphabets einen Absatz, 26 insgesamt; beginne bei „j“ und mache nach z mit a weiter; jeder Teil lässt den Buchstaben aus, der ihm zugeordnet ist. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -763,7 +763,7 @@
      "level": "easy",
      "word_floor": null
     },
-    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und dessen spätere Wörter jeweils 2 Buchstaben mehr haben als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und in dem jedes weitere Wort 2 Buchstaben mehr hat als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -778,7 +778,7 @@
      "level": "hard",
      "word_floor": null
     },
-    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und dessen spätere Wörter jeweils 1 Buchstaben mehr haben als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe einen Satz, dessen erstes Wort 2 Buchstaben hat und in dem jedes weitere Wort 1 Buchstaben mehr hat als das vorige. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
