@@ -2194,6 +2194,100 @@ lipograms-length `2467e27e32028998`, vigilance `ef997dda2c8b68cd`. Headline "4" 
 left at its default (off), and the template already states that every numeral letter counts in
 either case (R102). No template byte changes.
 
+### D18. A German template set (added 2026-10-17)
+
+Asked for by the user on 2026-10-09 (decision 4: German before the first release) and ordered on
+2026-10-15 after D17. On 2026-10-17 the user said "implement it" in reply to a scoping note, and
+left the choices in that note to the rulings below. Each one follows the note's recommendation.
+This section covers the first German set: the five headline suites. Transforms, turns, positions
+and composition stay English-only for now and refuse `--lang de` before any call.
+
+**What denckring 0.6.0 offers in German.** Read on 2026-10-17 with `denckring[de,de-frequency]`
+installed. Of the 44 English mintable pool rows, 36 declare `de`, and every one of them has a
+satisfied German golden case. Every row the five headline suites draw is among them (chronogram,
+consonantal_lipogram, and vigilance's six rows). Eight pool rows are English-only: anaphora,
+epistrophe, pantoum, sator_square, sentence_length_constraint, sestina, single_sentence and
+snowball_sentence. The German `graded_words()` needs the `de-frequency` extra, which carries the
+Leipzig corpora (CC BY). The pack then publishes the table's `graded_words` digest, so R184
+needs no change. The table lists 101 296 words, all lower-case (nouns and names are
+case-folded), in six equal bands; band 10 holds 16 883 of them. The German letter checkers fold
+case, ä to a, ö to o, ü to u and ß to ss (two letters). Two exceptions apply: prisoners_constraint
+counts ä, ö, ü and ß as tall or deep letters, and the alphabet (`alphabet()`) is the 26 ASCII
+letters. `word_frequencies()` is not available in German.
+
+**English stays as it is (R188).** No English prompt, constant, version, snapshot or fingerprint
+changes. German text, constants and versions are per-language entries beside the English ones:
+the English constants functions return exactly what they returned before, and every English
+snapshot and headline "4" fingerprint is unchanged. The existing snapshot tests and the
+`report` reproduction on `runs/rescored-060-final/` hold it.
+
+**The dependency (R189).** The pin becomes `denckring[en,de,de-frequency]==0.6.0`.
+`de-wiktionary` (CC BY-SA) serves only rows the bench never draws and is not installed. The README
+credits the German frequency data (Leipzig Corpora Collection, CC BY) beside the English sources.
+
+**The German lexicon is the English filter (R190).** `mint.lexicon("de")` is `graded_words()`
+at band <= `WORD_BAND` (10), ASCII lower-case letters only, as in English. The checkers fold ä, ö,
+ü and ß, so in an ASCII word the letters the bench counts are exactly the letters the checker
+counts. A word with an umlaut would make `free_words`, the letter counts and the witnesses
+disagree with the checker. The cost is the band's words with an umlaut or ß. The prompts still
+let the model use them under the stated fold. Case-folded names stay in the lexicon: it is a
+writability proxy and a source of letter strings, and a drawn target that happens to be a place
+name is still a word of the language. The ASCII filter also keeps every drawn target a plain
+letter string. `word_source` keeps its form, so a German manifest names the German digest.
+
+**German draws (R191).** Every sampler that reads the pack or the lexicon draws German as it
+draws English. Four kinds of English-specific choice get German values, each chosen by the same
+rule as the English one and frozen in code with a test holding it:
+- **Vowels.** Vowel draws use the pack's vowels that are in its alphabet (a, e, i, o, u), since
+  the checkers count ä, ö and ü as their base vowels. In English the set is unchanged.
+- **Letter sets.** The lipogram suites draw from the nine commonest German letters, `enisratdh`,
+  and vigilance's banks from the ten commonest, `enisratdhu`. Both come from Beutelspacher's
+  table (*Kryptologie*, 7th ed., 2005, p. 10, as reproduced in German Wikipedia's
+  "Buchstabenhäufigkeit"). Vigilance's univocalic vowels are those of a, e, i, o, u that leave
+  at least `MIN_WORDS` everyday German words, computed and then frozen.
+- **Liponym words.** A hard liponym forbids the ten commonest German word forms (Leipzig
+  Wortschatz top list, 2001: der, die, und, in, den, von, zu, das, mit, sich). A medium one
+  forbids the bench's curated list of common German words. Like the English list, it is taken
+  from the same top list, holds words of at least three letters in the everyday band, and leaves
+  out names, abbreviations and units.
+- **Letter frequencies.** `letter_frequencies.de.toml` holds Beutelspacher's table with ß's share
+  added to s. The table already counts umlauts as their base letters, which is the checker's fold
+  less the e of ae, oe and ue. Its version hash is separate from the English file's.
+
+A row whose level setting (`levels.toml`'s proof claims) does not hold in German at the tested
+seeds is excluded in German with a reason (`level_unproven`), not reworded.
+
+**German text (R192).** Each English template file the five suites read has a German
+counterpart, `prompts.de.toml`, `lipograms.de.toml`, `lipograms-length.de.toml` and
+`chronograms.de.toml`, written for the bench. The constraints file covers the 36 rows. The
+wrapper text gets German entries: fence instruction, floor line, repair feedback, ceiling
+feedback, the `count` and `blind` modes, and the format messages. Rule ids stay as they are,
+because they are identifiers. Every German template that names letters states the fold the
+checker applies: case does not matter, ä counts as a, ö as o, ü as u, and ß as ss. The
+prisoners_constraint template names ä, ö, ü and ß among the letters to avoid. The guards that
+hold English templates to their checkers run over every packaged language: every placeholder
+names a parameter, every parameter is stated or excused, no example passes, and clause marks are
+named. A German test holds each fold claim to the installed checker. The German text was written
+by Claude and needs a fluent reader's review before any paid German run. That review is recorded
+here when done.
+
+**Per-language versions and snapshots (R193).** Each suite version becomes per-language:
+`*_TEMPLATE_VERSIONS: dict[Lang, str]`, whose `"en"` entry is the existing constant, and the
+manifest records the run's language entry. German starts every version at "1". Each German
+suite has its own snapshot, `tests/data/<suite>-snapshot.de.json`, with the same append-only
+history. Its constants hold the German lexicon's SHA-256, so new German word data fails it.
+
+**German results are separate (R194).** A run's language is in its manifest, so a German suite
+has its own fingerprint. `report` labels a non-English run with the language as a suffix
+(`lipograms-de`). English labels are unchanged, and the two languages never pool. A headline set
+is in one language. A German headline is a later version chosen by `--criterion` on German power
+runs. No German headline set is written by this section.
+
+**What German refuses (R195).** `run --lang de` with `--suite transforms`, `turns` or
+`positions`, or with `--compose`, refuses before any call, saying the suite has no German
+templates. The pool's English-only rows are excluded as `language: not offered in de`, as
+`phase1_pool` already does.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
