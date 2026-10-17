@@ -454,19 +454,19 @@ FREQUENT_WORDS_DE: tuple[str, ...] = (
 #: the same Leipzig list, lower-cased and de-duplicated, in rank order, each of at least three
 #: letters and in the everyday band (a test holds both), with names, units and abbreviations
 #: left out (prozent, mark, dm, uhr, deutschland), and the nouns mensch(en), million(en),
-#: jahr(e, en), ende and zeit, and the old spelling daß. A word with an umlaut stays: the liponym
-#: checker is given the word itself, not the ASCII lexicon.
+#: jahr(e, en), ende and zeit, the old spelling daß, and worden (outside the everyday band). A
+#: word with an umlaut stays: the liponym checker is given the word itself, not the ASCII lexicon.
 COMMON_WORDS_DE: tuple[str, ...] = (
     "des", "auf", "für", "ist", "dem", "nicht", "ein", "eine", "als", "auch", "werden", "aus",
-    "hat", "sie", "nach", "wird", "bei", "einer", "sind", "noch", "wie", "einem", "über",
-    "einen", "zum", "war", "haben", "nur", "oder", "aber", "vor", "zur", "bis", "mehr", "durch",
-    "man", "sein", "wurde", "sei", "hatte", "kann", "gegen", "vom", "können", "schon", "wenn",
-    "habe", "seine", "ihre", "dann", "unter", "wir", "soll", "ich", "eines", "zwei", "diese",
-    "dieser", "wieder", "keine", "seiner", "will", "zwischen", "immer", "was", "sagte", "gibt",
-    "alle", "diesem", "seit", "wurden", "beim", "doch", "jedoch", "waren", "drei", "neue",
-    "neuen", "damit", "bereits", "ihr", "seinen", "müssen", "ihrer", "ohne", "sondern",
-    "selbst", "ersten", "nun", "etwa", "heute", "ihren", "weil", "ihm", "anderen", "werde",
-    "sagt", "rund", "ihn", "jetzt", "unternehmen", "sowie",
+    "hat", "sie", "nach", "wird", "bei", "einer", "sind", "noch", "wie", "einem", "über", "einen",
+    "zum", "war", "haben", "nur", "oder", "aber", "vor", "zur", "bis", "mehr", "durch", "man",
+    "sein", "wurde", "sei", "hatte", "kann", "gegen", "vom", "können", "schon", "wenn", "habe",
+    "seine", "ihre", "dann", "unter", "wir", "soll", "ich", "eines", "zwei", "diese", "dieser",
+    "wieder", "keine", "seiner", "will", "zwischen", "immer", "was", "sagte", "gibt", "alle",
+    "diesem", "seit", "muss", "wurden", "beim", "doch", "jetzt", "waren", "drei", "neue", "neuen",
+    "damit", "bereits", "ihr", "seinen", "müssen", "ihrer", "ohne", "sondern", "selbst", "ersten",
+    "nun", "etwa", "heute", "ihren", "weil", "ihm", "seien", "anderen", "werde", "sagt", "rund",
+    "ihn", "jedoch", "sollen", "ins", "seinem", "uns",
 )  # fmt: skip
 
 #: Each language's hard and medium liponym words; a language without an entry cannot mint one.
