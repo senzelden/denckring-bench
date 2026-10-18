@@ -2194,6 +2194,16 @@ lipograms-length `2467e27e32028998`, vigilance `ef997dda2c8b68cd`. Headline "4" 
 left at its default (off), and the template already states that every numeral letter counts in
 either case (R102). No template byte changes.
 
+**A compose run pins the rows it can draw (R196, 2026-10-18).** R183's map named the rows a run's
+instances name, but a `--compose` seed draws only some of the rows its composites may hold (at
+easy, compose 2, seed 3 draws 19 of the 20 eligible rows; seeds 1 and 2 draw all 20), so its seeds
+got different fingerprints and did not pool. A compose run's `checker_versions` now also names
+every row of an allowed shape among its rows at its level (`checkers.suite_rows`, the rows
+`composition.eligible_rows` gives), with their delegates; `run` and `rescore` both compute it so.
+A run that does not compose is unchanged, so no fingerprint of a run made so far moves (no compose
+run exists under 0.6.0). `tests/test_checkers.py` holds two seeds that draw different rows to one
+fingerprint.
+
 ### D18. A German template set (added 2026-10-17)
 
 Asked for by the user on 2026-10-09 (decision 4: German before the first release) and ordered on

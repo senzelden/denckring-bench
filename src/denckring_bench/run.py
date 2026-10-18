@@ -1049,9 +1049,9 @@ def run(
     # Before the first model call: if this raised after the calls, a paid run would be lost.
     fallback_provenance = _fallback_provenance(plan)
     # Lazy: `checkers` imports `task_parts` from this module.
-    from denckring_bench.checkers import checker_versions
+    from denckring_bench.checkers import checker_versions, suite_rows
 
-    versions = checker_versions(plan)
+    versions = checker_versions(plan, suite_rows(compose, level, by_id))
     upstream = upstream_source()
     bench = bench_source()
     settings = suite_fields(

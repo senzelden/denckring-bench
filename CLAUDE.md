@@ -44,7 +44,8 @@ with `PROMPT_TEMPLATE_VERSION`, as does changing the suite's draw constants
 If `denckring` is ever pointed at a checkout again, a live run refuses to start without
 `--allow-unreleased-upstream` (ruling R26), and every run records the direct URL, `HEAD` and a
 dirty flag in the manifest's `upstream_source` (`src/denckring_bench/upstream.py`). A suite's
-fingerprint pins each drawn row's `checker_version`, not the package version (R183);
+fingerprint pins each drawn row's `checker_version`, not the package version (R183;
+a compose run pins every row it can draw, R196);
 `denckring-bench rescore` carries results across a pin when nothing moves (R185).
 
 The D11 suites each have their own text, version and snapshot, with an append-only history:

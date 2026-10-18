@@ -18,7 +18,7 @@ from typing import Any, NamedTuple, TypeVar
 from denckring import InvalidParams, Report
 from pydantic import BaseModel, ConfigDict
 
-from denckring_bench.checkers import checker_versions
+from denckring_bench.checkers import checker_versions, suite_rows
 from denckring_bench.composition import Composite, Task
 from denckring_bench.extract import extract
 from denckring_bench.levels import LengthVerdict
@@ -414,7 +414,7 @@ def rescore_run(result: RunResult, source: Path) -> Rescored:
             **dict(m),
             **settings,
             "denckring_provenance": run_provenance(_answers(records)) or _fallback_provenance(plan),
-            "checker_versions": checker_versions(plan),
+            "checker_versions": checker_versions(plan, suite_rows(m.compose or 1, m.level, rows)),
             "upstream_source": upstream_source(),
             "bench_source": bench_source(),
             "rescored_from": RescoredFrom(name=source.name, sha256=digest),

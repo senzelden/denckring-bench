@@ -5,12 +5,14 @@ from pathlib import Path
 from denckring import describe, get
 from typer.testing import CliRunner
 
-from denckring_bench.checkers import checker_versions
+from denckring_bench.checkers import checker_versions, suite_rows
 from denckring_bench.cli import app
 from denckring_bench.composition import Task
+from denckring_bench.fakes import witness_fake
 from denckring_bench.manifest import RunResult
 from denckring_bench.mint import from_fixture, mintable_pool
 from denckring_bench.models import FakeModel, ModelCallError, SamplingParams
+from denckring_bench.pooling import fingerprint
 from denckring_bench.run import plan_instances, run, task_parts
 
 
@@ -78,3 +80,32 @@ def test_a_run_with_no_answer_still_records_its_versions() -> None:
     )
     assert all(r.reports is None for r in result.records)
     assert result.manifest.checker_versions
+
+
+def _composite_run(seed: int) -> RunResult:
+    rows, _ = mintable_pool("en")
+    plan = plan_instances(rows, lang="en", seed=seed, n=1, origin="minted", level="easy", compose=2)
+    return run(
+        rows, witness_fake(plan), SamplingParams(max_tokens=64), lang="en", seed=seed, n=1,
+        origin="minted", limit=None, excluded=[], level="easy", compose=2,
+    )  # fmt: skip
+
+
+def test_a_compose_runs_seeds_pool_under_one_fingerprint() -> None:
+    """Ruling R196: a composite seed draws some of the rows; the map names every row the
+    suite can draw, so the seeds' fingerprints agree."""
+    one, two = _composite_run(1), _composite_run(3)
+    drawn = [
+        {part.procedure_id for r in result.records for part in task_parts(r.instance)}
+        for result in (one, two)
+    ]
+    assert drawn[0] != drawn[1]  # else the seeds would agree without the ruling
+    assert one.manifest.checker_versions == two.manifest.checker_versions
+    assert fingerprint(one.manifest) == fingerprint(two.manifest)
+    rows, _ = mintable_pool("en")
+    eligible = suite_rows(2, "easy", {row.procedure_id for row in rows})
+    assert eligible and set(eligible) <= set(one.manifest.checker_versions or {})
+
+
+def test_a_run_that_does_not_compose_adds_no_rows() -> None:
+    assert suite_rows(1, "hard", {"lipogram", "tautogram"}) == []
