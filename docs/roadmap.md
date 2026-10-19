@@ -93,7 +93,11 @@ Findings worth carrying forward, all on one seed and so provisional:
    D18, R188-R195). It has the five headline suites in German, with guards, snapshots and fake
    end-to-end runs. Transforms, turns, positions and composition are refused in German. Still
    to do: a fluent reader's review of all German text, which must come before any paid German
-   run, then German power runs and a German headline chosen by `--criterion`.
+   run and before a German headline set is recorded. The local German power runs are done
+   (2026-10-19, spec D18 "Validation, German power runs"): `--criterion` admits all five German
+   suites, with gemma4 0.094 and gpt-oss 0.368 at `high`. gpt-oss's English runs are at `medium`,
+   so a German gpt-oss rerun at `--reasoning medium` is needed before comparing the languages.
+   R196 (2026-10-18) lets a compose run's seeds pool.
 3. Headline at `high`, then the paid protocol 2 matrix (workstream 2), each run with the user's
    yes; then the checker audit, frozen instances and release.
 

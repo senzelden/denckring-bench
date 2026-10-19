@@ -2337,6 +2337,23 @@ lipograms-de 0 of 12 (avoidance ratio 0.633), lipograms-length-de 0 of 8, chrono
 vigilance-de 0 of 12. gemma4 is at the floor on the four letter suites in German, as it is in
 English. This is a smoke test (one seed, small n) and chooses no headline.
 
+**Validation, German power runs (2026-10-19).** gemma4 e4b and gpt-oss 20b, seeds 1-3, the five
+headline suites with `--lang de` at the English power runs' sizes, from bench f307c65, clean
+(`runs/power-local-de.sh`, outputs `runs/p1de-*.json`), at the run defaults (`--reasoning high`,
+protocol 2). Strict pass@1, gemma4 / gpt-oss: chronogram-de 0.000 / 0.231, constraints-hard-de
+0.375 / 0.583 (96 units each), lipograms-de 0.000 / 0.306, lipograms-length-de 0.000 / 0.259,
+vigilance-de 0.093 / 0.463 (108 units each, except constraints-hard-de's 96); the five-suite
+means are 0.094 and 0.368. `report --criterion` admits all five suites (fingerprints
+chronogram-de `a08f8bd24851219b`, constraints-hard-de `b1e0fb07e4c77e99`, lipograms-de
+`06fd678f79504c25`, lipograms-length-de `9a9bd3c80477fd3f`, vigilance-de `3284c04756f0c91c`).
+gpt-oss ran up against the 32000-token limit often: between 23% (chronogram-de) and 66%
+(lipograms-length-de) of its answers were truncated, against at most 14% in its English runs.
+Those English runs were made at Ollama's default level, `medium` (protocol 1), so the two
+languages are not compared at one level for gpt-oss; gemma4 has a single thinking level, and
+its German scores are close to its English ones (constraints-hard 0.375 against 0.318,
+vigilance 0.093 against 0.028, 0 on the other three in both). No German headline set is
+recorded until the fluent review of the German text.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
