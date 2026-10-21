@@ -2354,6 +2354,16 @@ its German scores are close to its English ones (constraints-hard 0.375 against 
 vigilance 0.093 against 0.028, 0 on the other three in both). No German headline set is
 recorded until the fluent review of the German text.
 
+**gpt-oss in German at `medium` (2026-10-21).** One seed (1), the same five suites, from bench
+733885c, clean, `--reasoning medium` (`runs/power-local-de-medium.sh`, outputs
+`runs/p1demed-gptoss-*.json`). Strict pass@1, German at `medium` / German at `high` / English
+at `medium`, all seed 1: chronogram 0.361 / 0.194 / 0.389, constraints-hard 0.688 / 0.625 /
+0.727, lipograms 0.389 / 0.306 / 0.583, lipograms-length 0.333 / 0.306 / 0.222, vigilance 0.583 /
+0.444 / 0.667; five-suite means 0.471 / 0.375 / 0.518. Truncations fell to 1-6 per suite (3% to
+17%), as in English. Most of the German drop at `high` came from the level, not the language;
+what is left (lipograms 0.389 against 0.583) is within one seed's intervals. This seed is outside
+the `high` runs' fingerprints and pools with no other German run.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
