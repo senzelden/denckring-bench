@@ -2364,6 +2364,15 @@ at `medium`, all seed 1: chronogram 0.361 / 0.194 / 0.389, constraints-hard 0.68
 what is left (lipograms 0.389 against 0.583) is within one seed's intervals. This seed is outside
 the `high` runs' fingerprints and pools with no other German run.
 
+Seeds 2 and 3 (2026-10-22) ran from bench f846714, a commit later than seed 1's that changes
+only these docs; seeds pool only from one bench commit (`bench_source` is compared, `_check`),
+so `report` pools seeds 2 and 3 and refuses seed 1 beside them. Strict pass@1 over seeds 2-3,
+German / English (`medium`, same seeds): chronogram 0.333 / 0.389, constraints-hard 0.562 /
+0.739, lipograms 0.486 / 0.542, lipograms-length 0.306 / 0.222, vigilance 0.611 / 0.764. Adding
+seed 1 by hand (units, not `report`): German 0.343, 0.604, 0.454, 0.315, 0.602, mean 0.464,
+against English 0.389, 0.735, 0.556, 0.222, 0.731, mean 0.527 (headline "4"'s gpt-oss score).
+German is about 0.06-0.13 lower on four suites and 0.09 higher on the length ladder.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

@@ -97,7 +97,9 @@ Findings worth carrying forward, all on one seed and so provisional:
    (2026-10-19, spec D18 "Validation, German power runs"): `--criterion` admits all five German
    suites, with gemma4 0.094 and gpt-oss 0.368 at `high`. gpt-oss's English runs are at `medium`,
    so one German gpt-oss seed was rerun at `medium` (2026-10-21): five-suite mean 0.471 against
-   English 0.518 on the same seed (0.375 at `high`); the drop was mostly the level.
+   English 0.518 on the same seed (0.375 at `high`); the drop was mostly the level. Over seeds
+   1-3 at `medium` (2026-10-22; seed 1 from an earlier commit, so added by hand): German 0.464,
+   English 0.527, German lower on four suites and higher on the length ladder.
    R196 (2026-10-18) lets a compose run's seeds pool.
 3. Headline at `high`, then the paid protocol 2 matrix (workstream 2), each run with the user's
    yes; then the checker audit, frozen instances and release.
