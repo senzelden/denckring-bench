@@ -101,7 +101,12 @@ Findings worth carrying forward, all on one seed and so provisional:
    1-3 at `medium` (2026-10-22; seed 1 from an earlier commit, so added by hand): German 0.464,
    English 0.527, German lower on four suites and higher on the length ladder.
    R196 (2026-10-18) lets a compose run's seeds pool.
-3. Headline at `high`, then the paid protocol 2 matrix (workstream 2), each run with the user's
+3. Headline at `high` (only gpt-oss lacks `high` runs; Sonnet and gemma4 are at `high`). At
+   `high` gpt-oss hits the 32000-token budget on 23-66% of German answers. Probe, 2026-10-22
+   (`runs/probe-high-budget.py`): 10 of those prompts re-asked with 64000 tokens (num_ctx 65536,
+   the most that fits the 16 GB GPU): 7 finished at 19k-36k tokens, 1 ran past 64000, 2 hit the
+   Ollama server stop (R166). Open: a protocol with a 64000 budget, accepting truncation, or
+   `medium` as gpt-oss's level (departs from D15). Then the paid protocol 2 matrix (workstream 2), each run with the user's
    yes; then the checker audit, frozen instances and release.
 
 ## Workstreams, in recommended order
