@@ -10,7 +10,7 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__, compare, exclusions, headline, pooling, prices
+from denckring_bench import __version__, audit, compare, exclusions, headline, pooling, prices
 from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
@@ -1427,3 +1427,73 @@ def report(
         }
         out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         typer.echo(f"wrote {out}")
+
+
+@app.command(name="audit-sample")
+def audit_sample(
+    paths: Annotated[list[Path], typer.Argument(help="Result JSON files to draw answers from.")],
+    out: Annotated[Path, typer.Option(help="Write the sample here as JSON.")],
+    quota: Annotated[
+        list[str],
+        typer.Option(help="LANG=N: draw N answers in that language (repeat per language)."),
+    ],
+    seed: Annotated[int, typer.Option(help="The draw's seed.")] = audit.AUDIT_SEED,
+) -> None:
+    """Draw the checker audit's sample of judged answers (spec D19, R198)."""
+    if out.exists():
+        typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
+        raise typer.Exit(2)
+    quotas: dict[str, int] = {}
+    for entry in quota:
+        lang, _, n = entry.partition("=")
+        if not n.isdigit() or int(n) < 1:
+            typer.echo(f"error: --quota {entry!r} is not LANG=N with N >= 1", err=True)
+            raise typer.Exit(2)
+        quotas[lang] = int(n)
+    try:
+        sample = audit.draw([RunResult.load(p) for p in paths], quotas, seed)
+    except (OSError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(2) from error
+    data = {"seed": seed, "quotas": quotas, "items": [i.model_dump(mode="json") for i in sample]}
+    out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    typer.echo(f"wrote {len(sample)} items to {out}")
+
+
+@app.command(name="audit-score")
+def audit_score(
+    sample_path: Annotated[Path, typer.Argument(help="The sample `audit-sample` wrote.")],
+    verdicts_path: Annotated[Path, typer.Argument(help="The reader's verdicts, by item id.")],
+) -> None:
+    """Print the reader's agreement with the bench on the audit sample (spec D19, R199)."""
+    try:
+        items = json.loads(sample_path.read_text(encoding="utf-8"))["items"]
+        sample = [audit.AuditItem.model_validate(i) for i in items]
+        raw = json.loads(verdicts_path.read_text(encoding="utf-8"))
+        verdicts = {k: audit.ReaderVerdict.model_validate(v) for k, v in raw.items()}
+        result = audit.score(sample, verdicts)
+    except (OSError, KeyError, ValueError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(2) from error
+
+    def line(name: str, a: audit.Agreement) -> str:
+        return (
+            f"{name}: {a.items} items, blind {a.blind_agree}/{a.blind_judged}, "
+            f"final {a.final_agree}/{a.final_judged}"
+        )
+
+    typer.echo(line("overall", result.overall))
+    for title, groups in (
+        ("suite", result.by_suite),
+        ("lang", result.by_lang),
+        ("bench verdict", result.by_checker),
+    ):
+        for name, agreement in groups.items():
+            typer.echo(line(f"{title} {name}", agreement))
+    for d in result.disagreements:
+        bench = "pass" if d.checker_passed else "fail"
+        typer.echo(f"disagree {d.id} {d.suite} {d.model_id}: bench {bench}, reader {d.final}")
+        if d.note:
+            typer.echo(f"  note: {d.note}")
+    if result.missing:
+        typer.echo(f"missing verdicts: {len(result.missing)} ({', '.join(result.missing)})")

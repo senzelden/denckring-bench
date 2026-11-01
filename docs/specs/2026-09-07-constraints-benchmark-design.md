@@ -2373,6 +2373,47 @@ seed 1 by hand (units, not `report`): German 0.343, 0.604, 0.454, 0.315, 0.602, 
 against English 0.389, 0.735, 0.556, 0.222, 0.731, mean 0.527 (headline "4"'s gpt-oss score).
 German is about 0.06-0.13 lower on four suites and 0.09 higher on the length ladder.
 
+**Fluent review (2026-11-01).** The user reviewed the German text
+(`runs/german-prompts-for-review.md`) and approved it unchanged. A German headline set and paid
+German runs no longer wait on it.
+
+### D19. Frozen instances and the checker audit (added 2026-11-01)
+
+The release path (roadmap decision 1: the tool first, without model results) needs two things
+D2 does not give: instances an outside user can score against without re-minting, and evidence
+that the checkers' verdicts on real answers match a person's.
+
+**The frozen set (R197).** The published instance set is the headline suites' instances of
+seeds 1-3, in English (headline "4") and German (the five `-de` suites of D18's power runs).
+It is stored, versioned and published beside the tool. D2 still holds for runs: a run mints
+its instances, and the frozen set is those same seeds written down, so a frozen instance and
+its minted twin have one `unit_key`. Building it is later work.
+
+**The audit sample (R198).** 100 real answers: 80 English from headline "4"'s 45 runs
+(`runs/rescored-060-final/`) and 20 German from D18's German power runs (`runs/p1de-*`, seeds
+1-3, gemma4 and gpt-oss). `denckring-bench audit-sample` draws them (`audit.draw`, seed 1). Each
+language's quota is spread evenly over its (suite, model) cells (15 English, 10 German). Each
+cell's share is half answers the bench failed and half it passed, and where one kind runs
+short the other fills in. Only scored answers are drawn: an answer without a checker report has
+nothing to audit. The sample is balanced and not representative, so its agreement is not a
+population error rate. The drawn sample is committed as
+`docs/audits/2026-11-01-checker-audit/sample.json`: 69 answers the bench failed and 31 it
+passed, because gemma4 seldom passes.
+
+**The audit procedure (R199).** The reader sees each answer's prompt and text, without the model
+or the bench's verdict, and first gives a blind verdict (meets the prompt, breaks it, unsure).
+The blind verdict is then locked. After it, the reader sees the bench's verdict, its violations
+(marked in the text where they have an offset) and the word count against any floor. The reader
+then gives a final verdict and an optional note on why they still disagree: the checker is
+wrong, or the prompt allows both readings. A letter highlighter (case and accents folded) is
+there for the reader to use. It shows no checker output. The tool is a private claude.ai page
+whose verdicts sit in its own database. It is tooling and not the record: the verdicts are
+exported to `docs/audits/2026-11-01-checker-audit/verdicts.json`, and `denckring-bench
+audit-score` reports agreement from the committed files. It reports agreement blind and final,
+overall, by suite, by language and by the bench's verdict, and lists each remaining
+disagreement. The reader wrote the bench and is not an independent auditor. A second reader on
+a subset would strengthen the result and is optional.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
