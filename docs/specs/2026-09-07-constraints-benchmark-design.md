@@ -2377,7 +2377,7 @@ German is about 0.06-0.13 lower on four suites and 0.09 higher on the length lad
 (`runs/german-prompts-for-review.md`) and approved it unchanged. A German headline set and paid
 German runs no longer wait on it.
 
-### D19. Frozen instances and the checker audit (added 2026-11-01)
+### D19. Frozen instances and the checker audit (added 2026-11-01; R197-R204)
 
 The release path (roadmap decision 1: the tool first, without model results) needs two things
 D2 does not give: instances an outside user can score against without re-minting, and evidence
@@ -2455,6 +2455,40 @@ a004 (German paragram, bench pass, reader unsure).
 One disagreement in 32 is evidence about the checkers, not an error rate: the sample is
 small, balanced and not representative (R198), and the reader wrote the bench. The audit does
 not cover the chronogram checker, the word floor or the four other dropped rows (R200).
+
+**The supervocalic prompts follow the checker (R202, 2026-11-01).** a034 showed the prompt asking
+for "a word or phrase" while `supervocalic` accepts any letters. The user chose to change the
+text in both languages so that it says what the checker accepts: a string of letters, as one word or
+several, that need not be a real word. `PROMPT_TEMPLATE_VERSION` goes from "5" to "6" and the
+German entry from "1" to "2", and `levels.toml`'s reason for the row follows. Every suite's
+manifest records the prompt template version, so all five headline suites get new fingerprints,
+not only constraints-hard. Headline "4" stays as recorded: its runs ran the old text. The next
+headline set comes from the protocol 2 matrix, which reruns every suite anyway. The row is now
+trivially satisfiable ("aeiou"). It was close to saturated already (16 of 18 headline answers
+passed), and a dictionary check would have to come from upstream.
+
+**The frozen set's form (R203).** The frozen set is `frozen/v1/<label>.jsonl` at the repository
+root, one file for each of the ten headline labels (five English, five `-de`). Each line is one
+planned instance of seeds 1, 2 and 3, in seed and then plan order: `unit_key`, `label`,
+`lang`, `seed`, `index`, `instance` (its JSON) and `prompt`, the exact first prompt a run
+sends. Each label is planned with the arguments of its headline runs: constraints at `hard`
+with n 1, lipograms (size ladder) and the length ladder with n 9, chronogram with n 18,
+vigilance with n 6. `frozen/v1/manifest.json` records the frozen version ("1"), the denckring
+version, the template versions, and each file's line count and SHA-256. `denckring-bench
+freeze` writes the set. A test rebuilds it and compares the bytes, so any change that
+would move a frozen instance or prompt fails until a new frozen version is written. Old
+versions stay as they are. Publishing it (for example as a Hugging Face dataset) waits
+for the release and needs the user's yes.
+
+**Scoring outside answers (R204).** `denckring-bench score FROZEN.jsonl ANSWERS.jsonl
+--model-id NAME --out-dir DIR` grades answers produced by any harness. Each line of
+`ANSWERS.jsonl` is `{"unit_key", "answer"}`, the model's raw reply to that unit's prompt. Per
+seed, the command re-mints the label's plan, refuses if the keys differ from the frozen file's,
+and runs the ordinary `run` path with a model that replies from the answers file. A unit with no
+answer is recorded as an error. The output is one ordinary result file per seed, which
+`report` reads. Its backend is `answers` and its manifest records the answers file's SHA-256.
+Such a result is always off-protocol: the bench did not make the calls, so it never counts
+toward a headline.
 
 ## Risks, stated rather than discovered later
 
