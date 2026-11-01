@@ -12,6 +12,7 @@ from denckring import Lang, UnknownLanguage, get_pack
 
 from denckring_bench import (
     __version__,
+    answers,
     audit,
     compare,
     exclusions,
@@ -1520,3 +1521,29 @@ def freeze(
     content = frozen.write_set(out)
     lines = sum(entry["lines"] for entry in content["files"].values())
     typer.echo(f"wrote frozen set v{frozen.FROZEN_VERSION}: {lines} items in {out}")
+
+
+@app.command()
+def score(
+    frozen_file: Annotated[Path, typer.Argument(help="One label's frozen file (frozen/v1/).")],
+    answers_file: Annotated[
+        Path, typer.Argument(help='JSONL answers, each line {"unit_key": ..., "answer": ...}.')
+    ],
+    model_id: Annotated[str, typer.Option(help="The name the results record as the model.")],
+    out_dir: Annotated[Path, typer.Option(help="Write one result per seed into this new dir.")],
+) -> None:
+    """Grade answers made by your own harness to a frozen file's prompts (spec D19, R204): one
+    ordinary result file per seed, which `report` reads. Such results are always off-protocol:
+    the bench did not make the calls, so they never count toward a headline."""
+    try:
+        paths = answers.score_files(frozen_file, answers_file, model_id, out_dir)
+    except (OSError, answers.AnswersRefused, ModelSetupError) as error:
+        typer.echo(f"error: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
+    for path in paths:
+        result = RunResult.load(path)
+        errors = sum(r.error is not None for r in result.records)
+        typer.echo(
+            f"wrote {path}: {len(result.records)} units, {errors} without an answer "
+            "(off protocol: answers scored from outside)"
+        )

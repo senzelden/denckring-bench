@@ -253,6 +253,34 @@ record for every planned instance; otherwise nothing is written. An Anthropic an
 as text, without its thinking, and one with no text as a fixed placeholder, so compare replayed
 runs with one another, not with a live run.
 
+## Scoring answers from your own harness
+
+`frozen/v1/` holds the headline suites' instances of seeds 1-3, in English and German, one JSONL
+file per suite label (spec D19, R203). Each line is one unit: its `unit_key`, `seed`, `index`
+and `instance`, and `prompt`, the exact first prompt a run sends. Send each `prompt` to your model
+as one single-turn user message, and write one line per unit to an answers file:
+
+```json
+{"unit_key": "cd38e8df67456e4d", "answer": "the model's raw reply, fence and all"}
+```
+
+Answer by `unit_key`, not by prompt: two units can share a prompt (they differ in their mint seed).
+Then grade the answers:
+
+```bash
+uv run denckring-bench score frozen/v1/vigilance.jsonl answers.jsonl \
+    --model-id my-model --out-dir scored/my-model-vigilance
+```
+
+`score` re-mints each seed's plan and refuses (exit 2, nothing written) if it is not the frozen
+file's, or if the answers file has a malformed line, a repeated `unit_key` or one not in the
+frozen file. It then grades through the ordinary run path and writes
+`<label>-seed<N>.json` per seed into the new `--out-dir` (refused if it exists), which `report`
+reads. A unit without an answer is recorded as that unit's error. The result's backend is
+`answers`, and its manifest records the answers file's SHA-256 and the frozen version. Such a
+result is always off-protocol: the bench did not make the calls, so it never counts toward a
+headline.
+
 ## German
 
 `--lang de` runs the five headline suites in German (spec D18): `constraints` (the 36 pool rows

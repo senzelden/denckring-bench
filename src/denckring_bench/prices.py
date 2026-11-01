@@ -16,8 +16,9 @@ from denckring_bench.manifest import InstanceRecord, RunResult
 from denckring_bench.models import Completion
 from denckring_bench.templates import data_dir
 
-#: Backends whose runs cost nothing to report (local, or no model at all).
-UNPRICED_BACKENDS: frozenset[str] = frozenset({"ollama", "fake"})
+#: Backends whose runs cost nothing to report (local, no model at all, or answers made outside
+#: the bench, R204).
+UNPRICED_BACKENDS: frozenset[str] = frozenset({"ollama", "fake", "answers"})
 
 
 #: Backends whose recorded `input_tokens` already counts the cached tokens (OpenAI

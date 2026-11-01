@@ -32,6 +32,7 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     ValidationError,
     model_serializer,
+    model_validator,
 )
 
 from denckring_bench.reasoning import DEFAULT, OLLAMA_LEVELS, Level
@@ -186,12 +187,25 @@ class OllamaInfo(BaseModel):
         return data
 
 
+class AnswersSource(BaseModel):
+    """Where a scored run's answers came from (spec D19, ruling R204): an answers file written by
+    a harness outside the bench, for the units of the frozen set's `frozen_version`."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    #: The SHA-256 of the answers file's bytes.
+    sha256: str
+    #: `frozen.FROZEN_VERSION` of the frozen file the answers were scored against.
+    frozen_version: str
+
+
 class Backend(BaseModel):
-    """Which kind of model answered, recorded in the manifest."""
+    """Which kind of model answered, recorded in the manifest. `answers` is no model the bench
+    called: a run `score` made from an outside harness's answers file (R204)."""
 
     model_config = ConfigDict(frozen=True)
 
-    name: Literal["anthropic", "ollama", "openai", "gemini", "mistral", "fake"]
+    name: Literal["anthropic", "ollama", "openai", "gemini", "mistral", "fake", "answers"]
     #: The backend sends each call's seed to the model (`Manifest.call_seed_rule` then says how
     #: it is derived); `False` means the seed is ignored.
     seeded: bool = False
@@ -199,12 +213,23 @@ class Backend(BaseModel):
     #: The provider setting the reasoning level was sent as, e.g. `effort=high` (R167); omitted
     #: when `None`, so a result written before the scale rewrites byte for byte.
     reasoning_sent: str | None = None
+    #: The answers file of an `answers` run, and only of one (R204); omitted when `None`, so
+    #: every other result writes back byte for byte.
+    answers: AnswersSource | None = None
+
+    @model_validator(mode="after")
+    def _answers_go_with_their_backend(self) -> Backend:
+        if (self.name == "answers") != (self.answers is not None):
+            raise ValueError("backend answers and its answers source go together")
+        return self
 
     @model_serializer(mode="wrap")
     def _omit_unset(self, handler: SerializerFunctionWrapHandler) -> Any:
         data = handler(self)
-        if isinstance(data, dict) and data.get("reasoning_sent") is None:
-            data.pop("reasoning_sent", None)
+        if isinstance(data, dict):
+            for key in ("reasoning_sent", "answers"):
+                if data.get(key) is None:
+                    data.pop(key, None)
         return data
 
 

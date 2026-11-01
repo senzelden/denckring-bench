@@ -72,7 +72,8 @@ PROTOCOL_VERSION = versions()[-1]
 def departures(manifest: Manifest, chosen: Protocol | None = None) -> tuple[str, ...]:
     """How `manifest`'s recorded settings differ from the protocol (R160), the newest unless
     `chosen`; empty when the run complies. Read from fields every run has recorded, so a run made
-    before the protocol is judged by what it ran at. A fake run complies on its sampling alone."""
+    before the protocol is judged by what it ran at. A fake run complies on its sampling alone;
+    an `answers` run (`score`, R204) never complies."""
     p = chosen or load()
     found: list[str] = []
     budget = manifest.sampling.max_tokens
@@ -81,6 +82,9 @@ def departures(manifest: Manifest, chosen: Protocol | None = None) -> tuple[str,
     backend = manifest.backend
     if backend is None:
         return tuple(found)
+    if backend.name == "answers":
+        # R204: `score` graded answers made outside the bench, at settings it never saw.
+        found.append("answers scored from outside: the bench did not make the calls")
     named = {
         name
         for name, setting in (("anthropic", p.anthropic_effort), ("ollama", p.ollama_think))
