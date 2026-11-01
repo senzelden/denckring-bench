@@ -1,14 +1,14 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-10-17.** Living document: update it when an item lands or a decision is
+**Status as of 2026-11-01.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
 
 ## Where things stand
 
-Branch `denckring-060` pins `denckring[en]==0.6.0` and branch `german`
-`denckring[en,de,de-frequency]==0.6.0` (`main` is on 0.4.0, V8); headline "4" carries the protocol 1 runs over (R186). Every validation run planned on 0.4.0 is done, paid
+`main` pins `denckring[en,de,de-frequency]==0.6.0` (D17 and the German set, D18, are merged);
+headline "4" carries the protocol 1 runs over (R186). Every validation run planned on 0.4.0 is done, paid
 and local, and is recorded in the spec (D11 "Validation, paid", D12 "Validation, local on 0.4.0"
 and "two more local models"). Raw results are in `runs/` (git-ignored; see "Operations").
 
@@ -91,9 +91,8 @@ Findings worth carrying forward, all on one seed and so provisional:
 2. **Grow the small suites** (workstream 1) with local reruns, and in parallel **the German
    template set** (decision 4). The German set was built on 2026-10-17 on branch `german` (spec
    D18, R188-R195). It has the five headline suites in German, with guards, snapshots and fake
-   end-to-end runs. Transforms, turns, positions and composition are refused in German. Still
-   to do: a fluent reader's review of all German text, which must come before any paid German
-   run and before a German headline set is recorded. The local German power runs are done
+   end-to-end runs. Transforms, turns, positions and composition are refused in German. The user's
+   fluent review approved the German text on 2026-11-01. The local German power runs are done
    (2026-10-19, spec D18 "Validation, German power runs"): `--criterion` admits all five German
    suites, with gemma4 0.094 and gpt-oss 0.368 at `high`. gpt-oss's English runs are at `medium`,
    so one German gpt-oss seed was rerun at `medium` (2026-10-21): five-suite mean 0.471 against
@@ -106,8 +105,14 @@ Findings worth carrying forward, all on one seed and so provisional:
    (`runs/probe-high-budget.py`): 10 of those prompts re-asked with 64000 tokens (num_ctx 65536,
    the most that fits the 16 GB GPU): 7 finished at 19k-36k tokens, 1 ran past 64000, 2 hit the
    Ollama server stop (R166). Open: a protocol with a 64000 budget, accepting truncation, or
-   `medium` as gpt-oss's level (departs from D15). Then the paid protocol 2 matrix (workstream 2), each run with the user's
-   yes; then the checker audit, frozen instances and release.
+   `medium` as gpt-oss's level (departs from D15). Parked for now (2026-11-01): the release path comes first.
+4. **Release path (spec D19, R197-R199), from 2026-11-01:** the checker audit's sample is drawn
+   (`docs/audits/2026-11-01-checker-audit/sample.json`, 100 answers, 20 of them German) and
+   the user judges it on a private claude.ai page
+   (https://claude.ai/artifact/8wS969XqrF3vuaAb6nzpQY). Its verdicts are then exported to
+   `verdicts.json` beside the sample and scored with `denckring-bench audit-score`. Then come
+   the frozen instance set (headline seeds 1-3, English and German) and the release basics.
+   The paid protocol 2 matrix (workstream 2) follows, each run with the user's yes.
 
 ## Workstreams, in recommended order
 
