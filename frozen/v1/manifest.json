@@ -1,0 +1,88 @@
+{
+  "denckring_version": "0.6.0",
+  "files": {
+    "chronogram-de.jsonl": {
+      "lines": 108,
+      "sha256": "8bf2c71fc3981f47de167c4026278b37bc501474f7b7b64916d5e09a1edf7767"
+    },
+    "chronogram.jsonl": {
+      "lines": 108,
+      "sha256": "c287da06c5d2cf83ab7882c5c88861c9cbcb43dab079b657b158f6d9582ddb99"
+    },
+    "constraints-hard-de.jsonl": {
+      "lines": 96,
+      "sha256": "1a1d88b0a2c501cc232f34866b13697ad686757b4f0d79ad8b2040614f6781b1"
+    },
+    "constraints-hard.jsonl": {
+      "lines": 132,
+      "sha256": "bd0ebc206681d5ce4b4a7e4c6e2b16793ca4b2f9082e3810f1dd1e7e894b8350"
+    },
+    "lipograms-de.jsonl": {
+      "lines": 108,
+      "sha256": "000a913a09dab23e9ef274daa22db47dafe78097b1785aeff048352e6410b30e"
+    },
+    "lipograms-length-de.jsonl": {
+      "lines": 108,
+      "sha256": "9b32a5b0bcfd1ad6b320ba2f44b061ab6366dc5e5c1030cbbac63fab4b3e6336"
+    },
+    "lipograms-length.jsonl": {
+      "lines": 108,
+      "sha256": "8eeea50f4008d5db63f77a52726cb49f651a8cd58165f4b3b54dc9b56ecccd6c"
+    },
+    "lipograms.jsonl": {
+      "lines": 108,
+      "sha256": "8084aa1768a4e7f108fbc8bddfb96d5b00d53070a7fa9b5baba4217b70dc6a59"
+    },
+    "vigilance-de.jsonl": {
+      "lines": 108,
+      "sha256": "49a4316f7ab9f6fce85fc1b5364a04eca7dabc91a4e03593786ff338a3ab776c"
+    },
+    "vigilance.jsonl": {
+      "lines": 108,
+      "sha256": "cb35c619af15ba9a2777d17dee6aceb4329786a77ed63a2dd11b2e0348c1f527"
+    }
+  },
+  "frozen_version": "1",
+  "template_versions": {
+    "chronogram": {
+      "chronogram_template_version": "1",
+      "prompt_template_version": "6"
+    },
+    "chronogram-de": {
+      "chronogram_template_version": "1",
+      "prompt_template_version": "2"
+    },
+    "constraints-hard": {
+      "prompt_template_version": "6"
+    },
+    "constraints-hard-de": {
+      "prompt_template_version": "2"
+    },
+    "lipograms": {
+      "lipogram_template_version": "3",
+      "prompt_template_version": "6"
+    },
+    "lipograms-de": {
+      "lipogram_template_version": "1",
+      "prompt_template_version": "2"
+    },
+    "lipograms-length": {
+      "lipogram_length_template_version": "1",
+      "lipogram_template_version": "3",
+      "prompt_template_version": "6"
+    },
+    "lipograms-length-de": {
+      "lipogram_length_template_version": "1",
+      "lipogram_template_version": "1",
+      "prompt_template_version": "2"
+    },
+    "vigilance": {
+      "prompt_template_version": "6",
+      "vigilance_template_version": "2"
+    },
+    "vigilance-de": {
+      "prompt_template_version": "2",
+      "vigilance_template_version": "1"
+    }
+  }
+}

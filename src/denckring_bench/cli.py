@@ -10,7 +10,16 @@ import denckring
 import typer
 from denckring import Lang, UnknownLanguage, get_pack
 
-from denckring_bench import __version__, audit, compare, exclusions, headline, pooling, prices
+from denckring_bench import (
+    __version__,
+    audit,
+    compare,
+    exclusions,
+    frozen,
+    headline,
+    pooling,
+    prices,
+)
 from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
@@ -1497,3 +1506,17 @@ def audit_score(
             typer.echo(f"  note: {d.note}")
     if result.missing:
         typer.echo(f"missing verdicts: {len(result.missing)} ({', '.join(result.missing)})")
+
+
+@app.command()
+def freeze(
+    out: Annotated[Path, typer.Option(help="Write the frozen set into this new directory.")],
+) -> None:
+    """Write the frozen set (spec D19, R203): each headline label's instances of seeds 1-3 with
+    their first prompts, one JSONL file per label, and its manifest."""
+    if out.exists():
+        typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
+        raise typer.Exit(2)
+    content = frozen.write_set(out)
+    lines = sum(entry["lines"] for entry in content["files"].values())
+    typer.echo(f"wrote frozen set v{frozen.FROZEN_VERSION}: {lines} items in {out}")
