@@ -5,6 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
+from denckring import Violation
 from test_headline import _fake_path
 from typer.testing import CliRunner
 
@@ -25,12 +26,14 @@ def _runs(tmp_path: Path) -> list[RunResult]:
 
 
 def _with_verdicts(result: RunResult, verdicts: list[bool]) -> RunResult:
-    """`result` with its first records' reports set to `verdicts` (the fake passes them all)."""
+    """`result` with its first records' reports set to `verdicts` (the fake passes them all),
+    a failed one with a violation listed (failed by the floor alone, it would be dropped)."""
     records = list(result.records)
     for n, ok in enumerate(verdicts):
         report = records[n].report
         assert report is not None
-        changed = report.model_copy(update={"satisfied": ok})
+        stray = [] if ok else [Violation(rule="letter", found="e", expected="", offset=0)]
+        changed = report.model_copy(update={"satisfied": ok, "violations": stray})
         records[n] = records[n].model_copy(update={"report": changed})
     return result.model_copy(update={"records": records})
 
@@ -46,10 +49,11 @@ def test_candidates_are_the_judged_answers(tmp_path: Path) -> None:
 
 
 def test_the_draw_spreads_the_quota_over_cells(tmp_path: Path) -> None:
-    sample = audit.draw(_runs(tmp_path), {"en": 6})
+    sample = audit.draw(_runs(tmp_path), {"en": 12})
     cells = Counter((i.suite, i.model_id) for i in sample)
-    assert sorted(cells.values()) == [1, 1, 2, 2]
-    assert [i.id for i in sample] == [f"a{n:03d}" for n in range(1, 7)]
+    assert sorted(cells.values()) == [3, 3]  # the chronogram cells are drawn, then dropped
+    assert all(i.row != "chronogram" for i in sample)
+    assert len({i.id for i in sample}) == 6
 
 
 def test_the_draw_is_reproducible_and_seeded(tmp_path: Path) -> None:
@@ -84,6 +88,7 @@ def _item(n: int, passed: bool, suite: str = "s") -> AuditItem:
     return AuditItem(
         id=f"a{n:03d}",
         suite=suite,
+        row="lipogram",
         lang="en",
         model_id="m",
         run_seed=1,
@@ -134,3 +139,20 @@ def test_the_commands_write_and_score_a_sample(tmp_path: Path) -> None:
     assert "missing verdicts: 3" in scored.output
     again = CliRunner().invoke(app, argv)
     assert again.exit_code == 2
+
+
+def test_unreadable_items_are_dropped() -> None:
+    assert audit.readable(_item(1, True))
+    assert not audit.readable(_item(1, True).model_copy(update={"row": "chronogram"}))
+    assert not audit.readable(_item(1, False))  # failed with nothing listed: the floor alone
+    finding = audit.Finding(rule="letter", offset=0, found="e", expected=None, note=None)
+    assert audit.readable(_item(1, False).model_copy(update={"findings": [finding]}))
+
+
+def test_dropping_keeps_the_other_items_ids(tmp_path: Path) -> None:
+    runs = _runs(tmp_path)
+    kept = audit.draw(runs, {"en": 12})
+    every = audit.draw(runs, {"en": 12}, keep_unreadable=True)
+    assert [i for i in every if audit.readable(i)] == kept
+    assert len(kept) < len(every)
+    assert any(i.row == "chronogram" for i in every)

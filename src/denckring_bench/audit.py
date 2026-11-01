@@ -4,7 +4,9 @@ against their prompts, blind to the bench's verdict, and the agreement between t
 `draw` takes the sample from stored runs: per language a quota, spread evenly over the
 (suite, model) cells, each cell's share half answers the bench failed and half it passed where
 it has both, so that both kinds of checker error are seen. The sample is balanced, not
-representative: its agreement is not a population rate. `score` compares a reader's verdicts
+representative: its agreement is not a population rate. Items a reader cannot judge by reading
+(`UNREADABLE_ROWS`, and answers failed by the word floor alone) are dropped after numbering,
+so the ids of the rest do not move (R200). `score` compares a reader's verdicts
 with the bench's, before (`blind`) and after (`final`) the bench's verdict was shown.
 """
 
@@ -21,6 +23,14 @@ from denckring_bench.turns import is_control, is_conversation
 
 #: The seed `audit sample` draws with unless told otherwise.
 AUDIT_SEED = 1
+
+#: Rows whose verdict a person cannot reach by reading the answer (R200): it takes arithmetic
+#: over the whole text (a chronogram's numeral sum, a pangrammatic window's letter count, a
+#: belle absente line's 25 letters), tracking every adjacent letter pair (an eodermdrome) or
+#: searching a long text for word pairs one letter apart (a paragram).
+UNREADABLE_ROWS = frozenset(
+    {"chronogram", "pangrammatic_window", "belle_absente", "eodermdrome", "paragram"}
+)
 
 Verdict = Literal["pass", "fail", "unsure"]
 
@@ -47,6 +57,8 @@ class AuditItem(BaseModel):
 
     id: str
     suite: str
+    #: The row (`procedure_id`), never shown to the reader.
+    row: str
     lang: str
     model_id: str
     run_seed: int
@@ -90,6 +102,7 @@ def candidates(result: RunResult) -> list[AuditItem]:
             AuditItem(
                 id="",
                 suite=suite_label(result.manifest),
+                row=instance.procedure_id,
                 lang=instance.lang,
                 model_id=result.manifest.model_id,
                 run_seed=result.manifest.seed,
@@ -118,13 +131,18 @@ def _take(cell: list[AuditItem], quota: int, rng: random.Random) -> list[AuditIt
 
 
 def draw(
-    results: list[RunResult], quotas: dict[str, int], seed: int = AUDIT_SEED
+    results: list[RunResult],
+    quotas: dict[str, int],
+    seed: int = AUDIT_SEED,
+    *,
+    keep_unreadable: bool = False,
 ) -> list[AuditItem]:
     """The audit sample: `quotas[lang]` items per language, from `results`. Each language's
     quota is spread over its (suite, model) cells, the remainder one each to cells chosen by
     `seed`; a cell with too few answers gives what it has. The items are shuffled, so their
     order says nothing of suite or model, and numbered `a001`, `a002`, ... in that order. The
-    same runs, quotas and seed give the same sample."""
+    same runs, quotas and seed give the same sample. Unreadable items are then dropped
+    (`readable`), leaving gaps in the numbering, so the sample is smaller than the quotas."""
     rng = random.Random(seed)
     cells: dict[tuple[str, str, str], list[AuditItem]] = defaultdict(list)
     for result in results:
@@ -141,7 +159,16 @@ def draw(
         for name in names:
             sample += _take(cells[name], base + (name in bonus), rng)
     rng.shuffle(sample)
-    return [item.model_copy(update={"id": f"a{n:03d}"}) for n, item in enumerate(sample, 1)]
+    numbered = [item.model_copy(update={"id": f"a{n:03d}"}) for n, item in enumerate(sample, 1)]
+    return [item for item in numbered if keep_unreadable or readable(item)]
+
+
+def readable(item: AuditItem) -> bool:
+    """Whether a person can judge `item` by reading it (R200): not one of `UNREADABLE_ROWS`,
+    and not failed by the word floor alone (failed with no violation listed), since counting
+    hundreds of words is not reading."""
+    floor_only = not item.checker_passed and not item.findings
+    return item.row not in UNREADABLE_ROWS and not floor_only
 
 
 class Agreement(BaseModel):

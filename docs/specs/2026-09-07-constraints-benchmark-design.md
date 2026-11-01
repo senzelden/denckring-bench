@@ -2398,7 +2398,7 @@ short the other fills in. Only scored answers are drawn: an answer without a che
 nothing to audit. The sample is balanced and not representative, so its agreement is not a
 population error rate. The drawn sample is committed as
 `docs/audits/2026-11-01-checker-audit/sample.json`: 69 answers the bench failed and 31 it
-passed, because gemma4 seldom passes.
+passed, because gemma4 seldom passes (72 after R200).
 
 **The audit procedure (R199).** The reader sees each answer's prompt and text, without the model
 or the bench's verdict, and first gives a blind verdict (meets the prompt, breaks it, unsure).
@@ -2413,6 +2413,18 @@ audit-score` reports agreement from the committed files. It reports agreement bl
 overall, by suite, by language and by the bench's verdict, and lists each remaining
 disagreement. The reader wrote the bench and is not an independent auditor. A second reader on
 a subset would strengthen the result and is optional.
+
+**Unreadable items dropped (R200, 2026-11-01).** After six verdicts the reader found the audit
+too tedious where a verdict takes counting rather than reading. Items a person cannot judge by
+reading are dropped from the sample after numbering, so the other items keep their ids and the
+verdicts already given carry over (`audit.readable`). Dropped are the rows in
+`audit.UNREADABLE_ROWS` (chronogram's numeral sum, pangrammatic window, belle absente,
+eodermdrome, paragram) and answers the bench failed on the word floor alone. The committed
+sample shrinks from 100 to 72 (61 English, 11 German; 46 the bench failed, 26 it passed); the
+same runs, quotas and seed reproduce it. The dropped 28 are 19 chronograms, 6 other unreadable
+rows and 3 floor-only fails, so the audit no longer covers the chronogram checker or the word
+floor: those rest on their tests. The page's one verdict on a dropped item (a001) is not
+exported.
 
 ## Risks, stated rather than discovered later
 

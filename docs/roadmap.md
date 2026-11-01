@@ -107,7 +107,8 @@ Findings worth carrying forward, all on one seed and so provisional:
    Ollama server stop (R166). Open: a protocol with a 64000 budget, accepting truncation, or
    `medium` as gpt-oss's level (departs from D15). Parked for now (2026-11-01): the release path comes first.
 4. **Release path (spec D19, R197-R199), from 2026-11-01:** the checker audit's sample is drawn
-   (`docs/audits/2026-11-01-checker-audit/sample.json`, 100 answers, 20 of them German) and
+   (`docs/audits/2026-11-01-checker-audit/sample.json`, 72 readable answers of the 100 drawn,
+   11 of them German, R200) and
    the user judges it on a private claude.ai page
    (https://claude.ai/artifact/8wS969XqrF3vuaAb6nzpQY). Its verdicts are then exported to
    `verdicts.json` beside the sample and scored with `denckring-bench audit-score`. Then come
