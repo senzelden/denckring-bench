@@ -2426,6 +2426,36 @@ rows and 3 floor-only fails, so the audit no longer covers the chronogram checke
 floor: those rest on their tests. The page's one verdict on a dropped item (a001) is not
 exported.
 
+**The audit stopped at 35 verdicts (R201, 2026-11-01).** The reader stopped there; there will be
+no further verdicts. The audit is scored on the verdicts given, and the 40 unjudged items stay
+unjudged. `verdicts.json` holds the 32 verdicts on items in the sample. The other three were
+judged on the page before R200 dropped their items: a001 (chronogram, bench fail, reader fail),
+a003 (pangrammatic window, bench pass; blind fail over a supposedly missing "h", final pass) and
+a004 (German paragram, bench pass, reader unsure).
+
+`audit-score` on the 32 (26 English, 6 German; 24 the bench failed, 8 it passed):
+
+| | blind | final |
+|---|---|---|
+| agree, of decided verdicts | 25/28 | 28/29 |
+| reader unsure | 4 | 3 |
+
+- **One checker disagreement, a034** (`supervocalic`, German, gpt-oss). The prompt asks for
+  "ein Wort oder eine Wendung" with each of a, e, i, o, u exactly once. The answer "Beausiö" is
+  not a word, and the checker passed it because it does not check that words exist. The prompt's
+  plain reading asks for a real word, so this is a prompt the checker reads more leniently. It
+  stays open: either the template says any string of letters counts, or the row gains a word
+  check.
+- **Three unsure** (a016 and a024, prisoner's constraint; a044, letter bank, all vigilance): the
+  reader could not decide.
+- **The reader changed after seeing the bench's verdict** on a027 and a029, from blind pass to
+  final fail, and on a050 from unsure to fail. The checker found stray letters the reader had
+  missed, so its strictness was right.
+
+One disagreement in 32 is evidence about the checkers, not an error rate: the sample is
+small, balanced and not representative (R198), and the reader wrote the bench. The audit does
+not cover the chronogram checker, the word floor or the four other dropped rows (R200).
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

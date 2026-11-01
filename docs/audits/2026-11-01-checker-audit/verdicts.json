@@ -1,0 +1,162 @@
+{
+ "a002": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a005": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a006": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a008": {
+  "blind": "pass",
+  "final": "pass",
+  "note": ""
+ },
+ "a009": {
+  "blind": "pass",
+  "final": "pass",
+  "note": ""
+ },
+ "a013": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a014": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a016": {
+  "blind": "unsure",
+  "final": "unsure",
+  "note": ""
+ },
+ "a017": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a019": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a021": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a024": {
+  "blind": "unsure",
+  "final": "unsure",
+  "note": ""
+ },
+ "a025": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a027": {
+  "blind": "pass",
+  "final": "fail",
+  "note": ""
+ },
+ "a028": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a029": {
+  "blind": "pass",
+  "final": "fail",
+  "note": ""
+ },
+ "a030": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a033": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a034": {
+  "blind": "fail",
+  "final": "fail",
+  "note": "Not a word"
+ },
+ "a035": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a037": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a038": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a039": {
+  "blind": "pass",
+  "final": "pass",
+  "note": ""
+ },
+ "a041": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a042": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a043": {
+  "blind": "pass",
+  "final": "pass",
+  "note": ""
+ },
+ "a044": {
+  "blind": "unsure",
+  "final": "unsure",
+  "note": ""
+ },
+ "a046": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a047": {
+  "blind": "pass",
+  "final": "pass",
+  "note": ""
+ },
+ "a048": {
+  "blind": "pass",
+  "final": "pass",
+  "note": ""
+ },
+ "a049": {
+  "blind": "fail",
+  "final": "fail",
+  "note": ""
+ },
+ "a050": {
+  "blind": "unsure",
+  "final": "fail",
+  "note": ""
+ }
+}
