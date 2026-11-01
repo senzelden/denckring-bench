@@ -61,7 +61,7 @@ FOLD = (
     "Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss."
 )
 
-_LEVELS_VERSION = "ee72d8653ab7a340358958f4425ae882ddc4681f2a0ca0c98850be76f64f78e2"
+_LEVELS_VERSION = "ce11a581f29a624157eb0da22b3864409198857948faa345b4f3ce00155413f8"
 _TAXONOMY_VERSION = "d8fda4a3031b01e6"
 _GRADED = "graded_words:sha256=d6ea856887a70cab3a9a91ddc3ecd1999cc2957f8fe2f278fae4a4a9d49e2147"
 _LEXICON_EN = {"en": "a622a993584fe0eb80fc73375294e3b484e6db89bcf12bfce60550124a450f05"}
@@ -95,7 +95,7 @@ def _fields(**set_: Any) -> dict[str, Any]:
     return {
         "bench_version": __version__,
         "levels_version": _LEVELS_VERSION,
-        "prompt_template_version": "5",
+        "prompt_template_version": "6",
         "taxonomy_version": _TAXONOMY_VERSION,
         **_UNSET,
         **set_,
@@ -393,7 +393,7 @@ def _vigilance_inputs() -> str:
 GERMAN_PINS: dict[str, tuple[Callable[[], str], str]] = {
     "prompt": (
         _prompt_inputs,
-        "db6e68b139fc3c8c1e7d84cb7b1e85b165206679077763a6de259ad96585a9a4",
+        "9062e20cd31f0cffe22499e2d86b6a98956ed0cf9cc8e82cb089eb0a375b1cee",
     ),
     "feedback": (
         _feedback_inputs,
@@ -422,11 +422,17 @@ GERMAN_PINS: dict[str, tuple[Callable[[], str], str]] = {
 }
 
 
+#: A German version above "1": "2" for the prompt pool, supervocalic asks for letters that
+#: need not be a real word (R202).
+#: Its version "1" hash was db6e68b139fc3c8c1e7d84cb7b1e85b165206679077763a6de259ad96585a9a4.
+GERMAN_VERSIONS = {"prompt": "2"}
+
+
 @pytest.mark.parametrize("name", list(GERMAN_PINS))
 def test_each_german_version_is_pinned_to_its_german_inputs(name: str) -> None:
     inputs, pinned = GERMAN_PINS[name]
     versions, _ = VERSIONS[name]
-    assert (versions["de"], inputs()) == ("1", pinned), (
+    assert (versions["de"], inputs()) == (GERMAN_VERSIONS.get(name, "1"), pinned), (
         f"the German {name} text or draws changed: bump the German version and append"
     )
 

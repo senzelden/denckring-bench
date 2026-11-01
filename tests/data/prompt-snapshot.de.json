@@ -1,11 +1,12 @@
 {
- "prompt_template_version": "1",
+ "prompt_template_version": "2",
  "history": {
-  "prompt_template_version=1": "eac4c085b539367cada1e84e23041e6b278b865270e7dc0d2d6b7f5e47306f07"
+  "prompt_template_version=1": "eac4c085b539367cada1e84e23041e6b278b865270e7dc0d2d6b7f5e47306f07",
+  "prompt_template_version=2": "9335c6377cb8b144e62b1e05a63ae37dbc69e43bb00e2ebf9f03baabfba255cf"
  },
  "content": {
   "text": {
-   "inputs": "db6e68b139fc3c8c1e7d84cb7b1e85b165206679077763a6de259ad96585a9a4"
+   "inputs": "9062e20cd31f0cffe22499e2d86b6a98956ed0cf9cc8e82cb089eb0a375b1cee"
   },
   "entries": [
    {
@@ -790,7 +791,7 @@
      "level": "easy",
      "word_floor": null
     },
-    "prompt": "Schreibe ein Wort oder eine Wendung, in der jeder der Vokale a, e, i, o und u im ganzen Text genau einmal vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe eine Buchstabenfolge, als ein Wort oder mehrere, in der jeder der Vokale a, e, i, o und u im ganzen Text genau einmal vorkommt; sie muss kein echtes Wort sein. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {
@@ -802,7 +803,7 @@
      "level": "hard",
      "word_floor": null
     },
-    "prompt": "Schreibe ein Wort oder eine Wendung, in der jeder der Vokale a, e, i, o und u im ganzen Text genau einmal vorkommt. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
+    "prompt": "Schreibe eine Buchstabenfolge, als ein Wort oder mehrere, in der jeder der Vokale a, e, i, o und u im ganzen Text genau einmal vorkommt; sie muss kein echtes Wort sein. Groß- und Kleinschreibung spielen keine Rolle; ä zählt als a, ö als o, ü als u und ß als ss.\n\nSchreibe nur den Text selbst. Setze ihn in einen einzigen Codeblock mit drei Backticks (```), ohne etwas anderes in diesem Block."
    },
    {
     "instance": {

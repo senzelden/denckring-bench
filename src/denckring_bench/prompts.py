@@ -103,9 +103,11 @@ from denckring_bench.turns import part_of, stated_letters
 
 #: Bump whenever the wrapper text or the template file (`data/prompts.<lang>.toml`) changes;
 #: recorded in the run manifest (spec D7). A test pins it to the template file's hash.
+#: "6": supervocalic asks for a string of letters, as one word or several, that need not be a
+#: real word (ruling R202).
 #: "5": the templates of the 14 rows that refuse a copy of their source say so (denckring 0.4.0),
 #: and eodermdrome's states its checker's default two-letter floor (ruling R144).
-PROMPT_TEMPLATE_VERSION: str = "5"
+PROMPT_TEMPLATE_VERSION: str = "6"
 
 #: Bump whenever the repair feedback text or layout changes; recorded in the run manifest.
 FEEDBACK_TEMPLATE_VERSION: str = "5"
@@ -192,7 +194,7 @@ POSITIONS_TEMPLATE_VERSION: str = "3"
 #: text's, pinned by tests/test_german_prompts.py to its German inputs (the German template
 #: file, the German wrapper text it covers and the suite's German constants). Bump an entry when
 #: that language's inputs change; a German change never moves an English version.
-PROMPT_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": PROMPT_TEMPLATE_VERSION, "de": "1"}
+PROMPT_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": PROMPT_TEMPLATE_VERSION, "de": "2"}
 FEEDBACK_TEMPLATE_VERSIONS: dict[Lang, str] = {"en": FEEDBACK_TEMPLATE_VERSION, "de": "1"}
 FEEDBACK_MODE_TEMPLATE_VERSIONS: dict[Lang, str] = {
     "en": FEEDBACK_MODE_TEMPLATE_VERSION,

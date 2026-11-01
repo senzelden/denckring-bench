@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from denckring import Report, Violation
+from denckring import Lang, Report, Violation
 
 from denckring_bench.levels import LengthVerdict
 from denckring_bench.mint import Instance, mint, mintable_pool
@@ -43,11 +43,12 @@ def test_wrapper_text_is_pinned_to_the_template_version() -> None:
     # "2": the word-floor line (levels) joined the wrapper; "3": it names numerals; "4": R51's
     # palindrome and alphabetical_sentence lost the line at medium and hard; "5": the
     # templates of the rows that refuse a copy say so (denckring 0.4.0), and eodermdrome's
-    # states its two-letter floor. The fence instruction is unchanged.
+    # states its two-letter floor; "6": supervocalic asks for letters that need not be a real
+    # word (R202). The fence instruction is unchanged.
     # English's entries only: German has its own version (spec D18, R193).
     english = ({"en": _FENCE_INSTRUCTION["en"]}, {"en": _WORD_FLOOR["en"]})
     assert (PROMPT_TEMPLATE_VERSION, *english) == (
-        "5",
+        "6",
         {
             "en": "Write only the text itself. Put it inside a single fenced code block (```), "
             "with nothing else inside the block."
@@ -73,20 +74,28 @@ def _template_files_digest() -> str:
 def test_template_files_are_pinned_to_the_template_version() -> None:
     """Spec D7: the version covers the template text too, so any template edit forces a bump."""
     assert (PROMPT_TEMPLATE_VERSION, _template_files_digest()) == (
-        "5",
-        "18960f03e5d5e6efd1a4f3a5712dbfbfcc1223fc1e6d2357021848ca492c2ca7",
+        "6",
+        "96c2bdfbb6017c982cb0806e9817ed0cb1e605f31826bdcb498d90e70066a911",
     ), "template files changed: bump PROMPT_TEMPLATE_VERSION and update this pin"
 
 
 #: Template edits since the first live run (version "1") on rows that run drew, by row: the
 #: version that made the edit, and the text before and after it. The recorded prompt is the
 #: current one with the edit undone, so every other byte stays held (ruling R144: version "5"
-#: states eodermdrome's two-letter floor).
+#: states eodermdrome's two-letter floor; R202: version "6" asks supervocalic for a string of
+#: letters that need not be a real word).
 EDITED_SINCE_FIRST_RUN: dict[str, tuple[str, str, str]] = {
     "eodermdrome": (
         "5",
         "Write a word or phrase, and nothing else,",
         "Write a word or phrase of at least two letters, and nothing else,",
+    ),
+    "supervocalic": (
+        "6",
+        "Write a word or phrase in which each of a, e, i, o and u appears exactly once in the "
+        "whole text.",
+        "Write a string of letters, as one word or several, in which each of a, e, i, o and u "
+        "appears exactly once in the whole text; it need not be a real word.",
     ),
 }
 
@@ -191,6 +200,17 @@ def test_non_default_parameter_is_visible() -> None:
         procedure_id="lipogram", lang="en", params={"forbidden": "e"}, seed=None, origin="minted"
     )
     assert prompt != render_prompt(other)
+
+
+@pytest.mark.parametrize("lang", ["en", "de"])
+def test_supervocalic_asks_for_letters_that_need_not_be_a_real_word(lang: Lang) -> None:
+    """R202: the prompt says the string need not be a real word, so a model is not scored
+    down for a nonword the checker accepts."""
+    clause = {"en": "it need not be a real word", "de": "sie muss kein echtes Wort sein"}[lang]
+    instance = Instance(
+        procedure_id="supervocalic", lang=lang, params={}, seed=None, origin="minted"
+    )
+    assert clause in render_prompt(instance)
 
 
 def test_deterministic() -> None:

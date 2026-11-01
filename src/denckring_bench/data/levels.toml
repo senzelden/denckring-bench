@@ -239,7 +239,7 @@ hard = { proof = "construction", note = "As medium for start 3-6 and step 2-3." 
 
 [rows.supervocalic]
 shape = "shaped"
-reason = "A word or phrase with each vowel exactly once."
+reason = "Letters, as one word or several, with each vowel exactly once."
 medium = { proof = "proven", note = "No parameters and no floor: the golden case 'facetious' (external)." }
 hard = { proof = "proven", note = "As medium." }
 
