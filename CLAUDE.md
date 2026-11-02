@@ -75,8 +75,9 @@ lexicon's SHA-256, so new upstream word data fails its snapshot too.
   every fold claim to its checker, and `levels.LEVEL_UNPROVEN` lists the rows excluded in German
   at medium and hard. Only the five headline suites have German text: `run.TEMPLATE_SUITES`
   refuses the rest, and `--compose` is refused too (R195). A non-English label carries `-<lang>`
-  (`pooling.label_of`, R194). All German text needs a fluent reader's review before any paid
-  German run.
+  (`pooling.label_of`, R194). The user's fluent review approved the German text on 2026-11-01
+  (supervocalic since reworded by R202); new or edited German text needs the same review before
+  any paid German run.
 
 The frozen set (spec D19, R203-R204) is `frozen/v<FROZEN_VERSION>/`: ten `<label>.jsonl` plus
 `manifest.json`, written by `denckring-bench freeze --out DIR` from `frozen.FROZEN_SUITES` and
