@@ -111,9 +111,16 @@ Findings worth carrying forward, all on one seed and so provisional:
    (`docs/audits/2026-11-01-checker-audit/`): final agreement 28/29, three unsure. The one
    disagreement is closed by R202 (supervocalic asks for letters that need not be a real word).
    The frozen set v1 and `score` are built (R202-R204). Headline "4" stays as recorded, and new
-   runs show mismatched fingerprints until the protocol 2 matrix gives headline "5". Next: release
-   basics (licence, remote, outside-user README), then the paid protocol 2 matrix, each run with
-   the user's yes. Hugging Face publishing waits for the release and the user's yes.
+   runs show mismatched fingerprints until the protocol 2 matrix gives headline "5". Release
+   basics (2026-11-02, the user's choices): version 0.1.0, tagged `v0.1.0` locally, no PyPI;
+   an outside-user README with the command reference moved to `docs/usage.md`; Apache-2.0 was
+   already in place; a private GitHub repository first, public when the release is ready.
+   Harness integration (Inspect AI) comes after the first release: `score` covers outside
+   harnesses. The bench version is part of every suite fingerprint, so 0.1.0 results do not pool
+   with 0.0.0 ones (R202 had moved every fingerprint already). Next: the paid protocol 2 matrix,
+   each run with the user's yes. Hugging Face publishing waits for the release and the user's
+   yes. The R202 German supervocalic text awaits the user's fluent review before paid German
+   runs.
 
 ## Workstreams, in recommended order
 
@@ -187,11 +194,12 @@ release may end.
 
 ### 7. Release basics
 
-- Git remote (the repo has none) and a licence.
-- Publish raw answers and manifests for every reported number (today in git-ignored `runs/`).
-- README for outside users: what it measures, what it does not ("What it is not" in the spec),
-  how to run a model.
-- Integration with a common harness (Inspect AI or lm-eval-harness).
+- Done (2026-11-02): licence (Apache-2.0), version 0.1.0, README for outside users
+  (`docs/usage.md` holds the full reference). Git remote: a private GitHub repository, pending
+  the user's login and push.
+- Publish raw answers and manifests for every reported number (today in git-ignored `runs/`),
+  when numbers about named models are published (decision 1).
+- Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
 - Short technical report or preprint.
 - Optionally German and French, which denckring supports.
 

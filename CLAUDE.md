@@ -120,7 +120,7 @@ subjects' units by (key, occurrence) and only under one suite fingerprint; `--sa
 outside the fingerprint (precision, not task) and seeds pool only at one K.
 
 Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the rows whose verdicts
-moved or on prompts that changed (spec D12; README, "Versions and comparability"): say so when
+moved or on prompts that changed (spec D12; `docs/usage.md`, "Versions and comparability"): say so when
 reporting across the pin.
 Results under 0.6.0 are comparable with 0.4.0 results where `rescore` finds no move (R185), and
 headline "4" is the protocol 1 set carried over (R186).
