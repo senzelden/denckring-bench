@@ -195,8 +195,8 @@ release may end.
 ### 7. Release basics
 
 - Done (2026-11-02): licence (Apache-2.0), version 0.1.0, README for outside users
-  (`docs/usage.md` holds the full reference). Git remote: a private GitHub repository, pending
-  the user's login and push.
+  (`docs/usage.md` holds the full reference). Git remote: the private GitHub repository
+  `senzelden/denckring-bench` (main and `v0.1.0` pushed 2026-11-02); public when the user says.
 - Publish raw answers and manifests for every reported number (today in git-ignored `runs/`),
   when numbers about named models are published (decision 1).
 - Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
