@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench.levels import Level
 from denckring_bench.mint import Instance
-from denckring_bench.pooling import instance_key, label_of
+from denckring_bench.pooling import instance_key
 from denckring_bench.prompts import render_prompt
 from denckring_bench.run import plan_instances, select_rows, suite_fields
 from denckring_bench.templates import Ladder, Suite
@@ -109,10 +109,6 @@ class FrozenItem(BaseModel):
         if self.lang != self.instance.lang:
             raise ValueError(f"lang {self.lang} is not its instance's ({self.instance.lang})")
         return self
-
-
-def _label_of(suite: FrozenSuite) -> str:
-    return label_of(suite.suite, suite.level, None, suite.ladder, suite.lang)
 
 
 def build(label: str, seed: int) -> list[FrozenItem]:

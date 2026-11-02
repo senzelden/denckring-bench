@@ -78,6 +78,17 @@ lexicon's SHA-256, so new upstream word data fails its snapshot too.
   (`pooling.label_of`, R194). All German text needs a fluent reader's review before any paid
   German run.
 
+The frozen set (spec D19, R203-R204) is `frozen/v<FROZEN_VERSION>/`: ten `<label>.jsonl` plus
+`manifest.json`, written by `denckring-bench freeze --out DIR` from `frozen.FROZEN_SUITES` and
+`FROZEN_SEEDS`. `tests/test_frozen.py` rebuilds it and compares bytes: any change that moves a
+headline suite's instances or prompts (template edit, version bump, draw constant, lexicon,
+denckring pin) fails until `frozen.FROZEN_VERSION` is bumped and a new directory is frozen. Never
+rewrite an old `frozen/vN/`. `.gitattributes` keeps `frozen/**` byte-exact.
+`denckring-bench score FROZEN ANSWERS --model-id --out-dir` re-mints the plan and grades through
+`run.run` with `answers.AnswersModel` (backend `answers`, `Backend.answers`); its results are
+always off-protocol (`protocol.departures`) and never headline. A frozen version is scorable only
+by a bench whose plan still mints it.
+
 The headline set (spec D13, R156-R158) is `src/denckring_bench/data/headline.toml`, chosen by
 `denckring-bench report --criterion` and never by hand, recording each suite's fingerprint as
 `--criterion` printed it (a model's result counts only under it). A new set is a new version

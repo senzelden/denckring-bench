@@ -281,6 +281,12 @@ reads. A unit without an answer is recorded as that unit's error. The result's b
 result is always off-protocol: the bench did not make the calls, so it never counts toward a
 headline.
 
+Four things to know. One answers file goes with one frozen file: keys from other labels are
+refused. A `frozen/vN` is scorable only by a bench that still mints it; the refusal names the
+bench's frozen version. Scored results are under prompt template version "6", so they do not
+match headline "4"'s fingerprints. `sampling.max_tokens` in a scored result's manifest is
+nominal: the bench made no calls.
+
 ## German
 
 `--lang de` runs the five headline suites in German (spec D18): `constraints` (the 36 pool rows

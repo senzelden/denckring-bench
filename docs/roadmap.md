@@ -109,10 +109,11 @@ Findings worth carrying forward, all on one seed and so provisional:
 4. **Release path (spec D19, R197-R201), from 2026-11-01:** the checker audit is done. The
    reader stopped at 35 verdicts (R201), and 32 are scored
    (`docs/audits/2026-11-01-checker-audit/`): final agreement 28/29, three unsure. The one
-   disagreement is open: German `supervocalic` passes the non-word "Beausiö", though the prompt
-   asks for a word or phrase. Next come the frozen instance set (headline seeds 1-3, English and
-   German) and the release basics.
-   The paid protocol 2 matrix (workstream 2) follows, each run with the user's yes.
+   disagreement is closed by R202 (supervocalic asks for letters that need not be a real word).
+   The frozen set v1 and `score` are built (R202-R204). Headline "4" stays as recorded, and new
+   runs show mismatched fingerprints until the protocol 2 matrix gives headline "5". Next: release
+   basics (licence, remote, outside-user README), then the paid protocol 2 matrix, each run with
+   the user's yes. Hugging Face publishing waits for the release and the user's yes.
 
 ## Workstreams, in recommended order
 

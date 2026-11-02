@@ -66,7 +66,7 @@ def load_answers(data: bytes, known: set[str]) -> dict[str, str]:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise AnswersRefused(f"the answers file is not UTF-8: {error}") from error
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(text.split("\n"), start=1):
         if not line.strip():
             continue
         try:
@@ -232,7 +232,7 @@ def score_files(frozen_path: Path, answers_path: Path, model_id: str, out_dir: P
         raise AnswersRefused(f"{out_dir} exists; move it aside or choose another --out-dir")
     try:
         items = frozen.load(frozen_path)
-    except ValidationError as error:
+    except (ValidationError, UnicodeDecodeError) as error:
         raise AnswersRefused(f"{frozen_path} is not a frozen file: {error}") from error
     results = score(items, answers_path.read_bytes(), model_id)
     label = _label(items)

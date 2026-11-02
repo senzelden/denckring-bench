@@ -255,3 +255,27 @@ def test_an_existing_manifest_writes_back_unchanged() -> None:
     loaded = Manifest.model_validate_json(text)
     assert json.dumps(loaded.model_dump(mode="json"), sort_keys=True) == text
     assert fingerprint(loaded) == OLD_FINGERPRINT
+
+
+def test_a_line_separator_inside_an_answer_is_not_a_line_break(
+    items: list[frozen.FrozenItem],
+) -> None:
+    answer = "one two three\u0085four"
+    row = json.dumps({"unit_key": items[0].unit_key, "answer": answer}, ensure_ascii=False)
+    found = answers.load_answers((row + "\n").encode("utf-8"), {items[0].unit_key})
+    assert found == {items[0].unit_key: answer}
+
+
+def test_a_frozen_file_that_is_not_utf8_is_refused(
+    tmp_path: Path, items: list[frozen.FrozenItem]
+) -> None:
+    frozen_path, answers_path = _write(tmp_path, items, _golden(items))
+    frozen_path.write_bytes(b'\xff\xfe{"unit_key": "x"}\n')
+    out = tmp_path / "scored"
+    result = CliRunner().invoke(
+        app,
+        ["score", str(frozen_path), str(answers_path), "--model-id", "m", "--out-dir", str(out)],
+    )
+    assert result.exit_code == 2
+    assert "is not a frozen file" in result.output
+    assert not out.exists()

@@ -1,12 +1,13 @@
 """German text, rendering and per-language versions (spec D18, R192, R193).
 
-English stays as it was (R188): `test_the_english_suite_fields_are_unchanged` holds the
-manifest fields of the five headline suites' English runs to the dicts `suite_fields` returned
-before German text existed (bench 3575cff), and the English pins and snapshots elsewhere are
-unchanged. Each German version is pinned here to the hash of its German inputs, and each German
-suite has its own snapshot, `tests/data/<suite>-snapshot.de.json`. Regenerate the snapshots
-after a deliberate change, with the German version bumped first (`write` refuses new content
-under a recorded version, so the history only grows):
+English stays as it was (R188), apart from the versions later rulings bumped:
+`test_the_english_suite_fields_are_unchanged` holds the manifest fields of the five headline
+suites' English runs to the dicts `suite_fields` returned before German text existed (bench
+3575cff), with prompt template version "6" (R202) and the current levels version.
+Each German version is pinned here to the hash of its German inputs,
+and each German suite has its own snapshot, `tests/data/<suite>-snapshot.de.json`. Regenerate
+the snapshots after a deliberate change, with the German version bumped first (`write` refuses
+new content under a recorded version, so the history only grows):
 `uv run python -c "import test_german_prompts as t; t.write_snapshots()"` from `tests/`.
 """
 
