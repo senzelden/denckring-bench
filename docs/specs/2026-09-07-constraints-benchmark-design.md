@@ -2465,7 +2465,8 @@ manifest records the prompt template version, so all five headline suites get ne
 not only constraints-hard. Headline "4" stays as recorded: its runs ran the old text. The next
 headline set comes from the protocol 2 matrix, which reruns every suite anyway. The row is now
 trivially satisfiable ("aeiou"). It was close to saturated already (16 of 18 headline answers
-passed), and a dictionary check would have to come from upstream.
+passed), and a dictionary check would have to come from upstream. The user's fluent review
+approved the reworded German text on 2026-11-25.
 
 **The frozen set's form (R203).** The frozen set is `frozen/v1/<label>.jsonl` at the repository
 root, one file for each of the ten headline labels (five English, five `-de`). Each line is one

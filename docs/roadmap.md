@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-11-01.** Living document: update it when an item lands or a decision is
+**Status as of 2026-11-25.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -119,8 +119,8 @@ Findings worth carrying forward, all on one seed and so provisional:
    harnesses. The bench version is part of every suite fingerprint, so 0.1.0 results do not pool
    with 0.0.0 ones (R202 had moved every fingerprint already). Next: the paid protocol 2 matrix,
    each run with the user's yes. Hugging Face publishing waits for the release and the user's
-   yes. The R202 German supervocalic text awaits the user's fluent review before paid German
-   runs.
+   yes. The user approved the R202 German supervocalic text on 2026-11-25, so no German text
+   awaits review.
 
 ## Workstreams, in recommended order
 
@@ -214,5 +214,5 @@ release may end.
 - **Paid runs:** every paid run needs the user's explicit yes. Batch scripts read the key once
   (`eval "$(direnv export bash)"`) and refuse to start if it is empty, because gpg-agent's idle
   expiry locks a key read per run midway through a batch. Seed 1 and `--max-tokens 32000` so far.
-- **Backups:** `runs/` holds every raw result and is git-ignored, and the repo has no remote, so
-  a disk failure loses both. Back both up before spending more on runs.
+- **Backups:** `runs/` holds every raw result and is git-ignored, so it is not on the GitHub
+  remote and a disk failure loses it. Back it up before spending more on runs.

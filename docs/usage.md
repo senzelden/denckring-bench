@@ -308,8 +308,8 @@ uv run denckring-bench run --fake --seed 1 --lang de --suite lipograms   # offli
 ```
 
 The German text was written by Claude and approved by a fluent reader on 2026-11-01. The
-supervocalic template was reworded after that review (R202) and awaits the same review before
-any paid German run.
+supervocalic template was reworded after that review (R202), and the rewording was approved on
+2026-11-25.
 
 German word frequencies come from the Leipzig Corpora Collection (Universität Leipzig, CC BY),
 through denckring's `de-frequency` extra (`denckring-de-frequency`).
