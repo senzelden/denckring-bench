@@ -25,6 +25,18 @@ cache_read = 0.20
 cache_write = 5.0  # 5-minute cache write
 source = "https://platform.claude.com/docs/en/about-claude/pricing"
 
+# Haiku 5.5, entered 2026-11-26: prompts up to 100K tokens. Above that the page charges input
+# 0.50 and output 2.50 (not modelled; no bench prompt comes near it).
+[[price]]
+backend = "anthropic"
+model = "claude-haiku-5-5"
+since = 2026-11-26
+input = 0.10
+output = 0.50
+cache_read = 0.01
+cache_write = 0.125  # 5-minute cache write
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+
 # OpenAI: standard tier, prompts up to 272K input tokens. Above that the page charges about
 # double input and 1.5x output (not modelled).
 [[price]]
@@ -104,4 +116,15 @@ since = 2026-10-11
 input = 1.50
 output = 7.50
 cache_read = 0.15
+source = "https://docs.mistral.ai/inference/pricing"
+
+# Small 4 (2603), entered 2026-11-26. The cache-read rate is a tenth of input, as for the other
+# Mistral rows; the page did not state it for Small 4 when read.
+[[price]]
+backend = "mistral"
+model = "mistral-small-2603"
+since = 2026-11-26
+input = 0.15
+output = 0.60
+cache_read = 0.015
 source = "https://docs.mistral.ai/inference/pricing"

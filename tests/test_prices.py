@@ -47,6 +47,20 @@ def test_the_shipped_table_loads_and_prices_the_priority_models() -> None:
         assert table.price("anthropic", model, date(2026, 10, 11)) is not None
 
 
+@pytest.mark.parametrize(
+    ("backend", "model"),
+    [
+        ("anthropic", "claude-sonnet-5-5"),
+        ("anthropic", "claude-haiku-5-5"),
+        ("openai", "gpt-6-luna"),
+        ("mistral", "mistral-small-2603"),
+    ],
+)
+def test_every_api_model_of_the_protocol_2_matrix_is_priced(backend: str, model: str) -> None:
+    # The matrix ran on 2026-11-26 (headline "5"); a model with no price prints `cost n/a`.
+    assert prices.load().price(backend, model, date(2026, 11, 26)) is not None
+
+
 def test_lookup_takes_the_latest_entry_not_after_the_date() -> None:
     old, new = _price(), _price(since=date(2027, 1, 1), input=4.0)
     table = prices.PriceTable(version="9", price_entries=(old, new))
