@@ -32,7 +32,7 @@ from denckring_bench.stats import bootstrap_mean_interval
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
 #: The shipped set's version (`data/headline.toml`); a test pins it and each version's suites.
-HEADLINE_VERSION = "4"
+HEADLINE_VERSION = "5"
 
 #: The version before any set is chosen: it has no suites and scores nobody (R158).
 UNCHOSEN = "0"

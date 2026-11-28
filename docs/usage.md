@@ -282,8 +282,8 @@ headline.
 
 Four things to know. One answers file goes with one frozen file: keys from other labels are
 refused. A `frozen/vN` is scorable only by a bench that still mints it; the refusal names the
-bench's frozen version. Scored results are under prompt template version "6", so they do not
-match headline "4"'s fingerprints. `sampling.max_tokens` in a scored result's manifest is
+bench's frozen version. Scored results match headline "5"'s fingerprints, and `report` names
+them off protocol, so they get no headline. `sampling.max_tokens` in a scored result's manifest is
 nominal: the bench made no calls.
 
 ## German

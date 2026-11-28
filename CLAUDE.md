@@ -123,7 +123,8 @@ Results under `denckring` 0.4.0 are not comparable with 0.3.1 results on the row
 moved or on prompts that changed (spec D12; `docs/usage.md`, "Versions and comparability"): say so when
 reporting across the pin.
 Results under 0.6.0 are comparable with 0.4.0 results where `rescore` finds no move (R185), and
-headline "4" is the protocol 1 set carried over (R186).
+headline "4" is the protocol 1 set carried over (R186). Headline "5" is the first protocol 2
+set (English, six reference models, bench `d13963c`).
 
 ## Upstream internals in use
 

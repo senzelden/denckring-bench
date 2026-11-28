@@ -82,6 +82,26 @@ HISTORY: dict[str, dict[str, Any]] = {
         },
         "reference_models": ["claude-sonnet-5-5", "gemma4:e4b-it-q4_K_M", "gpt-oss:20b"],
     },
+    "5": {
+        "version": "5",
+        "provisional": False,
+        "protocol": "2",
+        "suites": {
+            "chronogram": "c6a261ccdcc35e36",
+            "constraints-hard": "afd1db04c853f953",
+            "lipograms": "0bab44cd33719d35",
+            "lipograms-length": "d259c6bff6be264e",
+            "vigilance": "0f0163862b5189c1",
+        },
+        "reference_models": [
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "gemma4:e4b-it-q4_K_M",
+            "gpt-6-luna",
+            "gpt-oss:20b",
+            "mistral-small-2603",
+        ],
+    },
 }
 
 #: Version "0": chosen nothing, so `report` scores nobody.
@@ -184,6 +204,11 @@ def test_the_shipped_set_is_its_versions_recorded_set() -> None:
     chosen = load_set()
     assert chosen.version == HEADLINE_VERSION
     assert HeadlineSet.model_validate(HISTORY[chosen.version]) == chosen
+
+
+def test_the_shipped_set_is_the_newest_recorded_version() -> None:
+    # A chosen set is shipped: appending a version to the history without shipping it fails.
+    assert max(HISTORY, key=int) == HEADLINE_VERSION
 
 
 def test_only_version_0_has_no_suites() -> None:
@@ -571,10 +596,17 @@ def test_an_unbound_set_ignores_departures() -> None:
     assert headline("m@high", [off], _set("vigilance")).mean == pytest.approx(0.5)
 
 
-@pytest.mark.parametrize(("chosen", "named"), [(None, "1"), (UNCHOSEN_SET, "2")])
+@pytest.mark.parametrize(
+    ("chosen", "named"),
+    [
+        (None, load_set().protocol),
+        (HeadlineSet.model_validate(HISTORY["4"]), "1"),
+        (UNCHOSEN_SET, "2"),
+    ],
+)
 def test_report_judges_each_suite_under_the_sets_protocol_else_the_newest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen: HeadlineSet | None, named: str
-) -> None:  # R161: the shipped set (v3) names protocol 1; a set with none, the newest
+) -> None:  # R161: a set's named protocol (the shipped one's too); a set with none, the newest
     if chosen is not None:
         monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
     paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]

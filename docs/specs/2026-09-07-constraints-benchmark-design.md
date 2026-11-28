@@ -2190,6 +2190,41 @@ The fingerprints: chronogram
 lipograms-length `2467e27e32028998`, vigilance `ef997dda2c8b68cd`. Headline "4" scores: gpt-oss
 0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069 (0.052-0.087), the same as "3".
 
+**Validation, protocol 2 matrix and headline "5" (2026-11-26 to 2026-11-28).** Every run is from
+bench `d13963c` (0.1.0 plus docs), denckring 0.6.0, protocol 2, `--reasoning high`, seeds 1-3,
+English and German. Each paid batch had the user's yes. The models were Sonnet 5.5 ($63.19 by
+the price table) and three cheap models ($19.30): Haiku 5.5 ($7.79), gpt-6-luna ($2.84) and
+Mistral Small 4 (`mistral-small-2603`, $8.67). The two local models were gemma4 e4b and gpt-oss
+20b, with gpt-oss's truncation at 32000 tokens accepted by the user. Gemini 3.8 Flash and Mistral
+Large 4 were smoked and left out by the user: their answers ran to 13k-32k tokens, at about $100
+and $120 for the batch. Haiku's first pass stopped at "credit balance too low", and its 17 missing
+runs were rerun at the same commit after a top-up.
+`report --criterion` on the English runs of the six models admits the same five suites, so
+headline "5" records them, bound to protocol "2" with the six as reference models. English only:
+a headline set is in one language (R194). The fingerprints are chronogram `c6a261ccdcc35e36`,
+constraints-hard `afd1db04c853f953`, lipograms `0bab44cd33719d35`, lipograms-length
+`d259c6bff6be264e` and vigilance `0f0163862b5189c1`. Strict pass@1, pooled:
+
+| Model | Single, hard | Lipograms | Length ladder | Vigilance | Chronogram | Headline "5" |
+|---|---|---|---|---|---|---|
+| gpt-oss 20b | 0.705 | 0.519 | 0.380 | 0.620 | 0.278 | 0.500 (0.461-0.540) |
+| Sonnet 5.5 | 0.788 | 0.157 | 0.250 | 0.324 | 0.648 | 0.434 (0.398-0.469) |
+| Haiku 5.5 | 0.689 | 0.037 | 0.056 | 0.139 | 0.333 | 0.251 (0.221-0.281) |
+| Mistral Small 4 | 0.576 | 0.046 | 0.102 | 0.324 | 0.102 | 0.230 (0.200-0.260) |
+| gpt-6-luna | 0.742 | 0.046 | 0.056 | 0.093 | 0.046 | 0.197 (0.174-0.220) |
+| gemma4 e4b | 0.364 | 0 | 0 | 0.046 | 0 | 0.082 (0.064-0.101) |
+
+gpt-oss truncates 173 of its 564 English answers (length ladder 62 of 108) and still leads.
+Haiku truncates 29 of 108 on the length ladder and Mistral Small 12; the others hardly at all.
+On the German runs of the other five, the criterion admits all five `-de` suites. gpt-oss's
+German runs were still going when the set was chosen. No German set is written (R194).
+
+The frozen set (D19) was also answered through Codex on the user's ChatGPT plan: `gpt-6.1-sol` at
+effort high, shell tool disabled, read-only sandbox, empty working directory (all 1092 units, no
+tool calls). The answers were graded with `score`. They are off protocol (R204) and never
+headline. Strict pass@1, English / German: single hard 0.818 / 0.802, lipograms 0.435 / 0.639,
+length ladder 0.861 / 0.843, vigilance 0.481 / 0.509, chronogram 0.972 / 0.843.
+
 **Chronogram's case switch (R187).** `capitals_only` is listed in `prompt_omissions.toml`: it is
 left at its default (off), and the template already states that every numeral letter counts in
 either case (R102). No template byte changes.

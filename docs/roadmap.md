@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-11-25.** Living document: update it when an item lands or a decision is
+**Status as of 2026-11-28.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -8,7 +8,7 @@ dated plan in `docs/plans/` when work starts.
 ## Where things stand
 
 `main` pins `denckring[en,de,de-frequency]==0.6.0` (D17 and the German set, D18, are merged);
-headline "4" carries the protocol 1 runs over (R186). Every validation run planned on 0.4.0 is done, paid
+headline "4" carries the protocol 1 runs over (R186), and headline "5" is the first protocol 2 set. Every validation run planned on 0.4.0 is done, paid
 and local, and is recorded in the spec (D11 "Validation, paid", D12 "Validation, local on 0.4.0"
 and "two more local models"). Raw results are in `runs/` (git-ignored; see "Operations").
 
@@ -56,6 +56,16 @@ suites a provider refuses are excluded for it (R164). gemma4 and gpt-oss rerun u
 as "stopped by server", R166). The criterion keeps the same five suites; headline version "3"
 (bound to protocol "1"): gpt-oss 0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069
 (0.052-0.087).
+
+**Protocol 2 matrix and headline v5 (2026-11-26 to 2026-11-28, spec D17 "Validation, protocol 2
+matrix and headline 5").** Six models at `high`, seeds 1-3, English and German, all at bench
+`d13963c`: Sonnet 5.5, Haiku 5.5, gpt-6-luna, Mistral Small 4, gemma4 e4b and gpt-oss 20b
+(about $83 paid in all). The criterion on the English runs keeps the same five suites. Headline
+version "5" (protocol "2", six reference models): gpt-oss 0.500 (0.461-0.540), Sonnet 0.434
+(0.398-0.469), Haiku 0.251, Mistral Small 0.230, luna 0.197, gemma4 0.082. gpt-oss leads although
+173 of its 564 answers are cut off at 32000 tokens. Codex (`gpt-6.1-sol` on the ChatGPT plan,
+off protocol, graded with `score` on frozen/v1) leads on single hard, the length ladder and
+chronogram, and trails gpt-oss on lipograms and vigilance.
 
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
@@ -117,8 +127,10 @@ Findings worth carrying forward, all on one seed and so provisional:
    already in place; a private GitHub repository first, public when the release is ready.
    Harness integration (Inspect AI) comes after the first release: `score` covers outside
    harnesses. The bench version is part of every suite fingerprint, so 0.1.0 results do not pool
-   with 0.0.0 ones (R202 had moved every fingerprint already). Next: the paid protocol 2 matrix,
-   each run with the user's yes. Hugging Face publishing waits for the release and the user's
+   with 0.0.0 ones (R202 had moved every fingerprint already). The protocol 2 matrix is done and
+   gives headline "5" (2026-11-28; English only, R194). Open: a German headline set, Gemini and
+   Mistral Large (left out on cost), Kolibri (waits for Ollama support), making the repository
+   public. Hugging Face publishing waits for the release and the user's
    yes. The user approved the R202 German supervocalic text on 2026-11-25, so no German text
    awaits review.
 
