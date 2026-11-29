@@ -65,7 +65,9 @@ version "5" (protocol "2", six reference models): gpt-oss 0.500 (0.461-0.540), S
 (0.398-0.469), Haiku 0.251, Mistral Small 0.230, luna 0.197, gemma4 0.082. gpt-oss leads although
 173 of its 564 answers are cut off at 32000 tokens. Codex (`gpt-6.1-sol` on the ChatGPT plan,
 off protocol, graded with `score` on frozen/v1) leads on single hard, the length ladder and
-chronogram, and trails gpt-oss on lipograms and vigilance.
+chronogram, and trails gpt-oss on lipograms and vigilance. In German (all five `-de` suites
+pass the criterion; no German set, R194) the order changes: Sonnet 0.543, Haiku 0.391, gpt-oss
+0.375 (185 of 528 answers cut off), luna 0.210, Mistral Small 0.110, gemma4 0.094.
 
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,

@@ -2216,8 +2216,27 @@ constraints-hard `afd1db04c853f953`, lipograms `0bab44cd33719d35`, lipograms-len
 
 gpt-oss truncates 173 of its 564 English answers (length ladder 62 of 108) and still leads.
 Haiku truncates 29 of 108 on the length ladder and Mistral Small 12; the others hardly at all.
-On the German runs of the other five, the criterion admits all five `-de` suites. gpt-oss's
-German runs were still going when the set was chosen. No German set is written (R194).
+gpt-oss's German runs finished after the set was chosen (2026-11-29). On the German runs of all
+six models, the criterion admits all five `-de` suites (chronogram-de `71293b9914cfd371`,
+constraints-hard-de `0b1e834a12897e9b`, lipograms-de `48487a787a23c5ce`, lipograms-length-de
+`b7bf14b2aa118b3f`, vigilance-de `e5d0a02b314cf796`). No German set is written (R194). The
+order changes in German. Unweighted five-suite means of strict pass@1 (not a headline):
+
+| Model | Single, hard | Lipograms | Length ladder | Vigilance | Chronogram | Mean |
+|---|---|---|---|---|---|---|
+| Sonnet 5.5 | 0.844 | 0.333 | 0.259 | 0.611 | 0.667 | 0.543 |
+| Haiku 5.5 | 0.667 | 0.278 | 0.139 | 0.528 | 0.343 | 0.391 |
+| gpt-oss 20b | 0.531 | 0.296 | 0.241 | 0.537 | 0.269 | 0.375 |
+| gpt-6-luna | 0.615 | 0.019 | 0.037 | 0.370 | 0.009 | 0.210 |
+| Mistral Small 4 | 0.385 | 0.019 | 0.009 | 0.139 | 0 | 0.110 |
+| gemma4 e4b | 0.292 | 0.019 | 0 | 0.157 | 0 | 0.094 |
+
+gpt-oss truncates more in German: 185 of 528 answers, against 173 of 564 in English. Its
+lipograms-de loses 45 of 108 answers to the cap, and lipograms-length-de 69.
+In English, gpt-oss passes 78% of the lipograms and 89% of the vigilance answers it finishes;
+no other model passes more than 36% of either. Its median output there is about 26,000 tokens
+per answer, against Sonnet's 3,900. A reading, not a ruling: its lead goes with how much it
+spends on an answer, and in German more of that spending hits the cap.
 
 The frozen set (D19) was also answered through Codex on the user's ChatGPT plan: `gpt-6.1-sol` at
 effort high, shell tool disabled, read-only sandbox, empty working directory (all 1092 units, no
