@@ -2239,6 +2239,17 @@ no other model passes more than 36% of either. Its median output there is about 
 per answer, against Sonnet's 3,900. A reading, not a ruling: its lead goes with how much it
 spends on an answer, and in German more of that spending hits the cap.
 
+**Diagnostic, Sonnet at effort `max` (2026-12-01, off protocol).** The bench's scale stops at
+`high`, so the frozen set's English seed 1 lipograms and vigilance prompts (72) were sent outside
+the bench (`runs/sonnet-max-frozen.py`, git-ignored): the bench's own request with
+`output_config.effort` `max` and the same 32000-token budget, graded with `score` (R204), about
+$20.50 at the table's price. Strict pass@1 on the same instances, Sonnet `high` / Sonnet `max` /
+gpt-oss: lipograms 0.139 / 0.472 / 0.583, vigilance 0.306 / 0.250 / 0.583. At `max` the median
+answer used the whole budget: 19 of 36 lipograms and 27 of 36 vigilance answers hit the cap and
+all of them fail, while every answer that finished passes (17 of 17, 9 of 9). Letter avoidance
+rises with what the model spends on an answer; at 32000 tokens Sonnet at `max` runs out on most
+answers, so the budget, not the effort, binds vigilance.
+
 The frozen set (D19) was also answered through Codex on the user's ChatGPT plan: `gpt-6.1-sol` at
 effort high, shell tool disabled, read-only sandbox, empty working directory (all 1092 units, no
 tool calls). The answers were graded with `score`. They are off protocol (R204) and never
