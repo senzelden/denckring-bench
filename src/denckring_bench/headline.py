@@ -83,7 +83,7 @@ class HeadlineSet(BaseModel):
     #: The models whose pooled runs the criterion chose the suites on.
     reference_models: tuple[str, ...]
     #: The run protocol a model's runs of every headline suite must comply with (R161); versions
-    #: before "3" have none.
+    #: English versions before "3" have none; every other language's versions name one (R205).
     protocol: str | None = None
 
     @property

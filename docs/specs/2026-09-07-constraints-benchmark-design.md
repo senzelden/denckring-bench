@@ -2219,7 +2219,7 @@ Haiku truncates 29 of 108 on the length ladder and Mistral Small 12; the others 
 gpt-oss's German runs finished after the set was chosen (2026-11-29). On the German runs of all
 six models, the criterion admits all five `-de` suites (chronogram-de `71293b9914cfd371`,
 constraints-hard-de `0b1e834a12897e9b`, lipograms-de `48487a787a23c5ce`, lipograms-length-de
-`b7bf14b2aa118b3f`, vigilance-de `e5d0a02b314cf796`). No German set is written (R194). The
+`b7bf14b2aa118b3f`, vigilance-de `e5d0a02b314cf796`). No German set is written (R194; D20, R205, writes it). The
 order changes in German. Unweighted five-suite means of strict pass@1 (not a headline):
 
 | Model | Single, hard | Lipograms | Length ladder | Vigilance | Chronogram | Mean |
@@ -2553,9 +2553,10 @@ The user chose this design on 2026-12-01: each language has its own set file and
 **Each language has its own headline set (R205).** English stays in `data/headline.toml`, and its
 versions continue at "5". German is `data/headline.de.toml`, and its versions start at "1".
 `headline.HEADLINE_VERSIONS` names the current version of each (`{"en": "5", "de": "1"}`), and
-`headline.load_sets()` reads them. Every non-English version names a protocol. `report` prints a
-language's headline for a model that has runs in that language, as `headline v<N>` for English
-and `headline-<lang> v<N>` for the others (`headline-de v1`). Each pooled line is judged under
+`headline.load_sets()` reads them. Every non-English version names a protocol. `report` prints the
+English `headline v<N>` line for every model (a model with only German runs gets `headline v5:
+none (missing: ...)`), and a `headline-<lang> v<N>` line (`headline-de v1`) only for a model with
+a pooled suite in that language. Each pooled line is judged under
 its own language's set and that set's protocol. R194 stands: no set mixes languages, and the two
 languages are never averaged together. A new German set is a new version of `headline.de.toml`,
 chosen by `--criterion`, appended to `HISTORY_DE` in `tests/test_headline.py`, and never edited.

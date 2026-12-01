@@ -93,10 +93,10 @@ by a bench whose plan still mints it.
 The headline set (spec D13, R156-R158) is `src/denckring_bench/data/headline.toml`, chosen by
 `denckring-bench report --criterion` and never by hand, recording each suite's fingerprint as
 `--criterion` printed it (a model's result counts only under it). A new set is a new version
-(bump `headline.HEADLINE_VERSION` and append to `tests/test_headline.py`'s `HISTORY`); never
+(bump `headline.HEADLINE_VERSIONS["en"]` and append to `tests/test_headline.py`'s `HISTORY`); never
 edit a version's suites. German has its own set, `src/denckring_bench/data/headline.de.toml`
 (spec D20, R205), versions from "1", with `headline.HEADLINE_VERSIONS` (`{"en": "5", "de": "1"}`)
-naming each language's current one: a new German set bumps its entry and appends to
+naming each language's current one: a new German set bumps `HEADLINE_VERSIONS["de"]` and appends to
 `tests/test_headline.py`'s `HISTORY_DE`. `report` prints `headline-de v<N>`, and each pooled line
 is judged under its own language's set and protocol.
 
