@@ -2350,7 +2350,7 @@ history. Its constants hold the German lexicon's SHA-256, so new German word dat
 has its own fingerprint. `report` labels a non-English run with the language as a suffix
 (`lipograms-de`). English labels are unchanged, and the two languages never pool. A headline set
 is in one language. A German headline is a later version chosen by `--criterion` on German power
-runs. No German headline set is written by this section.
+runs. No German headline set is written by this section. (D20, R205, writes it.)
 
 **What German refuses (R195).** `run --lang de` with `--suite transforms`, `turns` or
 `positions`, or with `--compose`, refuses before any call, saying the suite has no German
@@ -2544,6 +2544,33 @@ answer is recorded as an error. The output is one ordinary result file per seed,
 `report` reads. Its backend is `answers` and its manifest records the answers file's SHA-256.
 Such a result is always off-protocol: the bench did not make the calls, so it never counts
 toward a headline.
+
+### D20. Headline sets per language (added 2026-12-01; R205)
+
+The user chose this design on 2026-12-01: each language has its own set file and its own versions.
+
+**Each language has its own headline set (R205).** English stays in `data/headline.toml`, and its
+versions continue at "5". German is `data/headline.de.toml`, and its versions start at "1".
+`headline.HEADLINE_VERSIONS` names the current version of each (`{"en": "5", "de": "1"}`), and
+`headline.load_sets()` reads them. Every non-English version names a protocol. `report` prints a
+language's headline for a model that has runs in that language, as `headline v<N>` for English
+and `headline-<lang> v<N>` for the others (`headline-de v1`). Each pooled line is judged under
+its own language's set and that set's protocol. R194 stands: no set mixes languages, and the two
+languages are never averaged together. A new German set is a new version of `headline.de.toml`,
+chosen by `--criterion`, appended to `HISTORY_DE` in `tests/test_headline.py`, and never edited.
+
+**Validation, German headline "1" (2026-12-01).** The set is German version "1", protocol "2",
+with the five `-de` suites, each at the fingerprint `--criterion` printed on the protocol 2
+matrix (the fingerprints are in the D17 section "Validation, protocol 2 matrix and headline 5",
+with the per-suite table, and in `headline.de.toml`). The reference models are Haiku 5.5, Sonnet
+5.5, gemma4 e4b, gpt-6-luna, gpt-oss 20b and Mistral Small 4, at `high`, seeds 1-3. No new run
+was paid for: `report` read the existing runs under the new code. The German means are those of
+the D17 table, with the intervals `report` prints: Sonnet 0.543 (0.504-0.581), Haiku 0.391
+(0.353-0.430), gpt-oss 0.375 (0.335-0.416), luna 0.210 (0.181-0.239), Mistral Small 0.110
+(0.087-0.135), gemma4 0.094 (0.070-0.118). The same six models' English headline "5" is
+unchanged: gpt-oss 0.500, Sonnet 0.434, Haiku 0.251, Mistral Small 0.230, luna 0.197, gemma4
+0.082. The order differs by language, as D17 already recorded, so the two numbers are never
+combined.
 
 ## Risks, stated rather than discovered later
 

@@ -90,7 +90,9 @@ extraction-failure rate that also counts them: it says how much of a strict scor
 provider's classifier. The headline (R156) is the equal-weight mean of strict pass@1 over the
 versioned suites in `src/denckring_bench/data/headline.toml`, with a bootstrap interval, printed
 only for a model with a result for every one of them under the definition recorded there; until a
-set is chosen `report` says so.
+set is chosen `report` says so. German has its own set, `headline.de.toml` (R205): for a model
+with German runs `report` adds a `headline-de v1: ...` line beside `headline v5: ...`. Each line
+is judged under its own language's set and protocol, and the two are never averaged.
 
 A live run calls the Anthropic API once per instance, once per turn in a turns conversation
 (`ANTHROPIC_API_KEY`, via direnv), streaming
@@ -300,8 +302,8 @@ hold no numeral. Transforms, turns, positions and `--compose 2` or `3` have no G
 are refused before any call. At medium and hard the German pool also leaves out charade,
 pangrammatic_window, snowball and reverse_snowball, because the bench has no German witness for
 those settings. A German result is labelled with the language (`lipograms-de`,
-`constraints-hard-de`) and never pools with an English one. A headline set is in one language,
-and no German headline has been chosen yet.
+`constraints-hard-de`) and never pools with an English one. A headline set is in one language;
+German headline "1" is `headline.de.toml`, and `report` prints it as `headline-de v1`.
 
 ```bash
 uv run denckring-bench run --fake --seed 1 --lang de --suite lipograms   # offline, in German

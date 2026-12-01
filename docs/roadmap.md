@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-11-28.** Living document: update it when an item lands or a decision is
+**Status as of 2026-12-01.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -66,7 +66,8 @@ version "5" (protocol "2", six reference models): gpt-oss 0.500 (0.461-0.540), S
 173 of its 564 answers are cut off at 32000 tokens. Codex (`gpt-6.1-sol` on the ChatGPT plan,
 off protocol, graded with `score` on frozen/v1) leads on single hard, the length ladder and
 chronogram, and trails gpt-oss on lipograms and vigilance. In German (all five `-de` suites
-pass the criterion; no German set, R194) the order changes: Sonnet 0.543, Haiku 0.391, gpt-oss
+pass the criterion; German headline "1", D20 and R205, records them) the order changes:
+Sonnet 0.543, Haiku 0.391, gpt-oss
 0.375 (185 of 528 answers cut off), luna 0.210, Mistral Small 0.110, gemma4 0.094.
 
 Findings worth carrying forward, all on one seed and so provisional:
@@ -130,7 +131,8 @@ Findings worth carrying forward, all on one seed and so provisional:
    Harness integration (Inspect AI) comes after the first release: `score` covers outside
    harnesses. The bench version is part of every suite fingerprint, so 0.1.0 results do not pool
    with 0.0.0 ones (R202 had moved every fingerprint already). The protocol 2 matrix is done and
-   gives headline "5" (2026-11-28; English only, R194). Open: a German headline set, Gemini and
+   gives headline "5" (2026-11-28; English only, R194); German headline "1" (2026-12-01, D20,
+   R205) is recorded. Open: Gemini and
    Mistral Large (left out on cost), Kolibri (waits for Ollama support), making the repository
    public. Hugging Face publishing waits for the release and the user's
    yes. The user approved the R202 German supervocalic text on 2026-11-25, so no German text
