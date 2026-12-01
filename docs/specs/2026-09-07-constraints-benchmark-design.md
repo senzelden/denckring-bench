@@ -2406,7 +2406,8 @@ Those English runs were made at Ollama's default level, `medium` (protocol 1), s
 languages are not compared at one level for gpt-oss; gemma4 has a single thinking level, and
 its German scores are close to its English ones (constraints-hard 0.375 against 0.318,
 vigilance 0.093 against 0.028, 0 on the other three in both). No German headline set is
-recorded until the fluent review of the German text.
+recorded until the fluent review of the German text. (The review was done on 2026-11-01; D20,
+R205, records the set.)
 
 **gpt-oss in German at `medium` (2026-10-21).** One seed (1), the same five suites, from bench
 733885c, clean, `--reasoning medium` (`runs/power-local-de-medium.sh`, outputs
