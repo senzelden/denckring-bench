@@ -2219,8 +2219,9 @@ Haiku truncates 29 of 108 on the length ladder and Mistral Small 12; the others 
 gpt-oss's German runs finished after the set was chosen (2026-11-29). On the German runs of all
 six models, the criterion admits all five `-de` suites (chronogram-de `71293b9914cfd371`,
 constraints-hard-de `0b1e834a12897e9b`, lipograms-de `48487a787a23c5ce`, lipograms-length-de
-`b7bf14b2aa118b3f`, vigilance-de `e5d0a02b314cf796`). No German set is written (R194; D20, R205, writes it). The
-order changes in German. Unweighted five-suite means of strict pass@1 (not a headline):
+`b7bf14b2aa118b3f`, vigilance-de `e5d0a02b314cf796`). No German set is written here (R194; D20,
+R205, writes it). The order changes in German. Unweighted five-suite means of strict pass@1 (not a
+headline):
 
 | Model | Single, hard | Lipograms | Length ladder | Vigilance | Chronogram | Mean |
 |---|---|---|---|---|---|---|
