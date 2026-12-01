@@ -1235,9 +1235,10 @@ def _pooled_line(pooled: PooledSuite, protocol_version: str, accounting: str = "
 
 def _headline_line(scored: headline.Headline | None) -> str:
     """A model's headline (spec D13, R156), printed after its profile; `None` before a set is
-    chosen (R158)."""
+    chosen (R158). Another language's headline is named `headline-<lang>` (R205)."""
     if scored is None:
         return "headline: not yet chosen (spec D13, R158)"
+    name = headline.title(scored.lang)
     if scored.mean is None:
         why = [
             f"{kind}: {', '.join(labels)}"
@@ -1248,10 +1249,10 @@ def _headline_line(scored: headline.Headline | None) -> str:
             )
             if labels
         ]
-        return f"headline v{scored.version}: none ({'; '.join(why)})"
+        return f"{name} v{scored.version}: none ({'; '.join(why)})"
     mark = " provisional" if scored.provisional else ""
     return (
-        f"headline v{scored.version}{mark}: {_pct(scored.mean)} "
+        f"{name} v{scored.version}{mark}: {_pct(scored.mean)} "
         f"({_pct(scored.low)}-{_pct(scored.high)})"
     )
 
@@ -1301,19 +1302,30 @@ def _compare_line(a: str, b: str, c: compare.SuiteComparison) -> str:
     return line
 
 
+def _langs_of(subject: str, pooled: list[PooledSuite]) -> set[str]:
+    """The languages `subject` has at least one pooled suite in (`pooling.label_lang`)."""
+    return {pooling.label_lang(s.label) for s in pooled if s.subject == subject}
+
+
 def _compare_lines(
-    a: str, b: str, pooled: list[PooledSuite], chosen: headline.HeadlineSet
+    a: str, b: str, pooled: list[PooledSuite], sets: dict[str, headline.HeadlineSet]
 ) -> list[str]:
-    """`a` against `b` per suite they share, then on the headline (spec D16, R179)."""
+    """`a` against `b` per suite they share, then on the English headline, then on each other
+    language's chosen headline both have a suite in (spec D16, R179; R205)."""
     comparisons = compare.compare(a, b, pooled)
     lines = [_compare_line(a, b, c) for c in comparisons]
-    if not chosen.suites:
-        lines.append(f"compare {a} - {b} headline: not yet chosen (spec D13, R158)")
-    elif gaps := compare.headline_gaps(comparisons, chosen):
-        why = "; ".join(f"{kind}: {', '.join(labels)}" for kind, labels in gaps.items())
-        lines.append(f"compare {a} - {b} headline v{chosen.version}: none ({why})")
-    elif (head := compare.headline_difference(comparisons, chosen)) is not None:
-        lines.append(_compare_line(a, b, head))
+    shared = _langs_of(a, pooled) & _langs_of(b, pooled)
+    for lang, chosen in sets.items():
+        if lang != "en" and (not chosen.suites or lang not in shared):
+            continue
+        name = headline.title(lang)
+        if not chosen.suites:
+            lines.append(f"compare {a} - {b} {name}: not yet chosen (spec D13, R158)")
+        elif gaps := compare.headline_gaps(comparisons, chosen):
+            why = "; ".join(f"{kind}: {', '.join(labels)}" for kind, labels in gaps.items())
+            lines.append(f"compare {a} - {b} {name} v{chosen.version}: none ({why})")
+        elif (head := compare.headline_difference(comparisons, chosen)) is not None:
+            lines.append(_compare_line(a, b, head))
     return lines
 
 
@@ -1381,10 +1393,15 @@ def report(
         (r.manifest.model_id, level_of(r.manifest), pooling.suite_label(r.manifest)): r.manifest
         for r in results
     }
-    chosen = headline.load_set()
-    # A pooled line is judged under the protocol its headline is (R161): the set's, else the
-    # newest.
-    judged_under = chosen.protocol or PROTOCOL_VERSION
+    sets = headline.load_sets()
+    chosen = sets["en"]
+
+    def judged_under(label: str) -> str:
+        # A pooled line is judged under the protocol its headline is (R161): that of its own
+        # language's set (R205), else the newest.
+        own_set = sets.get(pooling.label_lang(label))
+        return (own_set.protocol if own_set is not None else None) or PROTOCOL_VERSION
+
     subjects = list(dict.fromkeys(suite.subject for suite in pooled))
     paired: tuple[str, str] | None = None
     if compare_subjects is not None:
@@ -1400,6 +1417,13 @@ def report(
     table = prices.load()
     costs: dict[tuple[str, ReasoningLevel | None, str], float | None] = {}
     scored = {s: headline.headline(s, pooled, chosen) for s in subjects} if chosen.suites else {}
+    # Another language's headline, for each subject with a suite in that language (R205).
+    scored_other = {
+        (s, lang): headline.headline(s, pooled, other)
+        for s in subjects
+        for lang, other in sets.items()
+        if lang != "en" and other.suites and lang in _langs_of(s, pooled)
+    }
     for subject in subjects:
         typer.echo(f"model={subject}")
         own = [suite for suite in pooled if suite.subject == subject]
@@ -1407,11 +1431,18 @@ def report(
             key = (suite.model_id, suite.level, suite.label)
             suite_cost = _group_cost([r for r in results if _key_of(r) == key], table)
             costs[key] = suite_cost
-            typer.echo(_pooled_line(suite, judged_under, _accounting(suite, suite_cost, table)))
+            typer.echo(
+                _pooled_line(
+                    suite, judged_under(suite.label), _accounting(suite, suite_cost, table)
+                )
+            )
             _suite_summary(manifests[key], suite.aggregates)
         for line in _not_run_lines(own):
             typer.echo(line)
         typer.echo(_headline_line(scored.get(subject)))
+        for lang in sets:
+            if (subject, lang) in scored_other:
+                typer.echo(_headline_line(scored_other[(subject, lang)]))
         typer.echo(
             _model_line([r for r in results if _subject_of(r) == subject], own, costs, table)
         )
@@ -1419,7 +1450,7 @@ def report(
         for line in _criterion_lines(pooled):
             typer.echo(line)
     if paired is not None:
-        for line in _compare_lines(*paired, pooled, chosen):
+        for line in _compare_lines(*paired, pooled, sets):
             typer.echo(line)
     if out is not None:
         data = {
@@ -1433,7 +1464,15 @@ def report(
             ],
             "prices_version": table.version,
             "headline_set": chosen.model_dump(mode="json"),
-            "headlines": [h.model_dump(mode="json") for h in scored.values()],
+            "headline_sets": {lang: s.model_dump(mode="json") for lang, s in sets.items()},
+            # Every printed headline, in print order, each with its language (R205).
+            "headlines": [
+                h.model_dump(mode="json")
+                for subject in subjects
+                for h in [scored.get(subject)]
+                + [scored_other.get((subject, lang)) for lang in sets]
+                if h is not None
+            ],
         }
         out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         typer.echo(f"wrote {out}")

@@ -16,6 +16,10 @@ The set is chosen by `criterion` on the reference models' pooled runs at reasoni
 models' 95% Wilson intervals do not overlap; a label whose models ran different definitions is
 not judged. Transforms keep their own headline and never enter this one (R155):
 `never_headline`. A new set is a new version; a version's suites never change (R158).
+
+Each language has its own set, in suites of that language only (R194): English's is
+`data/headline.toml`, another language's `data/headline.<lang>.toml`, with versions of its own,
+each naming a protocol (R205).
 """
 
 import re
@@ -26,13 +30,19 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from denckring_bench import exclusions
 from denckring_bench.pooling import SUITE_LABELS, PooledSuite, label_lang
+from denckring_bench.prompts import PROMPT_LANGS
 from denckring_bench.protocol import PROTOCOL_VERSION, versions
 from denckring_bench.reasoning import Level
 from denckring_bench.stats import bootstrap_mean_interval
 from denckring_bench.templates import MalformedTemplateFile, data_dir
 
-#: The shipped set's version (`data/headline.toml`); a test pins it and each version's suites.
-HEADLINE_VERSION = "5"
+#: Each language's shipped set version (`data/headline.toml` for English,
+#: `data/headline.<lang>.toml` for another); a test pins each and each version's suites. A
+#: language's versions are its own (German's start at "1", R205).
+HEADLINE_VERSIONS: dict[str, str] = {"en": "5", "de": "1"}
+
+#: The shipped English set's version.
+HEADLINE_VERSION = HEADLINE_VERSIONS["en"]
 
 #: The version before any set is chosen: it has no suites and scores nobody (R158).
 UNCHOSEN = "0"
@@ -76,29 +86,38 @@ class HeadlineSet(BaseModel):
     #: before "3" have none.
     protocol: str | None = None
 
+    @property
+    def lang(self) -> str:
+        """The language of the set's suites (`pooling.label_lang`); version "0", with none,
+        is English's."""
+        return next((label_lang(label) for label in self.suites), "en")
+
     @model_validator(mode="after")
     def _a_chosen_set(self) -> "HeadlineSet":
         if self.version == UNCHOSEN:
             if self.suites or self.reference_models:
                 raise ValueError(f'version "{UNCHOSEN}" has no suites and no reference models')
             return self
-        if int(self.version) >= 3 and self.protocol not in versions():
+        if not self.suites:
+            raise ValueError(f'only version "{UNCHOSEN}" has no suites')
+        langs = sorted({label_lang(label) for label in self.suites})
+        if len(langs) > 1:
+            # Spec D18, R194: a headline averages suites of one language.
+            raise ValueError(f"a set is in one language, not {', '.join(langs)} (R194)")
+        # English history: its versions before "3" had no protocol (R161). Every other
+        # language's versions name one (R205).
+        bound = self.lang != "en" or int(self.version) >= 3
+        if bound and self.protocol not in versions():
             raise ValueError(
                 f'version "{self.version}" names a protocol of {", ".join(versions())} (R161)'
             )
-        if int(self.version) < 3 and self.protocol is not None:
+        if not bound and self.protocol is not None:
             raise ValueError("versions before 3 have no protocol")
-        if not self.suites:
-            raise ValueError(f'only version "{UNCHOSEN}" has no suites')
         if len(set(self.reference_models)) < 2:
             raise ValueError("a chosen set names at least two reference models (R157)")
         unknown = [label for label in self.suites if label not in SUITE_LABELS]
         if unknown:
             raise ValueError(f"{', '.join(unknown)}: not a suite label")
-        langs = sorted({label_lang(label) for label in self.suites})
-        if len(langs) > 1:
-            # Spec D18, R194: a headline averages suites of one language.
-            raise ValueError(f"a set is in one language, not {', '.join(langs)} (R194)")
         excluded = [label for label in self.suites if never_headline(label)]
         if excluded:
             raise ValueError(f"{', '.join(excluded)}: {NEVER_HEADLINE_REASON}")
@@ -112,13 +131,40 @@ class HeadlineSet(BaseModel):
         return self
 
 
-def load_set() -> HeadlineSet:
-    """The shipped headline set, read from `data/headline.toml`."""
-    text = data_dir().joinpath("headline.toml").read_text(encoding="utf-8")
+def _file_name(lang: str) -> str:
+    """The file holding `lang`'s headline set: `headline.toml` for English (spec D13),
+    `headline.<lang>.toml` for another (R205)."""
+    return "headline.toml" if lang == "en" else f"headline.{lang}.toml"
+
+
+def load_set(lang: str = "en") -> HeadlineSet:
+    """`lang`'s shipped headline set, read from its file (`_file_name`). A file whose suites are
+    in another language is refused (R194, R205)."""
+    name = _file_name(lang)
+    text = data_dir().joinpath(name).read_text(encoding="utf-8")
     try:
-        return HeadlineSet.model_validate(tomllib.loads(text))
+        chosen = HeadlineSet.model_validate(tomllib.loads(text))
     except ValueError as error:
-        raise MalformedTemplateFile(f"headline.toml: {error}") from error
+        raise MalformedTemplateFile(f"{name}: {error}") from error
+    if chosen.suites and chosen.lang != lang:
+        raise MalformedTemplateFile(f"{name}: its suites are in {chosen.lang}, not {lang} (R205)")
+    return chosen
+
+
+def load_sets() -> dict[str, HeadlineSet]:
+    """Every shipped headline set keyed by language, English first, then each prompt language
+    (`prompts.PROMPT_LANGS`) whose file ships (R205)."""
+    sets = {"en": load_set()}
+    for lang in PROMPT_LANGS:
+        if lang != "en" and data_dir().joinpath(_file_name(lang)).is_file():
+            sets[lang] = load_set(lang)
+    return sets
+
+
+def title(lang: str) -> str:
+    """How a line names `lang`'s headline: `headline` for English, `headline-<lang>` for another
+    (R205)."""
+    return "headline" if lang == "en" else f"headline-{lang}"
 
 
 class Headline(BaseModel):
@@ -128,6 +174,8 @@ class Headline(BaseModel):
 
     #: The model and reasoning level (`PooledSuite.subject`, R177).
     subject: str
+    #: The set's language (`HeadlineSet.lang`, R205).
+    lang: str
     version: str
     provisional: bool
     #: The equal-weight mean of the set's suites' strict pass@1 and its bootstrap interval;
@@ -179,6 +227,7 @@ def headline(subject: str, pooled: list[PooledSuite], chosen: HeadlineSet) -> He
             low, high = interval
     return Headline(
         subject=subject,
+        lang=chosen.lang,
         version=chosen.version,
         provisional=chosen.provisional,
         mean=mean,

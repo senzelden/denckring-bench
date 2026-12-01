@@ -319,7 +319,7 @@ def test_report_compare_prints_one_line_per_suite_and_the_headline(
     chosen = HeadlineSet(
         version="1", provisional=True, suites={"vigilance": vigilance}, reference_models=("a", "b")
     )
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": chosen})
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a@high", "b@high"])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()
@@ -369,7 +369,7 @@ def test_report_compare_says_why_there_is_no_headline_difference(
 ) -> None:
     paths = [_fake_path(tmp_path, 1, m, "--suite", "vigilance") for m in ("a", "b")]
     monkeypatch.setattr(
-        "denckring_bench.cli.headline.load_set", lambda: _set("vigilance", "chronogram")
+        "denckring_bench.cli.headline.load_sets", lambda: {"en": _set("vigilance", "chronogram")}
     )
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
     assert out.exit_code == 0, out.output
@@ -393,7 +393,7 @@ def test_report_compare_names_the_subject_off_protocol(
         reference_models=("a", "b"),
         protocol="1",
     )
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": chosen})
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()

@@ -12,10 +12,12 @@ from typer.testing import CliRunner
 from denckring_bench.cli import app
 from denckring_bench.headline import (
     HEADLINE_VERSION,
+    HEADLINE_VERSIONS,
     HeadlineSet,
     criterion,
     headline,
     load_set,
+    load_sets,
     not_at_criterion_level,
     unjudged,
     without_criterion_level,
@@ -26,6 +28,7 @@ from denckring_bench.pooling import PooledSuite, pool
 from denckring_bench.protocol import versions
 from denckring_bench.reasoning import Level
 from denckring_bench.stats import bootstrap_mean_interval, wilson_interval
+from denckring_bench.templates import MalformedTemplateFile, data_dir
 from denckring_bench.upstream import BenchSource
 
 #: Every headline version's set as it was chosen: a new set is a new version, and a version's
@@ -103,6 +106,34 @@ HISTORY: dict[str, dict[str, Any]] = {
         ],
     },
 }
+
+#: Every German headline version's set as it was chosen (R205): German's versions are its own,
+#: from "1", and each names a protocol. Append; never rewrite.
+HISTORY_DE: dict[str, dict[str, Any]] = {
+    "1": {
+        "version": "1",
+        "provisional": False,
+        "protocol": "2",
+        "suites": {
+            "chronogram-de": "71293b9914cfd371",
+            "constraints-hard-de": "0b1e834a12897e9b",
+            "lipograms-de": "48487a787a23c5ce",
+            "lipograms-length-de": "b7bf14b2aa118b3f",
+            "vigilance-de": "e5d0a02b314cf796",
+        },
+        "reference_models": [
+            "claude-haiku-5-5",
+            "claude-sonnet-5-5",
+            "gemma4:e4b-it-q4_K_M",
+            "gpt-6-luna",
+            "gpt-oss:20b",
+            "mistral-small-2603",
+        ],
+    },
+}
+
+#: Each language's recorded history (R205).
+HISTORIES = {"en": HISTORY, "de": HISTORY_DE}
 
 #: Version "0": chosen nothing, so `report` scores nobody.
 UNCHOSEN_SET = HeadlineSet.model_validate(HISTORY["0"])
@@ -412,7 +443,7 @@ def _fake_path(
 def test_report_says_the_headline_is_not_yet_chosen(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: UNCHOSEN_SET)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": UNCHOSEN_SET})
     paths = [_fake_path(tmp_path, s, "m", "--suite", "vigilance") for s in (1, 2)]
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
@@ -427,7 +458,7 @@ def test_report_prints_a_headline_after_each_models_profile(
     paths.append(_fake_path(tmp_path, 1, "c", "--suite", "turns"))
     [vigilance] = {s.fingerprint for s in pool([RunResult.load(p) for p in paths[:2]])}
     chosen = _set("vigilance", fp=vigilance)
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": chosen})
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()
@@ -443,7 +474,7 @@ def test_report_prints_a_headline_after_each_models_profile(
 def test_report_names_a_mismatched_headline_suite(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: _set("vigilance"))
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": _set("vigilance")})
     paths = [_fake_path(tmp_path, 1, "a", "--suite", "vigilance")]
     target = tmp_path / "pooled.json"
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
@@ -497,7 +528,7 @@ def test_report_writes_the_headline_beside_the_pooled_suites(tmp_path: Path) -> 
 def test_report_writes_no_headline_under_version_0(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: UNCHOSEN_SET)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": UNCHOSEN_SET})
     paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
     target = tmp_path / "pooled.json"
     out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
@@ -608,7 +639,7 @@ def test_report_judges_each_suite_under_the_sets_protocol_else_the_newest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, chosen: HeadlineSet | None, named: str
 ) -> None:  # R161: a set's named protocol (the shipped one's too); a set with none, the newest
     if chosen is not None:
-        monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+        monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": chosen})
     paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance")]
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert re.search(rf"^vigilance seeds=1 .* protocol {named}$", out.output, re.MULTILINE)
@@ -626,7 +657,7 @@ def test_report_names_an_off_protocol_headline_suite(
         reference_models=("a", "b"),
         protocol="1",
     )
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": chosen})
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
     assert "headline v3: none (off protocol: vigilance)" in out.output.splitlines()
@@ -741,10 +772,197 @@ def test_report_names_the_level_and_judges_the_v3_line_under_protocol_1(
     chosen = HeadlineSet.model_validate(
         {**HISTORY["3"], "suites": {"vigilance": pooled.fingerprint}}
     )
-    monkeypatch.setattr("denckring_bench.cli.headline.load_set", lambda: chosen)
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: {"en": chosen})
     out = CliRunner().invoke(app, ["report", *map(str, paths)])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()
     assert lines[0] == "model=gpt-oss:20b@medium"
     assert re.fullmatch(r"vigilance seeds=1,2 .* protocol 1", lines[1])
     assert re.fullmatch(r"headline v3: \d\.\d{3} \(\d\.\d{3}-\d\.\d{3}\)", lines[-2])
+
+
+# --- per-language sets (R205) ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("lang", sorted(HISTORIES))
+def test_each_shipped_set_is_its_languages_newest_recorded_version(lang: str) -> None:
+    chosen = load_set(lang)
+    assert chosen.version == HEADLINE_VERSIONS[lang] == max(HISTORIES[lang], key=int)
+    assert HeadlineSet.model_validate(HISTORIES[lang][chosen.version]) == chosen
+    assert chosen.lang == lang
+
+
+def test_the_english_version_is_the_english_entry() -> None:
+    assert HEADLINE_VERSIONS["en"] == HEADLINE_VERSION
+
+
+def test_load_sets_has_exactly_the_languages_whose_files_ship() -> None:
+    shipped = {"en"} | {
+        f.name.removeprefix("headline.").removesuffix(".toml")
+        for f in data_dir().iterdir()
+        if f.name.startswith("headline.") and f.name.endswith(".toml") and f.name != "headline.toml"
+    }
+    sets = load_sets()
+    assert list(sets)[0] == "en" and set(sets) == shipped == set(HEADLINE_VERSIONS)
+    assert all(load_set(lang) == chosen for lang, chosen in sets.items())
+
+
+def _data_with(tmp_path: Path, name: str, chosen: dict[str, Any]) -> Path:
+    """A data directory holding only `name`, `chosen` written as TOML."""
+    lines = [
+        f'version = "{chosen["version"]}"',
+        f"provisional = {str(chosen['provisional']).lower()}",
+        *([f'protocol = "{chosen["protocol"]}"'] if "protocol" in chosen else []),
+        f"reference_models = {json.dumps(list(chosen['reference_models']))}",
+        "[suites]",
+        *(f'{label} = "{fp}"' for label, fp in chosen["suites"].items()),
+    ]
+    (tmp_path / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return tmp_path
+
+
+def test_a_language_file_holding_another_languages_suites_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A valid English set (version "5" names a protocol), shipped as German's file.
+    english = {**HISTORY_DE["1"], "version": "5", "suites": {"vigilance": FP}}
+    monkeypatch.setattr(
+        "denckring_bench.headline.data_dir",
+        lambda: _data_with(tmp_path, "headline.de.toml", english),
+    )
+    with pytest.raises(MalformedTemplateFile, match=r"headline\.de\.toml: .* in en, not de"):
+        load_set("de")
+    german = {**HISTORY_DE["1"], "suites": {"vigilance-de": FP}}
+    _data_with(tmp_path, "headline.toml", german)
+    with pytest.raises(MalformedTemplateFile, match=r"headline\.toml: .* in de, not en"):
+        load_set()
+
+
+def test_every_chosen_german_version_names_a_protocol() -> None:
+    unbound = {k: v for k, v in HISTORY_DE["1"].items() if k != "protocol"}
+    with pytest.raises(ValueError, match="protocol"):
+        HeadlineSet.model_validate(unbound)
+    with pytest.raises(ValueError, match="protocol"):
+        HeadlineSet.model_validate({**HISTORY_DE["1"], "protocol": "9"})
+    for version in ("1", "2", "4"):
+        assert HeadlineSet.model_validate({**HISTORY_DE["1"], "version": version}).protocol == "2"
+
+
+def test_english_versions_before_3_still_have_no_protocol() -> None:
+    for version in ("1", "2"):
+        with pytest.raises(ValueError, match="no protocol"):
+            HeadlineSet.model_validate({**HISTORY[version], "protocol": "2"})
+
+
+def _german_set(*suites: PooledSuite, protocol: str = "2") -> HeadlineSet:
+    return HeadlineSet(
+        version="1",
+        provisional=False,
+        suites={s.label: s.fingerprint for s in suites},
+        reference_models=("a", "b"),
+        protocol=protocol,
+    )
+
+
+def test_report_prints_the_german_headline_for_a_subject_with_german_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    german = [_fake_path(tmp_path, 1, "a", "--suite", "vigilance", "--lang", "de")]
+    english = [_fake_path(tmp_path, 1, m, "--suite", "vigilance") for m in ("a", "e")]
+    [pooled] = pool([RunResult.load(p) for p in german])
+    assert pooled.label == "vigilance-de" and pooled.strict is not None
+    sets = {"en": load_set(), "de": _german_set(pooled)}
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: sets)
+    target = tmp_path / "pooled.json"
+    paths = [*german, *english]
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--out", str(target)])
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    a_lines = lines[: lines.index("model=e@high")]
+    e_lines = lines[lines.index("model=e@high") :]
+    # The English line first, as ever; then the German one, which names its language.
+    [english_head] = [i for i, line in enumerate(a_lines) if line.startswith("headline v")]
+    assert a_lines[english_head].startswith(f"headline v{HEADLINE_VERSION}: none (missing: ")
+    assert re.fullmatch(
+        rf"headline-de v1: {pooled.strict:.3f} \(\d\.\d{{3}}-\d\.\d{{3}}\)",
+        a_lines[english_head + 1],
+    )
+    # A subject with English runs only gets no German line.
+    assert any(line.startswith("headline v") for line in e_lines)
+    assert not any(line.startswith("headline-de") for line in e_lines)
+    data = json.loads(target.read_text(encoding="utf-8"))
+    assert {lang: HeadlineSet.model_validate(s) for lang, s in data["headline_sets"].items()} == (
+        sets
+    )
+    assert HeadlineSet.model_validate(data["headline_set"]) == sets["en"]
+    assert [(h["subject"], h["lang"]) for h in data["headlines"]] == [
+        ("a@high", "en"),
+        ("a@high", "de"),
+        ("e@high", "en"),
+    ]
+
+
+def test_report_judges_each_pooled_line_under_its_own_languages_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # R161, R205
+    paths = [
+        _fake_path(tmp_path, 1, "m", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "m", "--suite", "vigilance", "--lang", "de"),
+    ]
+    german = next(s for s in pool([RunResult.load(p) for p in paths]) if s.label.endswith("-de"))
+    sets = {"en": HeadlineSet.model_validate(HISTORY["4"]), "de": _german_set(german)}
+    assert sets["en"].protocol == "1"
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: sets)
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    assert out.exit_code == 0, out.output
+    assert re.search(r"^vigilance seeds=1 .* protocol 1$", out.output, re.MULTILINE)
+    assert re.search(r"^vigilance-de seeds=1 .* protocol 2$", out.output, re.MULTILINE)
+
+
+def test_a_language_without_a_set_is_judged_under_the_newest_protocol(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # R161, R205
+    paths = [_fake_path(tmp_path, 1, "m", "--suite", "vigilance", "--lang", "de")]
+    sets = {"en": HeadlineSet.model_validate(HISTORY["4"])}
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: sets)
+    out = CliRunner().invoke(app, ["report", *map(str, paths)])
+    assert out.exit_code == 0, out.output
+    assert re.search(r"^vigilance-de seeds=1 .* protocol 2$", out.output, re.MULTILINE)
+    assert "headline-de" not in out.output
+
+
+def test_report_compare_prints_the_german_headline_difference(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = [_fake_path(tmp_path, 1, m, "--suite", "vigilance", "--lang", "de") for m in ("a", "b")]
+    [fp] = {s.fingerprint for s in pool([RunResult.load(p) for p in paths])}
+    german = HeadlineSet.model_validate({**HISTORY_DE["1"], "suites": {"vigilance-de": fp}})
+    sets = {"en": load_set(), "de": german}
+    monkeypatch.setattr("denckring_bench.cli.headline.load_sets", lambda: sets)
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
+    assert out.exit_code == 0, out.output
+    lines = out.output.splitlines()
+    assert lines[-2].startswith(f"compare a@high - b@high headline v{HEADLINE_VERSION}: none (")
+    assert re.fullmatch(
+        r"compare a@high - b@high headline-de v1: shared=\d+ \(only A=0, only B=0\) "
+        r"A=\d\.\d{3} B=\d\.\d{3} difference=\+0\.000 \(\+0\.000\.\.\+0\.000\)",
+        lines[-1],
+    )
+
+
+def test_report_compare_prints_no_german_difference_unless_both_have_german_runs(
+    tmp_path: Path,
+) -> None:
+    paths = [
+        _fake_path(tmp_path, 1, "a", "--suite", "vigilance", "--lang", "de"),
+        _fake_path(tmp_path, 1, "a", "--suite", "vigilance"),
+        _fake_path(tmp_path, 1, "b", "--suite", "vigilance"),
+    ]
+    out = CliRunner().invoke(app, ["report", *map(str, paths), "--compare", "a", "b"])
+    assert out.exit_code == 0, out.output
+    assert out.output.splitlines()[-1].startswith(
+        f"compare a@high - b@high headline v{HEADLINE_VERSION}"
+    )
+    assert "compare a@high - b@high headline-de" not in out.output
+    # The shipped German set reaches report: a's German line is printed under it.
+    assert re.search(r"^headline-de v1: none \(", out.output, re.MULTILINE)

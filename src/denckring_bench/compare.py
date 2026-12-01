@@ -24,7 +24,7 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from denckring_bench.headline import HeadlineSet
+from denckring_bench.headline import HeadlineSet, title
 from denckring_bench.pooling import PooledSuite
 from denckring_bench.stats import (
     Pair,
@@ -182,7 +182,8 @@ def _off_protocol(c: SuiteComparison, version: str | None) -> list[str]:
 def headline_difference(
     comparisons: list[SuiteComparison], chosen: HeadlineSet
 ) -> SuiteComparison | None:
-    """The equal-weight mean of `chosen`'s suites' differences (`headline v<version>`), its
+    """The equal-weight mean of `chosen`'s suites' differences (`headline v<version>`, or
+    `headline-<lang> v<version>` for another language's set, R205), its
     interval from one two-stage bootstrap over every chosen suite at once (R179); `None` with
     no chosen suite or any `headline_gaps`. Its counts are the suites' sums; McNemar is not
     given."""
@@ -194,7 +195,7 @@ def headline_difference(
     if interval is None:
         raise ValueError("a headline suite with shared units has no paired cluster")
     return SuiteComparison(
-        label=f"headline v{chosen.version}",
+        label=f"{title(chosen.lang)} v{chosen.version}",
         shared=sum(c.shared for c in suites),
         only_a=sum(c.only_a for c in suites),
         only_b=sum(c.only_b for c in suites),
