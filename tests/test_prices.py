@@ -61,6 +61,13 @@ def test_every_api_model_of_the_protocol_2_matrix_is_priced(backend: str, model:
     assert prices.load().price(backend, model, date(2026, 11, 26)) is not None
 
 
+def test_gemini_3_1_flash_lite_is_priced_from_its_first_run() -> None:
+    # Added for the Inkling/Flash-Lite round of 2026-12-03; unpriced, a run prints `cost n/a`.
+    table = prices.load()
+    assert table.price("gemini", "gemini-3.1-flash-lite", date(2026, 12, 3)) is not None
+    assert table.price("gemini", "gemini-3.1-flash-lite", date(2026, 12, 2)) is None
+
+
 def test_lookup_takes_the_latest_entry_not_after_the_date() -> None:
     old, new = _price(), _price(since=date(2027, 1, 1), input=4.0)
     table = prices.PriceTable(version="9", price_entries=(old, new))

@@ -98,6 +98,17 @@ output = 12.0
 cache_read = 0.20
 source = "https://ai.google.dev/gemini-api/docs/pricing"
 
+# Standard tier, read 2026-12-03; 2.5 Flash-Lite is closed to new keys (404), so this is the
+# cheapest Gemini 3 the backend takes.
+[[price]]
+backend = "gemini"
+model = "gemini-3.1-flash-lite"
+since = 2026-12-03
+input = 0.25
+output = 1.50
+cache_read = 0.025
+source = "https://aistudio.google.com/docs/pricing"
+
 # Mistral: the page shows Large 4 at a sale price (input 0.68, cached 0.07, output 2.09); the
 # list price is entered, so cost is an upper bound while the sale runs.
 [[price]]
