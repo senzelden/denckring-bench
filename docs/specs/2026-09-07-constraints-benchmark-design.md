@@ -2586,6 +2586,46 @@ unchanged: gpt-oss 0.500, Sonnet 0.434, Haiku 0.251, Mistral Small 0.230, luna 0
 0.082. The order differs by language, as D17 already recorded, so the two numbers are never
 combined.
 
+**Validation, Gemini 3.1 Flash-Lite and Inkling 2 Mini (2026-12-03 to 2026-12-06).** Two more
+models under protocol 2, at `high`, seeds 1-3, the five headline suites in English and German.
+Every run is from bench `1b3ebf6`, which adds only the Flash-Lite price to `d13963c`'s code,
+with denckring 0.6.0. Each pools under headline "5" and German headline "1", at the fingerprints
+those sets record. Neither model is a reference model, and neither set changes.
+- `gemini-3.1-flash-lite` (paid, the user's yes; the user set a $20 cap and later approved the
+  German half beyond it): $22.68 by the price table, plus about $0.35 lost when the prepaid
+  credit ran out mid-batch. The user had asked for `gemini-2.5-flash-lite`, but the API answers
+  404 ("no longer available to new users") to a new key. The credit ran out on the German
+  batch's first pass, and five runs ended in HTTP 402. The batch script set them aside, and
+  they were rerun at the same commit after a top-up. Only 1 of 1092 answers was truncated, and 2
+  German answers were refused. Mean thinking per answer was 7,200-23,900 tokens, highest on the
+  chronogram.
+- `inkling-2-mini` (Thinking Machines, open weights, 26B MoE, IQ4_NL, local): Ollama 0.40.19,
+  which reports the model's thinking levels, so the run sends `think: "high"`. gemma4's and
+  gpt-oss's runs are from Ollama 0.24.0. Its median answer took 85-257 s, and the matrix took
+  57 hours of wall clock. 21 of 564 English and 22 of 528 German answers were truncated at 32000
+  tokens, most often on the length ladder. No answer was stopped by the server.
+
+Five English Flash-Lite runs recorded `bench_source.dirty: true` at the right commit. A sandboxed
+command was running beside the batch, and the sandbox's empty placeholder files made the tree
+look dirty. They were rescored (R185) on the clean tree: nothing moved, and the originals are
+kept (`runs/dirty-placeholders/`).
+
+Strict pass@1, pooled, English then German:
+
+| Model | Single, hard | Lipograms | Length ladder | Vigilance | Chronogram | Headline |
+|---|---|---|---|---|---|---|
+| Flash-Lite, "5" (en) | 0.909 | 0.991 | 0.787 | 0.944 | 0.898 | 0.906 (0.882-0.929) |
+| Inkling, "5" (en) | 0.917 | 0.926 | 0.852 | 0.815 | 0.907 | 0.883 (0.856-0.910) |
+| Flash-Lite, "1" (de) | 0.844 | 0.991 | 0.815 | 0.917 | 0.870 | 0.887 (0.859-0.913) |
+| Inkling, "1" (de) | 0.781 | 0.907 | 0.898 | 0.833 | 0.852 | 0.854 (0.824-0.884) |
+
+Both lead every earlier model by far: the best before were gpt-oss at 0.500 in English and
+Sonnet at 0.543 in German. A reading, not a ruling: the separating suites that chose the sets
+are near the ceiling for these two, so the headline is close to saturation for the newest small
+models (Roadmap workstream 4, "plan for saturation"). Sampled Flash-Lite lipogram answers were
+read by hand: they are short, plain sentences that really avoid the letters, not artifacts of
+extraction or checking.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a

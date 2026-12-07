@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-12-01.** Living document: update it when an item lands or a decision is
+**Status as of 2026-12-07.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -70,6 +70,13 @@ pass the criterion; German headline "1", D20 and R205, records them) the order c
 0.543, Haiku 0.391, gpt-oss 0.375 (185 of 528 answers cut off), luna 0.210, Mistral Small 0.110,
 gemma4 0.094.
 
+**Two more models (2026-12-03 to 2026-12-06, spec D20 "Validation, Gemini 3.1 Flash-Lite and
+Inkling 2 Mini").** Same protocol, suites and seeds, at bench `1b3ebf6`. Neither set changes and
+neither model is a reference model. Gemini 3.1 Flash-Lite ($22.68; 2.5 Flash-Lite is closed to
+new keys) scores 0.906 (0.882-0.929) on headline "5" and 0.887 on German "1". Inkling 2 Mini,
+local on Ollama 0.40.19, scores 0.883 (0.856-0.910) and 0.854. Both far ahead of every earlier
+model, so the headline is near saturation for the newest small models (workstream 4).
+
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
   the length ladder and vigilance. Turns is at the floor for every model.
@@ -132,7 +139,9 @@ Findings worth carrying forward, all on one seed and so provisional:
    harnesses. The bench version is part of every suite fingerprint, so 0.1.0 results do not pool
    with 0.0.0 ones (R202 had moved every fingerprint already). The protocol 2 matrix is done and
    gives headline "5" (2026-11-28; English only, R194); German headline "1" (2026-12-01, D20,
-   R205) is recorded. Open: Gemini and Mistral Large (left out on cost), Kolibri (waits for Ollama
+   R205) is recorded. Gemini 3.1 Flash-Lite and Inkling 2 Mini
+   are measured (2026-12-06). Open: Gemini 3.8 Flash and Mistral Large (left out on cost), a
+   harder tier as the headline nears saturation, Kolibri (waits for Ollama
    support), making the repository public. Hugging Face publishing waits for the release and the
    user's yes. The user approved the R202 German supervocalic text on 2026-11-25, so no German text
    awaits review.
