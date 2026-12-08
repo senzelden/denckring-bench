@@ -7,9 +7,10 @@ import shutil
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from string import Template
 from typing import Any
 
-from denckring_bench import headline, pooling
+from denckring_bench import headline, pooling, templates
 from denckring_bench.manifest import (
     InstanceRecord,
     RunResult,
@@ -20,6 +21,9 @@ from denckring_bench.manifest import (
 from denckring_bench.mint import Instance
 from denckring_bench.reasoning import level_of
 from denckring_bench.turns import is_control, is_conversation
+
+#: The canary GUID the card carries, generated once; never change it.
+CANARY = "76612939-b811-470e-bf6f-246555742787"
 
 
 class ExportRefused(ValueError):
@@ -219,10 +223,65 @@ def build(paths: list[Path]) -> Dataset:
     return Dataset(answers=answers, runs=runs, headlines=headlines)
 
 
+def _size_category(count: int) -> str:
+    """Hugging Face's `size_categories` bucket for `count` rows."""
+    for bound, name in ((1_000, "n<1K"), (10_000, "1K<n<10K"), (100_000, "10K<n<100K")):
+        if count < bound:
+            return name
+    for bound, name in ((1_000_000, "100K<n<1M"), (10_000_000, "1M<n<10M")):
+        if count < bound:
+            return name
+    return "10M<n<100M"
+
+
+def _cell(mean: float, low: float, high: float) -> str:
+    return f"{mean:.3f} ({low:.3f}-{high:.3f})"
+
+
+def _table(lang: str, rows: list[dict[str, Any]]) -> str:
+    """One language's headline table, highest headline first (ties by model and level)."""
+    rows = sorted(rows, key=lambda r: (-r["mean"], r["model_id"], r["reasoning"] or ""))
+    labels = [s["suite"] for s in rows[0]["suites"]]
+    head = ["Model", "Reasoning", "Headline", *labels]
+    lines = [
+        f"### {lang} (headline set {rows[0]['headline_set']}, protocol {rows[0]['protocol']})",
+        "",
+        "| " + " | ".join(head) + " |",
+        "|" + "---|" * len(head),
+    ]
+    for row in rows:
+        by_label = {s["suite"]: s for s in row["suites"]}
+        cells = [
+            row["model_id"],
+            row["reasoning"] or "-",
+            _cell(row["mean"], row["low"], row["high"]),
+            *(
+                _cell(s["strict_pass_at_1"], s["low"], s["high"])
+                for s in (by_label[label] for label in labels)
+            ),
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
 def card(dataset: Dataset) -> str:
-    """The dataset card (README.md). A placeholder until the card is written."""
-    models = sorted({row["model_id"] for row in dataset.headlines})
-    return f"# denckring-bench results\n\n{len(models)} models, {len(dataset.runs)} runs.\n"
+    """The dataset card (README.md, spec D21 R209): `data/results-card.md` with the counts, the
+    headline tables (one per language) and the bench commits filled in."""
+    langs = sorted({row["lang"] for row in dataset.headlines})
+    tables = "\n".join(
+        _table(lang, [row for row in dataset.headlines if row["lang"] == lang]) for lang in langs
+    )
+    commits = sorted({run["bench_commit"] for run in dataset.runs})
+    text = templates.data_dir().joinpath("results-card.md").read_text(encoding="utf-8")
+    return Template(text).substitute(
+        size_category=_size_category(len(dataset.answers)),
+        model_count=len({row["model_id"] for row in dataset.headlines}),
+        answer_count=len(dataset.answers),
+        run_count=len(dataset.runs),
+        tables=tables,
+        commits=", ".join(f"`{c}`" for c in commits),
+        canary=CANARY,
+    )
 
 
 def _jsonl(rows: list[dict[str, Any]]) -> str:
