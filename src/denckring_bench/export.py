@@ -1,0 +1,241 @@
+"""The published dataset (spec D21, R206-R208): `build` turns result files into rows, refusing any
+run that is not part of the protocol 2 matrix, and `write` puts them in a new directory."""
+
+import hashlib
+import json
+import shutil
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from denckring_bench import headline, pooling
+from denckring_bench.manifest import (
+    InstanceRecord,
+    RunResult,
+    bench_score,
+    conversation_passed,
+    passed,
+)
+from denckring_bench.mint import Instance
+from denckring_bench.reasoning import level_of
+from denckring_bench.turns import is_conversation
+
+
+class ExportRefused(ValueError):
+    """A set of runs that breaks a rule of R206; nothing is written."""
+
+
+@dataclass(frozen=True)
+class Dataset:
+    """The three tables of the dataset, each a list of JSON-able rows in a fixed order."""
+
+    answers: list[dict[str, Any]] = field(default_factory=list)
+    runs: list[dict[str, Any]] = field(default_factory=list)
+    headlines: list[dict[str, Any]] = field(default_factory=list)
+
+
+def _answer(record: InstanceRecord, index: int, context: dict[str, Any]) -> dict[str, Any]:
+    """One record as an answers row. The answer, its tokens and latency are the first
+    completion's (a repair or a later turn is another call); `passed_strict` is the headline's
+    own verdict on the unit (a conversation's is over every turn)."""
+    first = record.completion
+    reports = record.reports
+    if isinstance(record.instance, Instance) and is_conversation(record.instance):
+        strict = conversation_passed(record)
+    else:
+        strict = passed(reports, record.length)
+    stop = first.stop_reason if first is not None else None
+    status = record.extraction.status if record.extraction is not None else None
+    return {
+        **context,
+        "unit_key": pooling.unit_key(record),
+        "record_index": index,
+        "instance": record.instance.model_dump(mode="json"),
+        "prompt": record.prompt,
+        "answer": first.text if first is not None else None,
+        "extraction_status": status,
+        "passed": reports is not None and all(r.satisfied for r in reports),
+        "passed_strict": strict,
+        "score": None if reports is None else bench_score(reports, record.length),
+        "violation_rules": sorted({v.rule for r in reports or [] for v in r.violations}),
+        "length_met": None if record.length is None else record.length.met,
+        "stop_reason": stop,
+        "truncated": stop == "max_tokens",
+        "refused": status == "refused",
+        "error": record.error,
+        "output_tokens": None if first is None else first.output_tokens,
+        "thinking_tokens": None if first is None else first.thinking_tokens,
+        "latency_s": None if first is None else first.latency_s,
+    }
+
+
+def _check_runs(paths: list[Path], results: list[RunResult]) -> None:
+    """Refuse a run with no clean bench checkout, a repeated (subject, label, seed) and two
+    files of one name (`raw/` keeps each by its name)."""
+    names: dict[str, Path] = {}
+    seen: dict[tuple[str, str, int], Path] = {}
+    for path, result in zip(paths, results, strict=True):
+        m = result.manifest
+        if m.bench_source is None:
+            raise ExportRefused(f"{path}: records no bench checkout (R206 needs a clean one)")
+        if m.bench_source.dirty:
+            raise ExportRefused(f"{path}: ran on a dirty checkout (R206 needs a clean one)")
+        if path.name in names:
+            raise ExportRefused(f"{path}: has the file name of {names[path.name]} (raw/ keeps one)")
+        names[path.name] = path
+        key = (pooling.subject_of(m.model_id, level_of(m)), pooling.suite_label(m), m.seed)
+        if key in seen:
+            raise ExportRefused(
+                f"{path}: repeats {key[0]} {key[1]} seed {key[2]}, which {seen[key]} has (R206)"
+            )
+        seen[key] = path
+
+
+def _check_suite(suite: pooling.PooledSuite, chosen: headline.HeadlineSet) -> None:
+    """Refuse a pooled suite that is not one of `chosen`, at its fingerprint and protocol."""
+    where = f"{suite.subject} {suite.label}"
+    if suite.label not in chosen.suites:
+        raise ExportRefused(f"{where}: not a suite of headline set {chosen.version} (R206)")
+    recorded = chosen.suites[suite.label]
+    if suite.fingerprint != recorded:
+        raise ExportRefused(
+            f"{where}: fingerprint {suite.fingerprint} is not the set's {recorded} (R206)"
+        )
+    if chosen.protocol is not None:
+        found = headline._departures_under(suite, chosen.protocol)
+        if found:
+            raise ExportRefused(
+                f"{where}: departs from protocol {chosen.protocol}: {'; '.join(found)} (R206)"
+            )
+
+
+def _headline_row(
+    subject: str, lang: str, pooled: list[pooling.PooledSuite], chosen: headline.HeadlineSet
+) -> dict[str, Any]:
+    found = headline.headline(subject, pooled, chosen)
+    if found.mean is None:
+        raise ExportRefused(
+            f"{subject} ({lang}): no complete headline under set {chosen.version}: "
+            f"missing {list(found.missing)}, mismatched {list(found.mismatched)}, "
+            f"off protocol {list(found.off_protocol)} (R206)"
+        )
+    own = {s.label: s for s in pooled if s.subject == subject}
+    first = next(iter(own.values()))
+    return {
+        "model_id": first.model_id,
+        "reasoning": first.level,
+        "lang": lang,
+        "headline_set": chosen.version,
+        "protocol": chosen.protocol,
+        "mean": found.mean,
+        "low": found.low,
+        "high": found.high,
+        "suites": [
+            {
+                "suite": label,
+                "fingerprint": own[label].fingerprint,
+                "units": len(own[label].units),
+                "strict_pass_at_1": own[label].strict,
+                "low": own[label].strict_low,
+                "high": own[label].strict_high,
+                "seeds": list(own[label].seeds),
+            }
+            for label in chosen.suites
+        ],
+    }
+
+
+def _headlines(pooled: list[pooling.PooledSuite]) -> list[dict[str, Any]]:
+    """One row per model (and level) and language, after checking every pooled suite."""
+    langs = sorted({pooling.label_lang(s.label) for s in pooled})
+    rows: list[dict[str, Any]] = []
+    for lang in langs:
+        chosen = headline.load_set(lang)
+        own = [s for s in pooled if pooling.label_lang(s.label) == lang]
+        for suite in own:
+            _check_suite(suite, chosen)
+        for subject in dict.fromkeys(s.subject for s in own):
+            rows.append(_headline_row(subject, lang, pooled, chosen))
+    return rows
+
+
+def _run_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    return row["model_id"], row["reasoning"] or "", row["lang"], row["suite"], row["seed"]
+
+
+def build(paths: list[Path]) -> Dataset:
+    """Load `paths` and return the dataset, or raise `ExportRefused` naming the rule (R207)."""
+    if not paths:
+        raise ExportRefused("no runs given")
+    results: list[RunResult] = []
+    for path in paths:
+        try:
+            results.append(RunResult.load(path))
+        except (OSError, ValueError) as error:
+            raise ExportRefused(f"{path}: cannot load: {error}") from error
+    _check_runs(paths, results)
+    try:
+        pooled = pooling.pool(results)
+    except pooling.IncompatibleRuns as error:
+        raise ExportRefused(f"{error} (R206)") from error
+    headlines = _headlines(pooled)
+    answers: list[dict[str, Any]] = []
+    runs: list[dict[str, Any]] = []
+    for path, result in zip(paths, results, strict=True):
+        m = result.manifest
+        assert m.bench_source is not None  # `_check_runs`
+        context = {
+            "model_id": m.model_id,
+            "reasoning": level_of(m),
+            "lang": m.lang,
+            "suite": pooling.suite_label(m),
+            "seed": m.seed,
+            "fingerprint": pooling.fingerprint(m),
+            "run_file": path.name,
+        }
+        runs.append(
+            {
+                **{k: v for k, v in context.items()},
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "bench_commit": m.bench_source.git_head,
+                "manifest": m.model_dump(mode="json"),
+                "aggregates": result.aggregates.model_dump(mode="json"),
+            }
+        )
+        answers += [_answer(r, i, context) for i, r in enumerate(result.records)]
+    by_record: Callable[[dict[str, Any]], tuple[Any, ...]] = lambda row: (  # noqa: E731
+        *_run_key(row),
+        row["record_index"],
+    )
+    answers.sort(key=by_record)
+    runs.sort(key=_run_key)
+    headlines.sort(key=lambda row: (row["model_id"], row["reasoning"] or "", row["lang"]))
+    return Dataset(answers=answers, runs=runs, headlines=headlines)
+
+
+def card(dataset: Dataset) -> str:
+    """The dataset card (README.md). A placeholder until the card is written."""
+    models = sorted({row["model_id"] for row in dataset.headlines})
+    return f"# denckring-bench results\n\n{len(models)} models, {len(dataset.runs)} runs.\n"
+
+
+def _jsonl(rows: list[dict[str, Any]]) -> str:
+    return "".join(json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n" for row in rows)
+
+
+def write(dataset: Dataset, paths: list[Path], out: Path) -> None:
+    """Write `dataset` and a byte-for-byte copy of each of `paths` into the new directory `out`."""
+    if out.exists():
+        raise ExportRefused(f"{out} exists; move it aside or choose another --out")
+    out.mkdir(parents=True)
+    for name, rows in (
+        ("answers.jsonl", dataset.answers),
+        ("runs.jsonl", dataset.runs),
+        ("headlines.jsonl", dataset.headlines),
+    ):
+        (out / name).write_bytes(_jsonl(rows).encode("utf-8"))
+    (out / "raw").mkdir()
+    for path in paths:
+        shutil.copyfile(path, out / "raw" / path.name)
+    (out / "README.md").write_bytes(card(dataset).encode("utf-8"))

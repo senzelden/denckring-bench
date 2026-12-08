@@ -21,6 +21,9 @@ from denckring_bench import (
     pooling,
     prices,
 )
+from denckring_bench import (
+    export as exporting,
+)
 from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
@@ -1586,3 +1589,27 @@ def score(
             f"wrote {path}: {len(result.records)} units, {errors} without an answer "
             "(off protocol: answers scored from outside)"
         )
+
+
+@app.command(name="export")
+def export_command(
+    paths: Annotated[list[Path], typer.Argument(help="Result JSON files, one run each.")],
+    out: Annotated[Path, typer.Option(help="Write the dataset into this new directory.")],
+) -> None:
+    """Write the publishable dataset from result files (spec D21, R207): answers, runs and
+    headlines as JSONL, the files byte for byte, and the card. Refuses any run that is not part
+    of the protocol 2 matrix (R206), and writes nothing then."""
+    if out.exists():
+        typer.echo(f"error: {out} exists; move it aside or choose another --out", err=True)
+        raise typer.Exit(2)
+    try:
+        dataset = exporting.build(paths)
+        exporting.write(dataset, paths, out)
+    except (OSError, exporting.ExportRefused) as error:
+        typer.echo(f"error: {error}; nothing written", err=True)
+        raise typer.Exit(2) from error
+    models = {row["model_id"] for row in dataset.headlines}
+    typer.echo(
+        f"wrote {out}: {len(models)} models, {len(dataset.runs)} runs, "
+        f"{len(dataset.answers)} answers"
+    )
