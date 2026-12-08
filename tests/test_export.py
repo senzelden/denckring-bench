@@ -386,3 +386,15 @@ def test_size_category_buckets(count: int, name: str) -> None:
 def test_the_card_is_deterministic(tmp_path: Path, use_set: Any) -> None:
     text, dataset = _card(tmp_path, use_set)
     assert export.card(dataset) == text
+
+
+def test_the_card_states_the_levels_seeds_and_languages_of_the_data(
+    tmp_path: Path, use_set: Any
+) -> None:
+    text, dataset = _card(tmp_path, use_set)
+    assert "holds runs at reasoning `-`, seeds 1 and 2, in `en`." in text
+    runs = [dict(r) for r in dataset.runs]
+    runs[0]["seed"], runs[1]["reasoning"] = 7, "high"
+    other = export.card(export.Dataset(dataset.answers, runs, dataset.headlines))
+    assert "reasoning `-` and `high`" in other and "seeds 1, 2 and 7" in other
+    assert "--reasoning high" not in text and "Dennis" not in text

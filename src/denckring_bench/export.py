@@ -264,6 +264,10 @@ def _table(lang: str, rows: list[dict[str, Any]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _listed(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
 def card(dataset: Dataset) -> str:
     """The dataset card (README.md, spec D21 R209): `data/results-card.md` with the counts, the
     headline tables (one per language) and the bench commits filled in."""
@@ -272,12 +276,20 @@ def card(dataset: Dataset) -> str:
         _table(lang, [row for row in dataset.headlines if row["lang"] == lang]) for lang in langs
     )
     commits = sorted({run["bench_commit"] for run in dataset.runs})
+    levels = sorted({run["reasoning"] or "-" for run in dataset.runs})
+    seeds = sorted({run["seed"] for run in dataset.runs})
+    held = (
+        f"runs at reasoning {_listed([f'`{v}`' for v in levels])}, "
+        f"seeds {_listed([str(v) for v in seeds])}, "
+        f"in {_listed([f'`{v}`' for v in langs])}"
+    )
     text = templates.data_dir().joinpath("results-card.md").read_text(encoding="utf-8")
     return Template(text).substitute(
         size_category=_size_category(len(dataset.answers)),
         model_count=len({row["model_id"] for row in dataset.headlines}),
         answer_count=len(dataset.answers),
         run_count=len(dataset.runs),
+        held=held,
         tables=tables,
         commits=", ".join(f"`{c}`" for c in commits),
         canary=CANARY,

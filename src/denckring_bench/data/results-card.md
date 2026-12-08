@@ -50,10 +50,13 @@ The German suites carry the suffix `-de`.
 
 ## Protocol
 
-Every published run follows protocol 2: at most 32000 output tokens, `--reasoning high`,
-seeds 1, 2 and 3, and Ollama replies streamed. A run is published only if it complies with the
-protocol, ran on a clean checkout of the bench, and pools at the suite fingerprint the headline
-set records. Off-protocol results are not part of this dataset.
+Protocol 2 gives each answer at most 32000 output tokens, thinking and answer together. The
+reasoning level is recorded for each run and results are kept apart per level. Ollama replies
+are streamed. A run is published only if it complies with the protocol, ran on a clean checkout
+of the bench, and pools at the suite fingerprint the headline set records. Off-protocol results
+are not part of this dataset.
+
+This dataset holds ${held}.
 
 ## Headlines
 
@@ -95,8 +98,8 @@ marked off-protocol and never count toward a headline.
 
 - The 32000-token budget binds some models: an answer cut off at the budget fails, and the
   `truncated` field marks it.
-- The headline nears saturation for the strongest small models, so the top of the tables
-  separates them less than the bottom does.
+- The strongest models score close to the ceiling on the headline suites, so the headline is
+  near saturation for them.
 - One protocol only. A different token budget or reasoning level is a different measurement.
 - These results are not a leaderboard. They record what was measured, under which protocol,
   and how to reproduce it.
@@ -114,7 +117,7 @@ The dataset is released under CC-BY-4.0. The bench code is Apache-2.0.
 
 ```bibtex
 @misc{denckring_bench_results,
-  author = {Senzel, Dennis},
+  author = {senzelden},
   title = {denckring-bench results: protocol 2},
   year = {2026},
   howpublished = {\url{https://huggingface.co/datasets/dsenzel/denckring-bench-results}},
