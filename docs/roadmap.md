@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-12-07.** Living document: update it when an item lands or a decision is
+**Status as of 2026-12-08.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -89,8 +89,9 @@ Findings worth carrying forward, all on one seed and so provisional:
 
 ## Decisions taken (the user's, 2026-10-09)
 
-1. **A public tool first, without model results.** Code, suites and frozen instances are released
-   so others can run the bench; the spec's "Not a leaderboard" stands, and publishing numbers
+1. **A public tool first, without model results** (reversed for the protocol 2 results on
+   2026-12-08, spec D21). Code, suites and frozen instances are released so others can run the
+   bench; the spec's "Not a leaderboard" stands, and publishing numbers
    about named models stays a separate, later decision. Workstreams 5 (checker evidence), 6
    (frozen instances; no held-out split yet) and 7 (release) apply; the checker audit comes
    before any release.
@@ -221,8 +222,12 @@ release may end.
 - Done (2026-11-02): licence (Apache-2.0), version 0.1.0, README for outside users
   (`docs/usage.md` holds the full reference). Git remote: the private GitHub repository
   `senzelden/denckring-bench` (main and `v0.1.0` pushed 2026-11-02); public when the user says.
-- Publish raw answers and manifests for every reported number (today in git-ignored `runs/`),
-  when numbers about named models are published (decision 1).
+- Publish raw answers and manifests for every reported number (today in git-ignored `runs/`).
+  Decided 2026-12-08 (spec D21): decision 1 is reversed for the protocol 2 results, which go
+  out first as the Hugging Face dataset `dsenzel/denckring-bench-results` (CC-BY-4.0), with the
+  GitHub repository made public at the same time. `denckring-bench export --out DIR RUN...`
+  writes it (answers, runs, headlines, `raw/`, the card). Built on branch `results-dataset`;
+  the upload and making either repository public each wait for the user's yes.
 - Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
 - Short technical report or preprint.
 - Optionally German and French, which denckring supports.

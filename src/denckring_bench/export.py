@@ -5,12 +5,13 @@ import hashlib
 import json
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from string import Template
 from typing import Any
 
-from denckring_bench import headline, pooling, templates
+from denckring_bench import headline, pooling, templates, upstream
 from denckring_bench.manifest import (
     InstanceRecord,
     RunResult,
@@ -19,6 +20,7 @@ from denckring_bench.manifest import (
     passed,
 )
 from denckring_bench.mint import Instance
+from denckring_bench.models import SERVER_STOP
 from denckring_bench.reasoning import level_of
 from denckring_bench.turns import is_control, is_conversation
 
@@ -37,13 +39,21 @@ class Dataset:
     answers: list[dict[str, Any]] = field(default_factory=list)
     runs: list[dict[str, Any]] = field(default_factory=list)
     headlines: list[dict[str, Any]] = field(default_factory=list)
+    #: The bench commit the export ran at; the card's Reproduce block checks it out (R207).
+    export_commit: str = ""
+
+
+def _json(value: Any) -> str:
+    """A nested field as one JSON string, so a column keeps a single type across rows (the
+    nested shapes vary: R208 keeps them readable by a loader that needs one schema)."""
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
 def _answer(record: InstanceRecord, index: int, context: dict[str, Any]) -> dict[str, Any]:
     """One record as an answers row. The answer, its tokens and latency are the first
     completion's (a repair or a later turn is another call; a conversation's `prompt` and `answer`
     are turn 1's); `is_control` and `sample` let the rows be regrouped into the headline's units
-    (`pooling.sampled_units`: controls are no unit, and the k-th record of each sample is a
+    (`pooling.sampled_units`: controls are not units, and the k-th record of each sample is a
     sample of the k-th unit); `passed_strict` is the headline's
     own verdict on the unit (a conversation's is over every turn)."""
     first = record.completion
@@ -60,7 +70,7 @@ def _answer(record: InstanceRecord, index: int, context: dict[str, Any]) -> dict
         "sample": record.sample or 0,
         "unit_key": pooling.unit_key(record),
         "record_index": index,
-        "instance": record.instance.model_dump(mode="json"),
+        "instance": _json(record.instance.model_dump(mode="json")),
         "prompt": record.prompt,
         "answer": first.text if first is not None else None,
         "extraction_status": status,
@@ -73,6 +83,7 @@ def _answer(record: InstanceRecord, index: int, context: dict[str, Any]) -> dict
         "truncated": stop == "max_tokens",
         "refused": status == "refused",
         "error": record.error,
+        "server_stop": record.error is not None and SERVER_STOP in record.error,
         "output_tokens": None if first is None else first.output_tokens,
         "thinking_tokens": None if first is None else first.thinking_tokens,
         "latency_s": None if first is None else first.latency_s,
@@ -177,10 +188,27 @@ def _record_key(row: dict[str, Any]) -> tuple[Any, ...]:
     return (*_run_key(row), row["record_index"])
 
 
-def build(paths: list[Path]) -> Dataset:
-    """Load `paths` and return the dataset, or raise `ExportRefused` naming the rule (R207)."""
+def _export_commit(source: Callable[[], upstream.BenchSource | None] | None) -> str:
+    """The commit this export runs at; refuse an unknown or dirty checkout (R207), since the
+    card tells a reader to check it out and reproduce the numbers."""
+    found = (source or upstream.bench_source)()
+    if found is None:
+        raise ExportRefused("this bench is no git checkout; export needs a clean one (R207)")
+    if found.dirty:
+        raise ExportRefused(
+            f"the bench checkout at {found.git_head[:12]} is dirty; commit first (R207)"
+        )
+    return found.git_head
+
+
+def build(
+    paths: list[Path], source: Callable[[], upstream.BenchSource | None] | None = None
+) -> Dataset:
+    """Load `paths` and return the dataset, or raise `ExportRefused` naming the rule (R207).
+    `source` is where the bench's own commit comes from (default `upstream.bench_source`)."""
     if not paths:
         raise ExportRefused("no runs given")
+    export_commit = _export_commit(source)
     results: list[RunResult] = []
     for path in paths:
         try:
@@ -212,15 +240,15 @@ def build(paths: list[Path]) -> Dataset:
                 **context,
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "bench_commit": m.bench_source.git_head,
-                "manifest": m.model_dump(mode="json"),
-                "aggregates": result.aggregates.model_dump(mode="json"),
+                "manifest": _json(m.model_dump(mode="json")),
+                "aggregates": _json(result.aggregates.model_dump(mode="json")),
             }
         )
         answers += [_answer(r, i, context) for i, r in enumerate(result.records)]
     answers.sort(key=_record_key)
     runs.sort(key=_run_key)
     headlines.sort(key=lambda row: (row["model_id"], row["reasoning"] or "", row["lang"]))
-    return Dataset(answers=answers, runs=runs, headlines=headlines)
+    return Dataset(answers=answers, runs=runs, headlines=headlines, export_commit=export_commit)
 
 
 def _size_category(count: int) -> str:
@@ -292,6 +320,7 @@ def card(dataset: Dataset) -> str:
         held=held,
         tables=tables,
         commits=", ".join(f"`{c}`" for c in commits),
+        export_commit=dataset.export_commit,
         canary=CANARY,
     )
 

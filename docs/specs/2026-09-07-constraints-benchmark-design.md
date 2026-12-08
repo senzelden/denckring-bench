@@ -2634,18 +2634,22 @@ with the GitHub repository made public at the same time. This reverses decision 
 stands: the dataset records what was measured, under which protocol, and how to reproduce it.
 
 **What is published (R206).** Only the protocol 2 matrix: every model with a pooled headline
-under the current English set ("5") or German set ("1"), at `high`, seeds 1-3. Today that is
-eight models and 240 runs. A run is published only if it complies with the set's protocol, its
-`bench_source` is clean, and it pools at the fingerprint its language's set records. Off-protocol
-results (Codex on the frozen set, Sonnet at effort `max`) and older protocols are not published.
+under the current English set ("5") or German set ("1"). Today that is eight models and 240 runs,
+all at `high`, seeds 1-3. `export` enforces a clean bench checkout (the run's, and the one it
+runs at), the set's protocol, the fingerprint the set records, and a complete headline per model
+and language; it does not fix the level, the seeds or the languages, and the card states which
+the data holds. Off-protocol results (Codex on the frozen set, Sonnet at effort `max`) and
+older protocols are not published.
 
 **`denckring-bench export` (R207).** `denckring-bench export --out DIR RUN...` writes the dataset
-from result files. It writes nothing and fails if any run breaks R206, if two runs repeat a
+from result files. It writes nothing and fails if any run breaks R206, if the bench checkout it
+runs at is dirty or unknown (the card names its commit for reproduction), if two runs repeat a
 (model, label, seed), or if `--out` exists. The output is deterministic: the same runs give the
 same bytes, with rows sorted and no export timestamp. It contains:
-- `answers.jsonl`: one line per answer (record).
-- `runs.jsonl`: one line per run, with the manifest, the aggregates, the fingerprint, and the
-  source file's name and SHA-256.
+- `answers.jsonl`: one line per answer (record). `instance` is a JSON string.
+- `runs.jsonl`: one line per run, with the manifest and the aggregates (JSON strings, whose
+  shapes vary between rows and would not load as one schema), the fingerprint, and the source
+  file's name and SHA-256.
 - `headlines.jsonl`: one line per model and language, with the headline, its interval and the
   pooled suites. It is computed by the same code as `report`.
 - `raw/`: the result files byte for byte.

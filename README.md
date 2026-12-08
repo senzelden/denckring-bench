@@ -39,13 +39,13 @@ never averaged.
 | Model | English | German |
 |---|---|---|
 | gemini-3.1-flash-lite | 0.906 (0.882-0.929) | 0.887 (0.859-0.913) |
-| inkling-2-mini (local, Ollama) | 0.883 (0.856-0.910) | 0.854 (0.824-0.884) |
+| inkling-2-mini:latest (local, Ollama) | 0.883 (0.856-0.910) | 0.854 (0.824-0.884) |
 | gpt-oss:20b (local, Ollama) | 0.500 (0.461-0.540) | 0.375 (0.335-0.416) |
 | claude-sonnet-5-5 | 0.434 (0.398-0.469) | 0.543 (0.504-0.581) |
 | claude-haiku-5-5 | 0.251 (0.221-0.281) | 0.391 (0.353-0.430) |
 | mistral-small-2603 | 0.230 (0.200-0.260) | 0.110 (0.087-0.135) |
 | gpt-6-luna | 0.197 (0.174-0.220) | 0.210 (0.181-0.239) |
-| gemma4:e4b (local, Ollama) | 0.082 (0.064-0.101) | 0.094 (0.070-0.118) |
+| gemma4:e4b-it-q4_K_M (local, Ollama) | 0.082 (0.064-0.101) | 0.094 (0.070-0.118) |
 
 Per-suite numbers, the protocol and how to reproduce every cell are in the dataset card. The
 32000-token budget binds some models (gpt-oss cuts off about a third of its answers), and the

@@ -9,13 +9,15 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from denckring_bench import export, headline, pooling
+from denckring_bench import export, headline, pooling, upstream
 from denckring_bench.cli import app
 from denckring_bench.manifest import RunResult
+from denckring_bench.models import SERVER_STOP
 
 SUITES = ("vigilance", "lipograms")
 SEEDS = (1, 2)
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
+EXPORT_COMMIT = "fedcba9876543210fedcba9876543210fedcba98"
 
 
 def _fake(tmp_path: Path, suite: str, seed: int) -> dict[str, Any]:
@@ -65,6 +67,14 @@ def _set(paths: list[Path], **update: Any) -> headline.HeadlineSet:
         protocol="2",
     )
     return chosen.model_copy(update=update)
+
+
+@pytest.fixture(autouse=True)
+def clean_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The bench checkout the export runs at: a fixed clean commit, whatever this tree is."""
+    monkeypatch.setattr(
+        upstream, "bench_source", lambda: upstream.BenchSource(git_head=EXPORT_COMMIT, dirty=False)
+    )
 
 
 @pytest.fixture
@@ -398,3 +408,103 @@ def test_the_card_states_the_levels_seeds_and_languages_of_the_data(
     other = export.card(export.Dataset(dataset.answers, runs, dataset.headlines))
     assert "reasoning `-` and `high`" in other and "seeds 1, 2 and 7" in other
     assert "--reasoning high" not in text and "Dennis" not in text
+
+
+def _kind(value: Any) -> str:
+    return type(value).__name__
+
+
+def _one_type_per_column(rows: list[dict[str, Any]], where: str) -> None:
+    kinds: dict[str, set[str]] = {}
+    for row in rows:
+        for key, value in row.items():
+            if value is not None:
+                kinds.setdefault(key, set()).add(_kind(value))
+    for key, found in kinds.items():
+        assert len(found) == 1, f"{where}.{key} has types {sorted(found)}"
+        assert "dict" not in found, f"{where}.{key} is a nested object"
+
+
+def test_every_column_has_one_type_and_only_suites_nests(tmp_path: Path, use_set: Any) -> None:
+    """A loader (pyarrow, `datasets`) needs one type per column; the fields whose shape varies
+    between rows are JSON strings."""
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    dataset = export.build(paths)
+    out = tmp_path / "out"
+    export.write(dataset, paths, out)
+    for name in ("answers", "runs", "headlines"):
+        rows = _read(out / f"{name}.jsonl")
+        _one_type_per_column(rows, name)
+    answers, runs = _read(out / "answers.jsonl"), _read(out / "runs.jsonl")
+    assert isinstance(json.loads(answers[0]["instance"]), dict)
+    assert json.loads(runs[0]["manifest"])["model_id"] == runs[0]["model_id"]
+    assert isinstance(json.loads(runs[0]["aggregates"]), dict)
+    heads = _read(out / "headlines.jsonl")
+    assert {_kind(h["suites"]) for h in heads} == {"list"}
+    _one_type_per_column([s for h in heads for s in h["suites"]], "headlines.suites")
+
+
+def test_the_type_check_catches_a_varying_column() -> None:
+    with pytest.raises(AssertionError, match=r"x has types \['int', 'str'\]"):
+        _one_type_per_column([{"x": 1}, {"x": "a"}, {"x": None}], "t")
+    with pytest.raises(AssertionError, match="nested object"):
+        _one_type_per_column([{"x": {"a": 1}}], "t")
+
+
+def test_a_server_stop_is_marked(tmp_path: Path, use_set: Any) -> None:
+    paths = _runs(tmp_path, models=("model-a",), suites=("vigilance",))
+    use_set(_set(paths))
+    data = json.loads(paths[0].read_text(encoding="utf-8"))
+    data["records"][0]["error"] = f"Ollama answer not finished normally ({SERVER_STOP})"
+    data["records"][1]["error"] = "Gemini rejected the request"
+    _write(tmp_path, paths[0].name, data)
+    rows = [r for r in export.build(paths).answers if r["run_file"] == paths[0].name]
+    assert [r["server_stop"] for r in rows[:3]] == [True, False, False]
+    assert rows[1]["error"] == "Gemini rejected the request"
+
+
+def test_the_export_commit_is_on_the_card_and_in_the_dataset(tmp_path: Path, use_set: Any) -> None:
+    text, dataset = _card(tmp_path, use_set)
+    assert dataset.export_commit == EXPORT_COMMIT
+    assert f"git checkout {EXPORT_COMMIT}" in text
+    assert "../denckring-bench-results/raw/*.json" in text and "hf download" in text
+    assert f"`{COMMIT}`" in text
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        (lambda: upstream.BenchSource(git_head=EXPORT_COMMIT, dirty=True), "is dirty"),
+        (lambda: None, "no git checkout"),
+    ],
+)
+def test_an_export_from_a_dirty_or_unknown_checkout_is_refused(
+    tmp_path: Path, use_set: Any, source: Any, message: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    with pytest.raises(export.ExportRefused, match=message):
+        export.build(paths, source=source)
+    out = tmp_path / "out"
+    monkeypatch.setattr(upstream, "bench_source", source)
+    result = CliRunner().invoke(app, ["export", "--out", str(out), *map(str, paths)])
+    assert result.exit_code == 2 and "R207" in result.output and not out.exists()
+
+
+def test_the_card_states_the_statistics_and_the_field_meanings(
+    tmp_path: Path, use_set: Any
+) -> None:
+    text, _ = _card(tmp_path, use_set)
+    text = " ".join(text.split())
+    for needle in (
+        "95% bootstrap interval",
+        "95% Wilson interval",
+        "`passed_strict` is the checker's verdict and every stated length rule",
+        "Controls are not units of the headline",
+        "`manifest.backend.reasoning_sent`",
+        "`manifest.backend.ollama.digest`",
+        "`refused` covers refusals the provider reports",
+        "`server_stop` marks",
+    ):
+        assert needle in text, needle
