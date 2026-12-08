@@ -2626,6 +2626,48 @@ models (Roadmap workstream 4, "plan for saturation"). Sampled Flash-Lite lipogra
 read by hand: they are short, plain sentences that really avoid the letters, not artifacts of
 extraction or checking.
 
+### D21. Publishing the protocol 2 results (added 2026-12-08; R206-R211)
+
+The user decided on 2026-12-08 to publish the current results, first as a Hugging Face dataset,
+with the GitHub repository made public at the same time. This reverses decision 1 of 2026-10-09
+("a public tool first, without model results") for these results only. "Not a leaderboard"
+stands: the dataset records what was measured, under which protocol, and how to reproduce it.
+
+**What is published (R206).** Only the protocol 2 matrix: every model with a pooled headline
+under the current English set ("5") or German set ("1"), at `high`, seeds 1-3. Today that is
+eight models and 240 runs. A run is published only if it complies with the set's protocol, its
+`bench_source` is clean, and it pools at the fingerprint its language's set records. Off-protocol
+results (Codex on the frozen set, Sonnet at effort `max`) and older protocols are not published.
+
+**`denckring-bench export` (R207).** `denckring-bench export --out DIR RUN...` writes the dataset
+from result files. It writes nothing and fails if any run breaks R206, if two runs repeat a
+(model, label, seed), or if `--out` exists. The output is deterministic: the same runs give the
+same bytes, with rows sorted and no export timestamp. It contains:
+- `answers.jsonl`: one line per answer (record).
+- `runs.jsonl`: one line per run, with the manifest, the aggregates, the fingerprint, and the
+  source file's name and SHA-256.
+- `headlines.jsonl`: one line per model and language, with the headline, its interval and the
+  pooled suites. It is computed by the same code as `report`.
+- `raw/`: the result files byte for byte.
+- `README.md`: the dataset card.
+
+**JSONL, not Parquet (R208).** The bench gains no dependency. The Hugging Face viewer reads
+JSONL, and each file is a config of the dataset.
+
+**The card (R209).** The card states the headline tables, the protocol, the reproduction route
+(the bench commits named in `runs.jsonl`, `report` and `score`), the limits (the 32000-token
+budget binds some models, the headline nears saturation, one protocol only), and a note that
+each answer is a provider's model output under that provider's terms. It also carries a canary
+string, so a crawler that honours canaries can leave the dataset out of training data. The
+dataset is CC-BY-4.0; the code stays Apache-2.0.
+
+**Where (R210).** The Hugging Face dataset is `dsenzel/denckring-bench-results`. The token comes
+from direnv and `pass` (`HF_TOKEN`, `huggingface/token`); `KAGGLE_API_TOKEN` is wired for a later
+Kaggle mirror. Each public step (upload, making the repository public) waits for the user's yes.
+
+**The README (R211).** The README stops saying "this release publishes no scores". It gains the
+two headline tables and a link to the dataset.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
