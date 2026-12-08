@@ -4,7 +4,7 @@ run that is not part of the protocol 2 matrix, and `write` puts them in a new di
 import hashlib
 import json
 import shutil
-from collections.abc import Callable
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,7 +19,7 @@ from denckring_bench.manifest import (
 )
 from denckring_bench.mint import Instance
 from denckring_bench.reasoning import level_of
-from denckring_bench.turns import is_conversation
+from denckring_bench.turns import is_control, is_conversation
 
 
 class ExportRefused(ValueError):
@@ -37,7 +37,10 @@ class Dataset:
 
 def _answer(record: InstanceRecord, index: int, context: dict[str, Any]) -> dict[str, Any]:
     """One record as an answers row. The answer, its tokens and latency are the first
-    completion's (a repair or a later turn is another call); `passed_strict` is the headline's
+    completion's (a repair or a later turn is another call; a conversation's `prompt` and `answer`
+    are turn 1's); `is_control` and `sample` let the rows be regrouped into the headline's units
+    (`pooling.sampled_units`: controls are no unit, and the k-th record of each sample is a
+    sample of the k-th unit); `passed_strict` is the headline's
     own verdict on the unit (a conversation's is over every turn)."""
     first = record.completion
     reports = record.reports
@@ -49,6 +52,8 @@ def _answer(record: InstanceRecord, index: int, context: dict[str, Any]) -> dict
     status = record.extraction.status if record.extraction is not None else None
     return {
         **context,
+        "is_control": isinstance(record.instance, Instance) and is_control(record.instance),
+        "sample": record.sample or 0,
         "unit_key": pooling.unit_key(record),
         "record_index": index,
         "instance": record.instance.model_dump(mode="json"),
@@ -164,6 +169,10 @@ def _run_key(row: dict[str, Any]) -> tuple[Any, ...]:
     return row["model_id"], row["reasoning"] or "", row["lang"], row["suite"], row["seed"]
 
 
+def _record_key(row: dict[str, Any]) -> tuple[Any, ...]:
+    return (*_run_key(row), row["record_index"])
+
+
 def build(paths: list[Path]) -> Dataset:
     """Load `paths` and return the dataset, or raise `ExportRefused` naming the rule (R207)."""
     if not paths:
@@ -196,7 +205,7 @@ def build(paths: list[Path]) -> Dataset:
         }
         runs.append(
             {
-                **{k: v for k, v in context.items()},
+                **context,
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "bench_commit": m.bench_source.git_head,
                 "manifest": m.model_dump(mode="json"),
@@ -204,11 +213,7 @@ def build(paths: list[Path]) -> Dataset:
             }
         )
         answers += [_answer(r, i, context) for i, r in enumerate(result.records)]
-    by_record: Callable[[dict[str, Any]], tuple[Any, ...]] = lambda row: (  # noqa: E731
-        *_run_key(row),
-        row["record_index"],
-    )
-    answers.sort(key=by_record)
+    answers.sort(key=_record_key)
     runs.sort(key=_run_key)
     headlines.sort(key=lambda row: (row["model_id"], row["reasoning"] or "", row["lang"]))
     return Dataset(answers=answers, runs=runs, headlines=headlines)
@@ -228,14 +233,22 @@ def write(dataset: Dataset, paths: list[Path], out: Path) -> None:
     """Write `dataset` and a byte-for-byte copy of each of `paths` into the new directory `out`."""
     if out.exists():
         raise ExportRefused(f"{out} exists; move it aside or choose another --out")
-    out.mkdir(parents=True)
-    for name, rows in (
-        ("answers.jsonl", dataset.answers),
-        ("runs.jsonl", dataset.runs),
-        ("headlines.jsonl", dataset.headlines),
-    ):
-        (out / name).write_bytes(_jsonl(rows).encode("utf-8"))
-    (out / "raw").mkdir()
-    for path in paths:
-        shutil.copyfile(path, out / "raw" / path.name)
-    (out / "README.md").write_bytes(card(dataset).encode("utf-8"))
+    # Written beside `out` and renamed at the end, so a failure leaves nothing behind.
+    out.parent.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix=f".{out.name}-", dir=out.parent))
+    try:
+        for name, rows in (
+            ("answers.jsonl", dataset.answers),
+            ("runs.jsonl", dataset.runs),
+            ("headlines.jsonl", dataset.headlines),
+        ):
+            (work / name).write_bytes(_jsonl(rows).encode("utf-8"))
+        (work / "raw").mkdir()
+        for path in paths:
+            shutil.copyfile(path, work / "raw" / path.name)
+        (work / "README.md").write_bytes(card(dataset).encode("utf-8"))
+        work.chmod(0o755)
+        work.rename(out)
+    except BaseException:
+        shutil.rmtree(work, ignore_errors=True)
+        raise

@@ -21,9 +21,7 @@ from denckring_bench import (
     pooling,
     prices,
 )
-from denckring_bench import (
-    export as exporting,
-)
+from denckring_bench import export as exporting
 from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
