@@ -288,6 +288,28 @@ bench's frozen version. Scored results match headline "5"'s fingerprints, and `r
 them off protocol, so they get no headline. `sampling.max_tokens` in a scored result's manifest is
 nominal: the bench made no calls.
 
+## Exporting results as a dataset
+
+`denckring-bench export --out DIR RUN...` writes the published dataset (spec D21, R206-R211)
+from result files:
+
+```bash
+uv run denckring-bench export --out results-dataset runs/p2-*-seed?.json
+```
+
+It writes `answers.jsonl` (one line per answer, with its verdict, `is_control` and `sample` to
+regroup the rows into the headline's units), `runs.jsonl` (one line per run: manifest,
+aggregates, fingerprint, bench commit, the source file's SHA-256), `headlines.jsonl` (one line
+per model and language, the numbers `report` prints), `raw/` (the result files byte for byte)
+and `README.md`, the Hugging Face dataset card. The output is deterministic: the same runs give
+the same bytes.
+
+`export` refuses (exit 2, nothing written) a run on a dirty or unknown bench checkout, a
+repeated (model, suite, seed), two files of one name, a suite outside its language's current
+headline set or at another fingerprint, a run off that set's protocol, a model whose headline in
+a language is incomplete, and an existing `--out`. It writes into a temporary sibling directory
+and renames it at the end, so a failure leaves no partial dataset.
+
 ## German
 
 `--lang de` runs the five headline suites in German (spec D18): `constraints` (the 36 pool rows

@@ -6,7 +6,10 @@ asks a model for such texts and grades every answer with the deterministic check
 [denckring](https://pypi.org/project/denckring/), a library of constrained-writing procedures.
 No model judges another model, and the same answer always gets the same verdict.
 
-It is a tool to run, not a results table: this release publishes no scores for named models.
+Results for eight models under the run protocol 2 are published as a dataset, with every
+answer, its verdict and the raw result files:
+[dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results)
+(CC-BY-4.0; spec D21).
 
 ## What it measures
 
@@ -26,6 +29,28 @@ a witness answer that passes, so a failure is the model's, not an impossible tas
 suites also exist in German (`--lang de`). More suites (transforms, multi-turn, telestich
 against acrostic, composed rules) are in the [usage reference](docs/usage.md).
 
+## Results (protocol 2)
+
+Mean strict pass@1 over the five headline suites, with a 95% bootstrap interval; reasoning
+`high`, seeds 1-3, at most 32000 output tokens per answer (thinking included). English is
+headline set "5", German headline set "1". The two languages are separate measurements and are
+never averaged.
+
+| Model | English | German |
+|---|---|---|
+| gemini-3.1-flash-lite | 0.906 (0.882-0.929) | 0.887 (0.859-0.913) |
+| inkling-2-mini (local, Ollama) | 0.883 (0.856-0.910) | 0.854 (0.824-0.884) |
+| gpt-oss:20b (local, Ollama) | 0.500 (0.461-0.540) | 0.375 (0.335-0.416) |
+| claude-sonnet-5-5 | 0.434 (0.398-0.469) | 0.543 (0.504-0.581) |
+| claude-haiku-5-5 | 0.251 (0.221-0.281) | 0.391 (0.353-0.430) |
+| mistral-small-2603 | 0.230 (0.200-0.260) | 0.110 (0.087-0.135) |
+| gpt-6-luna | 0.197 (0.174-0.220) | 0.210 (0.181-0.239) |
+| gemma4:e4b (local, Ollama) | 0.082 (0.064-0.101) | 0.094 (0.070-0.118) |
+
+Per-suite numbers, the protocol and how to reproduce every cell are in the dataset card. The
+32000-token budget binds some models (gpt-oss cuts off about a third of its answers), and the
+two strongest models are close to the ceiling: the headline is near saturation for them.
+
 ## What it is not
 
 - **Not a poetry benchmark.** Some checkers are deliberate approximations: `limerick` checks
@@ -35,7 +60,8 @@ against acrostic, composed rules) are in the [usage reference](docs/usage.md).
 - **Not a test of the checkers.** Whether the checkers are right is `denckring eval`'s
   question. This bench takes their answer as its premise. A small human audit of real answers
   agreed with the checker's verdict in 28 of 29 judged cases (spec D19, R201).
-- **Not a leaderboard.** Publishing numbers about named models is a separate decision.
+- **Not a leaderboard.** The published results record what was measured, under which
+  protocol, and how to reproduce it; they are not a ranking service.
 
 ## Install
 

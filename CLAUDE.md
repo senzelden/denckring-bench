@@ -90,6 +90,12 @@ rewrite an old `frozen/vN/`. `.gitattributes` keeps `frozen/**` byte-exact.
 always off-protocol (`protocol.departures`) and never headline. A frozen version is scorable only
 by a bench whose plan still mints it.
 
+The published results (spec D21, R206-R211) are written by `denckring-bench export --out DIR
+RUN...` (`export.py`, card text in `data/results-card.md`, canary `export.CANARY`): only runs
+that pool, clean and on protocol, under the current headline sets. The dataset is
+`dsenzel/denckring-bench-results` on Hugging Face (`HF_TOKEN` from `.envrc`); each upload and any
+change of the repository's visibility needs the user's yes.
+
 The headline set (spec D13, R156-R158) is `src/denckring_bench/data/headline.toml`, chosen by
 `denckring-bench report --criterion` and never by hand, recording each suite's fingerprint as
 `--criterion` printed it (a model's result counts only under it). A new set is a new version
