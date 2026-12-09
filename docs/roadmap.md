@@ -226,8 +226,11 @@ release may end.
   Decided 2026-12-08 (spec D21): decision 1 is reversed for the protocol 2 results, which go
   out first as the Hugging Face dataset `dsenzel/denckring-bench-results` (CC-BY-4.0), with the
   GitHub repository made public at the same time. `denckring-bench export --out DIR RUN...`
-  writes it (answers, runs, headlines, `raw/`, the card). Built on branch `results-dataset`;
-  the upload and making either repository public each wait for the user's yes.
+  writes it (answers, runs, headlines, `raw/`, the card, three charts). Built on branch
+  `results-dataset`; the upload and making either repository public each wait for the user's
+  yes. 2026-12-09 (R212-R213): charts (`denckring-bench charts`, `docs/img/`), README rewrite
+  around them, CI and Dependabot, `CITATION.cff`, the author named only as `senzelden`, no
+  local paths in tracked files (branch `public-repo`).
 - Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
 - Short technical report or preprint.
 - Optionally German and French, which denckring supports.

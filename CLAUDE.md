@@ -90,9 +90,13 @@ rewrite an old `frozen/vN/`. `.gitattributes` keeps `frozen/**` byte-exact.
 always off-protocol (`protocol.departures`) and never headline. A frozen version is scorable only
 by a bench whose plan still mints it.
 
-The published results (spec D21, R206-R211) are written by `denckring-bench export --out DIR
+The published results (spec D21, R206-R213) are written by `denckring-bench export --out DIR
 RUN...` (`export.py`, card text in `data/results-card.md`, canary `export.CANARY`): only runs
-that pool, clean and on protocol, under the current headline sets. The dataset is
+that pool, clean and on protocol, under the current headline sets. Its charts are
+`charts.py` (hand-written SVG, R212); the README's copies in `docs/img/` are drawn by
+`denckring-bench charts DATASET --out docs/img` from the published export, never edited by hand.
+The project names its author only by the handle `senzelden` (R213); `tests/test_hygiene.py`
+holds tracked files to no local paths and no e-mail addresses. CI is `.github/workflows/ci.yml`. The dataset is
 `dsenzel/denckring-bench-results` on Hugging Face (`HF_TOKEN` from `.envrc`); each upload and any
 change of the repository's visibility needs the user's yes.
 

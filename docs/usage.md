@@ -290,7 +290,7 @@ nominal: the bench made no calls.
 
 ## Exporting results as a dataset
 
-`denckring-bench export --out DIR RUN...` writes the published dataset (spec D21, R206-R211)
+`denckring-bench export --out DIR RUN...` writes the published dataset (spec D21, R206-R213)
 from result files:
 
 ```bash
@@ -308,7 +308,29 @@ the same bytes.
 repeated (model, suite, seed), two files of one name, a suite outside its language's current
 headline set or at another fingerprint, a run off that set's protocol, a model whose headline in
 a language is incomplete, and an existing `--out`. It writes into a temporary sibling directory
-and renames it at the end, so a failure leaves no partial dataset.
+and renames it at the end, so a failure leaves no partial dataset. It also writes three charts
+into `images/` (below), and refuses a dataset the charts cannot draw (one model at two reasoning
+levels in one language).
+
+### Charts
+
+`denckring-bench charts DATASET --out DIR` draws the charts from an exported dataset's own rows
+(spec D21, R212), so a figure cannot disagree with the table it shows:
+
+```bash
+uv run denckring-bench charts results-dataset --out docs/img
+```
+
+- `headline.svg`: each model's headline with its 95% interval, English and German side by
+  side.
+- `suites.svg`: strict pass@1 per model and suite, one heatmap per language.
+- `lipogram-length.svg`: the `lipograms-length` pass rate at 75, 150, 300 and 600 words, one
+  panel per model.
+
+Each comes in three files. `NAME.svg` follows the viewer's colour scheme (the one `export` puts
+in `images/`). `NAME-light.svg` and `NAME-dark.svg` are fixed, for a `<picture>` element, which
+is how the README picks one by GitHub's theme. The SVG is written by the bench itself, with no
+plotting library; the files in `--out` are overwritten and nothing else there is touched.
 
 ## German
 

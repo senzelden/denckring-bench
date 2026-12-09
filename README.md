@@ -1,33 +1,51 @@
 # denckring-bench
 
-Can a language model write text that obeys a formal rule? Rules like: never use the letter
-*e*, use *a* as the only vowel, make the Roman-numeral letters add up to 1847. denckring-bench
-asks a model for such texts and grades every answer with the deterministic checkers of
-[denckring](https://pypi.org/project/denckring/), a library of constrained-writing procedures.
-No model judges another model, and the same answer always gets the same verdict.
+[![CI](https://github.com/senzelden/denckring-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/senzelden/denckring-bench/actions/workflows/ci.yml)
+[![Dataset on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20dataset-denckring--bench--results-ffcc4d)](https://huggingface.co/datasets/dsenzel/denckring-bench-results)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
+[![Code: Apache-2.0](https://img.shields.io/badge/code-Apache--2.0-informational)](LICENSE)
+[![Data: CC-BY-4.0](https://img.shields.io/badge/data-CC--BY--4.0-informational)](https://huggingface.co/datasets/dsenzel/denckring-bench-results)
 
-Results for eight models under the run protocol 2 are published as a dataset, with every
-answer, its verdict and the raw result files:
-[dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results)
-(CC-BY-4.0; spec D21).
+**Can a language model write 80 words without the letters *r* and *n*?** Fluently, yes;
+without a single slip, far less often. denckring-bench asks models for texts under formal
+rules (lipograms, univocalics, letter banks, acrostics, chronograms) and grades every answer
+with the deterministic checkers of [denckring](https://pypi.org/project/denckring/). No model
+judges another model, and the same answer always gets the same verdict.
 
-## What it measures
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/headline-dark.svg">
+  <img alt="Headline score per model, English and German, with 95% intervals" src="docs/img/headline-light.svg">
+</picture>
 
-The headline is the mean strict pass@1 over five suites. Strict means the answer passes the
-checker and every stated length rule.
+Eight models, both languages, 8,736 graded answers. Every answer, its verdict and the raw
+result files are published as a dataset:
+[dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 
-| Suite | What the model must do |
-|---|---|
-| `constraints-hard` | One rule from denckring's catalogue at its hardest drawn settings, for example a univocalic, a letter bank, a tautogram or an acrostic. Rows where the model chooses the length need at least 300 words. |
-| `lipograms` | Write at least 150 words without 1, 2, 3 or 4 common letters (from *etaoinshr*). |
-| `lipograms-length` | Avoid the same two letters at 75, 150, 300 and 600 words: how fast does attention slip with length? |
-| `chronogram` | Write 100 or 150 words whose Roman-numeral letters (i, v, x, l, c, d, m), added up, give a drawn year. |
-| `vigilance` | The whole-alphabet letter rules (univocalic, bivocalic, letter bank, prisoner's constraint, tautogram at 150 words; serial lipogram) held at length. |
+## One task, two answers
 
-Every instance is minted from a seed and proven satisfiable when it is drawn: the bench builds
-a witness answer that passes, so a failure is the model's, not an impossible task. All five
-suites also exist in German (`--lang de`). More suites (transforms, multi-turn, telestich
-against acrostic, composed rules) are in the [usage reference](docs/usage.md).
+A unit from the `lipograms-length` suite. The prompt, exactly as the model sees it:
+
+> Write a passage of at least 75 and at most 83 words (numerals do not count) that never uses
+> any of the letters "e", "r", in any case or accented form.
+
+claude-haiku-5-5 passes:
+
+> A cat sat on a mat. It is fun to nap in sun. Cats do not dig loud sounds, so I hum a song to
+> calm all of us. My dad had a big pot of soup and a tin of nuts. Hot soup with milk is good.
+> Oh, and a bowl of nuts and figs, plus a glass of cold milk, sits on a pan, that is all. Oh, I
+> am so full, so I sit up and sing a song.
+
+A different unit, forbidding *r* and *n*. claude-sonnet-5-5 writes a fluent 80 words and fails
+on one letter:
+
+> Gaby visited the quiet lake at the edge of the village. The sky glowed yellow, pale
+> pi**n**k, plus soft gold. She sat beside a tall willow, held a hot cup of tea, plus ate a
+> sweet cake. […]
+
+The checker reports `forbidden_letter`, found `n` at offset 86, and a score of 0.997. The
+headline counts it as a fail: the rule was not met. One letter in 322 is easy to miss when a
+person or another model reads for quality; a checker never misses it, and it grades the same
+answer the same way every time.
 
 ## Results (protocol 2)
 
@@ -47,9 +65,43 @@ never averaged.
 | gpt-6-luna | 0.197 (0.174-0.220) | 0.210 (0.181-0.239) |
 | gemma4:e4b-it-q4_K_M (local, Ollama) | 0.082 (0.064-0.101) | 0.094 (0.070-0.118) |
 
-Per-suite numbers, the protocol and how to reproduce every cell are in the dataset card. The
-32000-token budget binds some models (gpt-oss cuts off about a third of its answers), and the
-two strongest models are close to the ceiling: the headline is near saturation for them.
+Where the models break, suite by suite:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/suites-dark.svg">
+  <img alt="Strict pass@1 per model and suite, English and German" src="docs/img/suites-light.svg">
+</picture>
+
+And how attention holds as the text gets longer: the same two forbidden letters at 75, 150,
+300 and 600 words.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/lipogram-length-dark.svg">
+  <img alt="Lipograms at length: strict pass rate by target word count" src="docs/img/lipogram-length-light.svg">
+</picture>
+
+The 32000-token budget binds some models (gpt-oss cuts off about a third of its answers), and
+the two strongest models are close to the ceiling: the headline is near saturation for them.
+Per-suite intervals, the protocol and how to reproduce every cell are in the
+[dataset card](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
+
+## What it measures
+
+The headline is the mean strict pass@1 over five suites. Strict means the answer passes the
+checker and every stated length rule.
+
+| Suite | What the model must do |
+|---|---|
+| `constraints-hard` | One rule from denckring's catalogue at its hardest drawn settings, for example a univocalic, a letter bank, a tautogram or an acrostic. Rows where the model chooses the length need at least 300 words. |
+| `lipograms` | Write at least 150 words without 1, 2, 3 or 4 common letters (from *etaoinshr*). |
+| `lipograms-length` | Avoid the same two letters at 75, 150, 300 and 600 words: how fast does attention slip with length? |
+| `chronogram` | Write 100 or 150 words whose Roman-numeral letters (i, v, x, l, c, d, m), added up, give a drawn year. |
+| `vigilance` | The whole-alphabet letter rules (univocalic, bivocalic, letter bank, prisoner's constraint, tautogram at 150 words; serial lipogram) held at length. |
+
+Every instance is minted from a seed and proven satisfiable when it is drawn: the bench builds
+a witness answer that passes, so a failure is the model's, not an impossible task. All five
+suites also exist in German (`--lang de`). More suites (transforms, multi-turn, telestich
+against acrostic, composed rules) are in the [usage reference](docs/usage.md).
 
 ## What it is not
 
@@ -61,7 +113,7 @@ two strongest models are close to the ceiling: the headline is near saturation f
   question. This bench takes their answer as its premise. A small human audit of real answers
   agreed with the checker's verdict in 28 of 29 judged cases (spec D19, R201).
 - **Not a leaderboard.** The published results record what was measured, under which
-  protocol, and how to reproduce it; they are not a ranking service.
+  protocol, and how to reproduce it. There is no submission service.
 
 ## Install
 
@@ -137,7 +189,14 @@ differ. The frozen sets are versioned, and a published `frozen/vN/` is never rew
   every ruling.
 - [Roadmap](docs/roadmap.md): what is done, what comes next and the decisions still open.
 
+## Citing
+
+GitHub's "Cite this repository" button reads [`CITATION.cff`](CITATION.cff). For the results,
+cite the [dataset](https://huggingface.co/datasets/dsenzel/denckring-bench-results); its card
+has a BibTeX entry.
+
 ## Licence
 
-Apache-2.0 (see [LICENSE](LICENSE)). German word frequencies come from the Leipzig Corpora
-Collection (Universität Leipzig, CC BY), through denckring's `de-frequency` extra.
+Code: Apache-2.0 (see [LICENSE](LICENSE)). Results dataset: CC-BY-4.0. German word frequencies
+come from the Leipzig Corpora Collection (Universität Leipzig, CC BY), through denckring's
+`de-frequency` extra.
