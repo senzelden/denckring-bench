@@ -1,7 +1,7 @@
 # What denckring should change upstream, learned from denckring-bench
 
 Read-only audit, 2026-10-03. Bench `985fcf8` (main, clean), pinned to PyPI `denckring[en]==0.3.1`.
-Upstream `/home/senzelden/code/denckring` at `c2b8261` (main, 23 commits past `v0.3.1`, version still
+Upstream, a local `denckring` checkout, at `c2b8261` (main, 23 commits past `v0.3.1`, version still
 0.3.1). PR #34 (templated hints, ADR 0050) is merged there. Every upstream claim below was checked on main,
 and every behavioural claim was re-run against the installed 0.3.1 (the checkers involved are unchanged
 between `v0.3.1` and main; `git diff v0.3.1 HEAD -- src/denckring/procedures` touches only

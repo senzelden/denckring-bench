@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+type: software
+title: "denckring-bench: an LLM benchmark for constrained writing, graded by deterministic checkers"
+message: "If you use this benchmark or its results, please cite it."
+authors:
+  - alias: senzelden
+repository-code: "https://github.com/senzelden/denckring-bench"
+url: "https://huggingface.co/datasets/dsenzel/denckring-bench-results"
+abstract: >-
+  denckring-bench measures how well language models follow writing constraints such as
+  lipograms, chronograms and acrostics. Every answer is graded by denckring's deterministic
+  checkers, never by a model.
+keywords:
+  - llm-evaluation
+  - benchmark
+  - constrained writing
+  - lipogram
+  - instruction following
+  - oulipo
+license: Apache-2.0
+version: 0.1.0

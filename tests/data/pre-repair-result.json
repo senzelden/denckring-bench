@@ -29,7 +29,7 @@
     "python_version": "3.14.5",
     "upstream_source": {
       "direct_url": {
-        "url": "file:///home/senzelden/code/denckring",
+        "url": "file:///path/to/denckring",
         "dir_info": {
           "editable": true
         }

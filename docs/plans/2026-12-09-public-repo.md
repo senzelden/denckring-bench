@@ -139,7 +139,7 @@ whatever test reads them, if their bytes are pinned).
    `tests/test_citation.py` holds the version to `pyproject.toml`'s and asserts no `email`/
    `given-names`/`family-names` key (read it as text or with a tiny line parser; no YAML
    dependency).
-3. `.github/workflows/ci.yml`, modelled on `/home/senzelden/code/denckring/.github/workflows/ci.yml`
+3. `.github/workflows/ci.yml`, modelled on `<the denckring checkout>/.github/workflows/ci.yml`
    (read it; copy its style of a comment per job saying why it exists). Triggers
    `push` (branches-ignore `dependabot/**`) and `pull_request`, concurrency per ref,
    `UV_FROZEN: "1"`. Pin actions by commit SHA with the tag as a trailing comment, using the SHAs
@@ -157,12 +157,12 @@ whatever test reads them, if their bytes are pinned).
    No secrets, no paid calls, `permissions: contents: read` at the top.
 4. `.github/dependabot.yml`: monthly, grouped, for `github-actions` and `uv`, like
    `denckring`'s (shorter comment).
-5. Local paths: no tracked file outside `uv.lock` may contain `/home/`. Replace
-   `/home/senzelden/code/denckring` in the audit with "a local `denckring` checkout", and in the
+5. Local paths: no tracked file outside `uv.lock` may contain a Linux home path. Replace
+   the home path in the audit with "a local `denckring` checkout", and in the
    two fixtures with `file:///path/to/denckring`. If a test pins those fixtures' bytes or a digest
    of them, update the pin in the same commit and say so in the report. Add
    `tests/test_hygiene.py`: no tracked text file (from `git ls-files`, skip when not in a git
-   checkout) contains `/home/` or `/Users/`, and none names an e-mail address other than
+   checkout) contains a Linux or macOS home path, and none names an e-mail address other than
    `noreply` ones (a simple regex); `uv.lock` excluded.
 6. Run the gate in a fresh clone too (`git clone . "$TMPDIR/fresh" && cd "$TMPDIR/fresh" && uv
    sync && uv run pytest -q`) to catch tests that depend on git-ignored files (`runs/`, `.venv`

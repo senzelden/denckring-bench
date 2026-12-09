@@ -1,0 +1,24 @@
+version: 2
+
+# One grouped pull request per ecosystem and month, so a bump of the Actions and a bump of
+# the lockfile fail separately and neither floods the queue.
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore"
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore"
+    groups:
+      python-packages:
+        patterns: ["*"]
