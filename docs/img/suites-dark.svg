@@ -2,6 +2,7 @@
 <style>svg{--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:#191919;--en:#338ced;--de:#e76624;font-family:system-ui, -apple-system, "Segoe UI", sans-serif;font-size:13px}.t{fill:var(--ink)}.title{fill:var(--ink);font-size:15px;font-weight:600}.tick{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}.note{fill:var(--ink2)}.grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}.dot{stroke:var(--ring);stroke-width:2}.dot.en,.key.en{fill:var(--en)}.dot.de,.key.de{fill:var(--de)}.line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.line.en,.whisker.en{stroke:var(--en)}.line.de,.whisker.de{stroke:var(--de)}.cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}</style>
 <title id="title">denckring-bench strict pass@1 per model and suite</title>
 <desc id="desc">Strict pass@1 per model and suite for English and German, one panel per language; darker blue is a higher pass rate.</desc>
+<rect width="760" height="662" rx="8" fill="#191919"/>
 <text class="title" x="24" y="24" text-anchor="start" dominant-baseline="central">English, headline set 5</text>
 <text class="tick" transform="translate(258 80) rotate(-35)" text-anchor="start">constraints-hard</text>
 <text class="tick" transform="translate(324 80) rotate(-35)" text-anchor="start">lipograms</text>

@@ -2,6 +2,7 @@
 <style>svg{--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:#191919;--en:#338ced;--de:#e76624;font-family:system-ui, -apple-system, "Segoe UI", sans-serif;font-size:13px}.t{fill:var(--ink)}.title{fill:var(--ink);font-size:15px;font-weight:600}.tick{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}.note{fill:var(--ink2)}.grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}.dot{stroke:var(--ring);stroke-width:2}.dot.en,.key.en{fill:var(--en)}.dot.de,.key.de{fill:var(--de)}.line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.line.en,.whisker.en{stroke:var(--en)}.line.de,.whisker.de{stroke:var(--de)}.cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}</style>
 <title id="title">denckring-bench headline per model and language</title>
 <desc id="desc">Strict pass@1 per model, the mean over the five headline suites with its 95% bootstrap interval, for English and German; 8 models, best first.</desc>
+<rect width="760" height="398" rx="8" fill="#191919"/>
 <text class="title" x="24" y="24" text-anchor="start" dominant-baseline="central">denckring-bench, protocol 2</text>
 <circle class="key en" cx="235" cy="46" r="5"/>
 <text class="note" x="246" y="46" text-anchor="start" dominant-baseline="central">English (headline set 5)</text>

@@ -2,6 +2,7 @@
 <style>svg{--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:#ffffff;--en:#257de0;--de:#f47230;font-family:system-ui, -apple-system, "Segoe UI", sans-serif;font-size:13px}.t{fill:var(--ink)}.title{fill:var(--ink);font-size:15px;font-weight:600}.tick{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}.note{fill:var(--ink2)}.grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}.dot{stroke:var(--ring);stroke-width:2}.dot.en,.key.en{fill:var(--en)}.dot.de,.key.de{fill:var(--de)}.line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.line.en,.whisker.en{stroke:var(--en)}.line.de,.whisker.de{stroke:var(--de)}.cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}</style>
 <title id="title">Lipograms at length: strict pass rate by target word count</title>
 <desc id="desc">Strict pass rate of the lipogram-length suite at each target word count, one panel per model, for English and German. The German line is drawn 1.5px lower so that equal values both show.</desc>
+<rect width="840" height="424" rx="8" fill="#ffffff"/>
 <text class="title" x="24" y="24" text-anchor="start" dominant-baseline="central">Lipograms at length: strict pass rate by target word count</text>
 <circle class="key en" cx="235" cy="46" r="5"/>
 <text class="note" x="246" y="46" text-anchor="start" dominant-baseline="central">English (headline set 5)</text>
