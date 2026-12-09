@@ -138,7 +138,6 @@ def test_headline_dots_sit_at_the_axis_mapping_of_the_mean() -> None:
         expected = charts.label_left(order) + row["mean"] * charts.HEAD_WIDTH
         assert float(dot.get("cx", "")) == pytest.approx(expected, abs=0.06)
     # rows in the stated order, English above German within a row
-    order = charts.model_order(heads)
     for lang in ("en", "de"):
         ys = [float(dots[(m, lang)].get("cy", "")) for m in order if (m, lang) in dots]
         assert ys == sorted(ys)

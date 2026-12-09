@@ -347,7 +347,13 @@ def write(dataset: Dataset, paths: list[Path], out: Path) -> None:
         for path in paths:
             shutil.copyfile(path, work / "raw" / path.name)
         (work / "images").mkdir()
-        for name, svg in charts.draw(dataset.headlines, dataset.answers).items():
+        try:
+            drawn = charts.draw(dataset.headlines, dataset.answers)
+        except ValueError as error:
+            raise ExportRefused(
+                f"charts: {error} (the charts draw one row per model and language)"
+            ) from error
+        for name, svg in drawn.items():
             (work / "images" / name).write_bytes(svg.encode("utf-8"))
         (work / "README.md").write_bytes(card(dataset).encode("utf-8"))
         work.chmod(0o755)

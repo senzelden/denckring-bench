@@ -569,3 +569,26 @@ def test_the_charts_command_refuses_a_directory_missing_a_table(
     result = CliRunner().invoke(app, ["charts", str(out), "--out", str(target)])
     assert result.exit_code == 2 and "error:" in result.output
     assert not target.exists()
+
+
+def test_a_dataset_the_charts_cannot_draw_is_refused_and_leaves_nothing(
+    tmp_path: Path, use_set: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    dataset = export.build(paths)
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise ValueError("two headline rows for model-a (en)")
+
+    monkeypatch.setattr(charts, "draw", refuse)
+    out = tmp_path / "out"
+    with pytest.raises(export.ExportRefused, match="charts: two headline rows"):
+        export.write(dataset, paths, out)
+    assert not out.exists()
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".out-")]
+    result = CliRunner().invoke(app, ["export", "--out", str(out), *map(str, paths)])
+    assert (
+        result.exit_code == 2 and "error:" in result.output and "nothing written" in result.output
+    )
+    assert not out.exists()
