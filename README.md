@@ -23,7 +23,8 @@ result files are published as a dataset:
 
 ## One task, two answers
 
-A unit from the `lipograms-length` suite. The prompt, exactly as the model sees it:
+A unit from the `lipograms-length` suite. The prompt states the rule (it then asks for the text
+alone, in one fenced code block):
 
 > Write a passage of at least 75 and at most 83 words (numerals do not count) that never uses
 > any of the letters "e", "r", in any case or accented form.
