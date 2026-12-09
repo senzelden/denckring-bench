@@ -1624,7 +1624,7 @@ def charts_command(
     overwritten."""
     try:
         headlines, answers_rows = charting.read(dataset)
-        drawn = charting.draw(headlines, answers_rows)
+        drawn = charting.draw_all(headlines, answers_rows)
         out.mkdir(parents=True, exist_ok=True)
         for name, svg in drawn.items():
             (out / name).write_bytes(svg.encode("utf-8"))

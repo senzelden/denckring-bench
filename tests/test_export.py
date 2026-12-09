@@ -541,6 +541,18 @@ def test_the_charts_command_redraws_the_exports_images(tmp_path: Path, use_set: 
     for name in ("headline.svg", "suites.svg", "lipogram-length.svg"):
         assert (target / name).read_bytes() == (out / "images" / name).read_bytes()
         assert name in result.output
+    nine = {
+        f"{n}{v}.svg"
+        for n in ("headline", "suites", "lipogram-length")
+        for v in ("", "-light", "-dark")
+    }
+    assert {p.name for p in target.glob("*.svg")} == nine
+    assert "@media" not in (target / "headline-dark.svg").read_text(encoding="utf-8")
+    assert {p.name for p in (out / "images").iterdir()} == {
+        "headline.svg",
+        "suites.svg",
+        "lipogram-length.svg",
+    }
     assert (target / "keep.txt").read_text(encoding="utf-8") == "mine"
 
 

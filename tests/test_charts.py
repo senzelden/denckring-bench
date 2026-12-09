@@ -129,12 +129,13 @@ def test_the_model_order() -> None:
 def test_headline_dots_sit_at_the_axis_mapping_of_the_mean() -> None:
     heads = _heads()
     root = _root(charts.headline_chart(heads))
+    order = charts.model_order(heads)
     dots = {(d.get("data-model"), d.get("data-lang")): d for d in _marks(root)}
     assert len(dots) == len(heads)
     for row in heads:
         dot = dots[(row["model_id"], row["lang"])]
         assert dot.get("data-value") == repr(row["mean"])
-        expected = charts.HEAD_LEFT + row["mean"] * charts.HEAD_WIDTH
+        expected = charts.label_left(order) + row["mean"] * charts.HEAD_WIDTH
         assert float(dot.get("cx", "")) == pytest.approx(expected, abs=0.06)
     # rows in the stated order, English above German within a row
     order = charts.model_order(heads)
@@ -150,7 +151,6 @@ def test_headline_legend_only_with_both_languages() -> None:
     both = charts.headline_chart(_heads())
     assert "English (headline set 5)" in both and "German (headline set 1)" in both
     english = charts.headline_chart([r for r in _heads() if r["lang"] == "en"])
-    assert "headline set" not in english
     assert "headline set" not in english
 
 
@@ -217,3 +217,101 @@ def test_read_returns_the_tables_of_a_directory(tmp_path: Path) -> None:
     (tmp_path / "answers.jsonl").write_text(json.dumps(_answers()[0]) + "\n", encoding="utf-8")
     heads, answers = charts.read(tmp_path)
     assert heads == [_heads()[0]] and answers == [_answers()[0]]
+
+
+LONG = "qwen3:30b-a3b-instruct-2507-q4_K_M"
+
+
+def _text_extents(svg: str) -> list[tuple[float, str]]:
+    """(x, anchor) of every text with its own x; ladder panels are shifted by their group."""
+    root = _root(svg)
+    return [
+        (float(t.get("x", "0")), t.get("text-anchor", "start"))
+        for t in root.iter(NS + "text")
+        if t.get("x") is not None
+    ]
+
+
+def test_a_34_character_id_never_clips_and_the_width_covers_it() -> None:
+    assert len(LONG) == 34
+    heads = [_row(LONG, "en", 0.9), _row(LONG, "de", 0.8), _row("short", "en", 0.5)]
+    for svg in (charts.headline_chart(heads), charts.suite_heatmap(heads)):
+        root = _root(svg)
+        assert min(x for x, _ in _text_extents(svg)) >= 0
+        label = next(t for t in root.iter(NS + "text") if t.text == LONG)
+        assert float(label.get("x", "0")) - charts.CHAR_W * len(LONG) >= 0
+        assert float(root.get("width", "0")) >= charts.label_left([LONG]) + 5 * 66
+    ladder = charts.length_ladder(_answers(), [LONG, "alpha"])
+    root = _root(ladder)
+    panels = root.findall(NS + "g")
+    xs = [float(re.findall(r"translate\(([\d.]+) ", p.get("transform", ""))[0]) for p in panels]
+    assert xs[1] - xs[0] >= charts.PLOT_X + charts.CHAR_W * len(LONG)
+    assert float(root.get("width", "0")) >= xs[-1] + charts.PLOT_X + charts.CHAR_W * 5
+    assert min(xs) >= 0
+
+
+def test_the_default_width_is_the_minimum() -> None:
+    root = _root(charts.headline_chart(_heads()))
+    assert root.get("width") == "760" and charts.label_left(["a"]) == charts.HEAD_LEFT
+
+
+def test_a_repeated_model_and_language_in_the_headlines_is_refused() -> None:
+    heads = [*_heads(), _row("alpha", "en", 0.3)]
+    with pytest.raises(ValueError, match="alpha.*en"):
+        charts.draw(heads, _answers())
+
+
+def test_one_model_and_language_at_two_reasoning_levels_is_refused() -> None:
+    rows = [{**r, "reasoning": "high"} for r in _answers()]
+    rows[0] = {**rows[0], "reasoning": "low"}
+    with pytest.raises(ValueError, match="alpha.*en.*reasoning"):
+        charts.draw(_heads(), rows)
+
+
+def test_fixed_themes_have_no_media_query_and_their_own_inks() -> None:
+    for theme, ink in (("light", "#191919"), ("dark", "#efefef")):
+        drawn = charts.draw(_heads(), _answers(), theme=theme)  # type: ignore[arg-type]
+        assert set(drawn) == {"headline.svg", "suites.svg", "lipogram-length.svg"}
+        for svg in drawn.values():
+            assert "@media" not in svg and f"--ink:{ink}" in svg
+            other = "#efefef" if theme == "light" else "#191919"
+            assert f"--ink:{other}" not in svg
+    assert charts.draw(_heads(), _answers()) == charts.draw(_heads(), _answers(), theme="auto")
+    assert "@media (prefers-color-scheme: dark)" in charts.draw(_heads(), _answers())["suites.svg"]
+
+
+def test_draw_all_names_nine_files() -> None:
+    names = set(charts.draw_all(_heads(), _answers()))
+    assert len(names) == 9 and "headline-dark.svg" in names and "lipogram-length-light.svg" in names
+
+
+def test_the_ladder_legend_names_the_sets_it_is_given() -> None:
+    order = charts.model_order(_heads())
+    svg = charts.length_ladder(_answers(), order, {"en": "5", "de": "1"})
+    assert "English (headline set 5)" in svg and "German (headline set 1)" in svg
+    assert "headline set" not in charts.length_ladder(_answers(), order)
+
+
+def test_coordinates_never_print_negative_zero() -> None:
+    assert charts._n(-0.04) == "0" and charts._n(-0.0) == "0" and charts._n(2.0) == "2"
+
+
+def test_data_values_are_float_reprs() -> None:
+    heads = [_row("a", "en", 1), _row("a", "de", 0)]  # ints in a hand-made row
+    svg = charts.headline_chart(heads)
+    assert 'data-value="1.0"' in svg and 'data-value="0.0"' in svg
+
+
+def test_the_german_ladder_line_sits_below_the_english_when_values_are_equal() -> None:
+    rows = [_answer("alpha", "en", 75, True), _answer("alpha", "de", 75, True)]
+    root = _root(charts.length_ladder(rows, ["alpha"]))
+    dots = {d.get("data-lang"): d for d in _marks(root)}
+    assert float(dots["de"].get("cy", "")) - float(dots["en"].get("cy", "")) == 1.5
+    assert dots["de"].get("data-value") == dots["en"].get("data-value") == "1.0"
+    desc = root.find(NS + "desc")
+    assert desc is not None and desc.text is not None and "lower" in desc.text
+
+
+def test_ladder_rows_leave_room_for_tick_labels() -> None:
+    # a panel's x tick labels end at oy+26+PLOT_H+14+6; the next row's title sits at its oy+8
+    assert charts.SLOT_H - 8 > 26 + charts.PLOT_H + 14 + 6 + 13
