@@ -21,6 +21,7 @@ from denckring_bench import (
     pooling,
     prices,
 )
+from denckring_bench import charts as charting
 from denckring_bench import export as exporting
 from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
@@ -1611,3 +1612,24 @@ def export_command(
         f"wrote {out}: {len(models)} models, {len(dataset.runs)} runs, "
         f"{len(dataset.answers)} answers"
     )
+
+
+@app.command(name="charts")
+def charts_command(
+    dataset: Annotated[Path, typer.Argument(help="An exported dataset directory.")],
+    out: Annotated[Path, typer.Option(help="Write the three SVG files into this directory.")],
+) -> None:
+    """Draw the three charts of a dataset's own rows (spec D21, R212): the headline per model, the
+    suite heatmap and the lipogram length ladder. Only those three files in `--out` are written or
+    overwritten."""
+    try:
+        headlines, answers_rows = charting.read(dataset)
+        drawn = charting.draw(headlines, answers_rows)
+        out.mkdir(parents=True, exist_ok=True)
+        for name, svg in drawn.items():
+            (out / name).write_bytes(svg.encode("utf-8"))
+    except (OSError, ValueError, KeyError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(2) from error
+    for name in drawn:
+        typer.echo(f"wrote {out / name}")

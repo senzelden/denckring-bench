@@ -1,0 +1,377 @@
+"""The three charts of the published results (spec D21, R212), drawn as hand-written SVG from the
+dataset's own rows (`export.Dataset.headlines` and `.answers`, or the same rows read back from an
+exported directory), so a figure cannot disagree with the table it shows. No plotting library;
+the output is deterministic (same rows, same bytes), has a transparent background and takes its
+colours from CSS custom properties with a dark-mode override."""
+
+import json
+from pathlib import Path
+from typing import Any
+from xml.sax.saxutils import escape, quoteattr
+
+Rows = list[dict[str, Any]]
+
+HEADLINE_FILE = "headline.svg"
+SUITES_FILE = "suites.svg"
+LADDER_FILE = "lipogram-length.svg"
+
+LANGUAGES = ("en", "de")
+LANGUAGE_NAMES = {"en": "English", "de": "German"}
+#: The suites of both headline sets, in the heatmap's column order.
+SUITE_COLUMNS = ("constraints-hard", "lipograms", "lipograms-length", "chronogram", "vigilance")
+LENGTH_SUITES = {"en": "lipograms-length", "de": "lipograms-length-de"}
+
+#: The colour roles: name, light, dark.
+ROLES = (
+    ("ink", "#191919", "#efefef"),
+    ("ink2", "#666666", "#9c9c9c"),
+    ("grid", "#e7e7e7", "#303030"),
+    ("axis", "#c2c2c2", "#474747"),
+    ("ring", "#ffffff", "#191919"),
+    ("en", "#257de0", "#338ced"),
+    ("de", "#f47230", "#e76624"),
+)
+
+#: The sequential blue ramp of the heatmap, light to dark, the same in both modes.
+RAMP = (
+    "#cce3fd",
+    "#b6d5f8",
+    "#9dc8f7",
+    "#84b9f3",
+    "#6aabf1",
+    "#519ced",
+    "#338ced",
+    "#257de0",
+    "#2370cd",
+    "#1b64be",
+    "#1757ac",
+    "#0f4a96",
+    "#0e3d7e",
+)
+#: Cell text: dark on the steps lighter than `#338ced` (index 6), white otherwise.
+DARK_TEXT, LIGHT_TEXT = "#191919", "#ffffff"
+FIRST_DARK_STEP = RAMP.index("#338ced")
+
+WIDTH = 760
+#: The headline chart's plot area: x of the 0 tick, its width, y of the first row, row height.
+HEAD_LEFT, HEAD_WIDTH, HEAD_TOP, ROW = 230, 506, 70, 34
+#: The heatmap's cell, the gap between cells and the x of the first column.
+CELL_W, CELL_H, GAP, MAP_LEFT = 64, 26, 2, 230
+#: The ladder's panel slot, its plot's offset and size inside the slot, and panels per row.
+SLOT_W, SLOT_H, PLOT_X, PLOT_W, PLOT_H, PER_ROW = 178, 150, 34, 120, 90, 4
+
+_FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
+
+
+def _css() -> str:
+    light = ";".join(f"--{name}:{light}" for name, light, _ in ROLES)
+    dark = ";".join(f"--{name}:{dark}" for name, _, dark in ROLES)
+    return (
+        f"svg{{{light};font-family:{_FONT};font-size:13px}}"
+        f"@media (prefers-color-scheme: dark){{svg{{{dark}}}}}"
+        ".t{fill:var(--ink)}"
+        ".title{fill:var(--ink);font-size:15px;font-weight:600}"
+        ".tick{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}"
+        ".note{fill:var(--ink2)}"
+        ".grid{stroke:var(--grid);stroke-width:1}"
+        ".axis{stroke:var(--axis);stroke-width:1}"
+        ".dot{stroke:var(--ring);stroke-width:2}"
+        ".dot.en,.key.en{fill:var(--en)}.dot.de,.key.de{fill:var(--de)}"
+        ".line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}"
+        ".line.en,.whisker.en{stroke:var(--en)}.line.de,.whisker.de{stroke:var(--de)}"
+        ".cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}"
+    )
+
+
+def _n(value: float) -> str:
+    """A coordinate with at most one decimal."""
+    text = f"{value:.1f}"
+    return text[:-2] if text.endswith(".0") else text
+
+
+def _text(x: float, y: float, content: str, cls: str, anchor: str = "start") -> str:
+    return (
+        f'<text class="{cls}" x="{_n(x)}" y="{_n(y)}" text-anchor="{anchor}" '
+        f'dominant-baseline="central">{escape(content)}</text>'
+    )
+
+
+def _line(x1: float, y1: float, x2: float, y2: float, cls: str) -> str:
+    return f'<line class="{cls}" x1="{_n(x1)}" y1="{_n(y1)}" x2="{_n(x2)}" y2="{_n(y2)}"/>'
+
+
+def _document(height: float, title: str, desc: str, body: list[str]) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{_n(height)}" '
+        f'viewBox="0 0 {WIDTH} {_n(height)}" role="img" aria-labelledby="title desc">\n'
+        f"<style>{_css()}</style>\n"
+        f'<title id="title">{escape(title)}</title>\n'
+        f'<desc id="desc">{escape(desc)}</desc>\n' + "\n".join(body) + "\n</svg>\n"
+    )
+
+
+def _interval(mean: float, low: float, high: float) -> str:
+    return f"{mean:.3f} ({low:.3f}-{high:.3f})"
+
+
+def model_order(headlines: Rows) -> list[str]:
+    """English headline mean descending; models without an English headline after, by German
+    mean descending; ties by model id."""
+    means: dict[str, dict[str, float]] = {}
+    for row in headlines:
+        means.setdefault(row["model_id"], {})[row["lang"]] = row["mean"]
+    ranked = sorted(
+        means,
+        key=lambda m: (
+            "en" not in means[m],
+            -means[m].get("en", means[m].get("de", 0.0)),
+            m,
+        ),
+    )
+    return ranked
+
+
+def _languages(headlines: Rows) -> list[str]:
+    present = {row["lang"] for row in headlines}
+    return [lang for lang in LANGUAGES if lang in present]
+
+
+def _set_of(headlines: Rows) -> dict[str, str]:
+    return {row["lang"]: str(row["headline_set"]) for row in headlines}
+
+
+def _legend(y: float, langs: list[str], sets: dict[str, str]) -> list[str]:
+    """A dot and the language's name (with its headline set when known) per language."""
+    parts: list[str] = []
+    x = float(HEAD_LEFT)
+    for lang in langs:
+        label = LANGUAGE_NAMES[lang]
+        if lang in sets:
+            label += f" (headline set {sets[lang]})"
+        parts.append(f'<circle class="key {lang}" cx="{_n(x + 5)}" cy="{_n(y)}" r="5"/>')
+        parts.append(_text(x + 16, y, label, "note"))
+        x += 16 + 7.2 * len(label) + 24
+    return parts
+
+
+def headline_chart(headlines: Rows) -> str:
+    """The headline per model with its interval, English and German side by side."""
+    order = model_order(headlines)
+    by = {(row["model_id"], row["lang"]): row for row in headlines}
+    langs = _languages(headlines)
+    sets = _set_of(headlines)
+    plot_bottom = HEAD_TOP + len(order) * ROW
+
+    def x_of(value: float) -> float:
+        return HEAD_LEFT + value * HEAD_WIDTH
+
+    body = [_text(24, 24, "denckring-bench, protocol 2", "title")]
+    if len(langs) > 1:
+        body += _legend(46, langs, sets)
+    for tick in (0, 0.25, 0.5, 0.75, 1):
+        x = x_of(tick)
+        body.append(_line(x, HEAD_TOP, x, plot_bottom, "grid"))
+        body.append(_text(x, plot_bottom + 16, f"{tick:g}", "tick", "middle"))
+    body.append(_line(HEAD_LEFT, plot_bottom, HEAD_LEFT + HEAD_WIDTH, plot_bottom, "axis"))
+    body.append(
+        _text(
+            HEAD_LEFT + HEAD_WIDTH / 2,
+            plot_bottom + 38,
+            "Strict pass@1, mean over the five headline suites (95% bootstrap interval)",
+            "note",
+            "middle",
+        )
+    )
+    for i, model in enumerate(order):
+        cy = HEAD_TOP + i * ROW + ROW / 2
+        body.append(_text(HEAD_LEFT - 12, cy, model, "t", "end"))
+        for lang, offset in (("en", -6), ("de", 6)):
+            row = by.get((model, lang))
+            if row is None:
+                continue
+            y = cy + offset
+            shown = _interval(row["mean"], row["low"], row["high"])
+            tip = f"{model}, {LANGUAGE_NAMES[lang]}: {shown}"
+            body.append(
+                f'<line class="whisker {lang}" x1="{_n(x_of(row["low"]))}" y1="{_n(y)}" '
+                f'x2="{_n(x_of(row["high"]))}" y2="{_n(y)}"/>'
+            )
+            body.append(
+                f'<circle class="dot {lang}" cx="{_n(x_of(row["mean"]))}" cy="{_n(y)}" r="4.5" '
+                f"data-model={quoteattr(model)} data-lang={quoteattr(lang)} "
+                f'data-value="{row["mean"]!r}"><title>{escape(tip)}</title></circle>'
+            )
+    height = plot_bottom + 56
+    desc = (
+        f"Strict pass@1 per model, the mean over the five headline suites with its 95% "
+        f"bootstrap interval, for {_names(langs)}; {len(order)} models, best first."
+    )
+    return _document(height, "denckring-bench headline per model and language", desc, body)
+
+
+def _names(langs: list[str]) -> str:
+    return " and ".join(LANGUAGE_NAMES[lang] for lang in langs)
+
+
+def _fill(value: float) -> tuple[str, str]:
+    """The ramp colour of `value` in [0, 1] and the text colour that reads on it."""
+    index = max(0, min(len(RAMP) - 1, round(value * (len(RAMP) - 1))))
+    return RAMP[index], DARK_TEXT if index < FIRST_DARK_STEP else LIGHT_TEXT
+
+
+def _column_label(x: float, y: float, suite: str) -> str:
+    """A suite name rising from its column, slanted so neighbouring names do not touch."""
+    return (
+        f'<text class="tick" transform="translate({_n(x - 4)} {_n(y)}) rotate(-35)" '
+        f'text-anchor="start">{escape(suite)}</text>'
+    )
+
+
+def suite_heatmap(headlines: Rows) -> str:
+    """Strict pass@1 per model and suite, one panel per language (English first)."""
+    order = model_order(headlines)
+    sets = _set_of(headlines)
+    langs = _languages(headlines)
+    body: list[str] = []
+    y = 24.0
+    for lang in langs:
+        rows = {r["model_id"]: r for r in headlines if r["lang"] == lang}
+        models = [m for m in order if m in rows]
+        body.append(_text(24, y, f"{LANGUAGE_NAMES[lang]}, headline set {sets[lang]}", "title"))
+        columns = [s for s in SUITE_COLUMNS if any(s in _by_suite(r, lang) for r in rows.values())]
+        for c, suite in enumerate(columns):
+            body.append(_column_label(MAP_LEFT + c * (CELL_W + GAP) + CELL_W / 2, y + 56, suite))
+        top = y + 66
+        for r, model in enumerate(models):
+            cy = top + r * (CELL_H + GAP)
+            body.append(_text(MAP_LEFT - 12, cy + CELL_H / 2, model, "t", "end"))
+            found = _by_suite(rows[model], lang)
+            for c, suite in enumerate(columns):
+                if suite not in found:
+                    continue
+                s = found[suite]
+                x = MAP_LEFT + c * (CELL_W + GAP)
+                fill, ink = _fill(s["strict_pass_at_1"])
+                tip = (
+                    f"{model}, {suite}, {LANGUAGE_NAMES[lang]}: "
+                    f"{_interval(s['strict_pass_at_1'], s['low'], s['high'])}, "
+                    f"{s['units']} units"
+                )
+                body.append(
+                    f'<g class="cell" data-model={quoteattr(model)} data-lang={quoteattr(lang)} '
+                    f'data-suite={quoteattr(suite)} data-value="{s["strict_pass_at_1"]!r}">'
+                    f"<title>{escape(tip)}</title>"
+                    f'<rect x="{_n(x)}" y="{_n(cy)}" width="{CELL_W}" height="{CELL_H}" rx="4" '
+                    f'fill="{fill}"/>'
+                    f'<text x="{_n(x + CELL_W / 2)}" y="{_n(cy + CELL_H / 2)}" '
+                    f'text-anchor="middle" dominant-baseline="central" fill="{ink}">'
+                    f"{s['strict_pass_at_1']:.2f}</text></g>"
+                )
+        y = top + len(models) * (CELL_H + GAP) + 34
+    desc = (
+        f"Strict pass@1 per model and suite for {_names(langs)}, one panel per language; "
+        "darker blue is a higher pass rate."
+    )
+    return _document(y - 10, "denckring-bench strict pass@1 per model and suite", desc, body)
+
+
+def _by_suite(row: dict[str, Any], lang: str) -> dict[str, dict[str, Any]]:
+    """A headline row's suites by column name (a German label's `-de` suffix removed)."""
+    suffix = "" if lang == "en" else f"-{lang}"
+    return {s["suite"].removesuffix(suffix) if suffix else s["suite"]: s for s in row["suites"]}
+
+
+def ladder_rates(answers: Rows) -> dict[tuple[str, str], dict[int, tuple[int, int]]]:
+    """(model, language) -> target words -> (strict passes, units) over the lipogram-length
+    answers, controls left out."""
+    rates: dict[tuple[str, str], dict[int, tuple[int, int]]] = {}
+    suites = {suite: lang for lang, suite in LENGTH_SUITES.items()}
+    for row in answers:
+        lang = suites.get(row["suite"])
+        if lang is None or row["is_control"]:
+            continue
+        words = int(json.loads(row["instance"])["words"])
+        passes, units = rates.setdefault((row["model_id"], lang), {}).get(words, (0, 0))
+        rates[(row["model_id"], lang)][words] = (passes + bool(row["passed_strict"]), units + 1)
+    return rates
+
+
+def length_ladder(answers: Rows, order: list[str], sets: dict[str, str] | None = None) -> str:
+    """Strict pass rate at each target length, a panel per model (4 to a row), a line per
+    language. `sets` names the headline set of each language for the legend, if known."""
+    rates = ladder_rates(answers)
+    lengths = sorted({w for per in rates.values() for w in per})
+    langs = [lang for lang in LANGUAGES if any(k[1] == lang for k in rates)]
+    body = [_text(24, 24, "Lipograms at length: strict pass rate by target word count", "title")]
+    if len(langs) > 1:
+        body += _legend(46, langs, sets or {})
+
+    def x_of(index: int) -> float:
+        return PLOT_X + (index + 0.5) * PLOT_W / max(len(lengths), 1)
+
+    def y_of(value: float) -> float:
+        return PLOT_H - value * PLOT_H
+
+    for i, model in enumerate(order):
+        ox = 24 + (i % PER_ROW) * SLOT_W
+        oy = 66 + (i // PER_ROW) * SLOT_H
+        panel = [_text(PLOT_X, 0, model, "t")]
+        panel.append(f'<g transform="translate({_n(0)} {_n(26)})">')
+        for tick in (0, 0.5, 1):
+            panel.append(_line(PLOT_X, y_of(tick), PLOT_X + PLOT_W, y_of(tick), "grid"))
+            panel.append(_text(PLOT_X - 6, y_of(tick), f"{tick:g}", "tick", "end"))
+        panel.append(_line(PLOT_X, PLOT_H, PLOT_X + PLOT_W, PLOT_H, "axis"))
+        for j, words in enumerate(lengths):
+            panel.append(_text(x_of(j), PLOT_H + 14, str(words), "tick", "middle"))
+        for lang in langs:
+            per = rates.get((model, lang))
+            if not per:
+                continue
+            points = [(j, w) for j, w in enumerate(lengths) if w in per]
+            coords = " ".join(f"{_n(x_of(j))},{_n(y_of(per[w][0] / per[w][1]))}" for j, w in points)
+            panel.append(f'<polyline class="line {lang}" points="{coords}"/>')
+            for j, w in points:
+                passes, units = per[w]
+                rate = passes / units
+                tip = (
+                    f"{model}, {LANGUAGE_NAMES[lang]}, {w} words: {rate:.3f} "
+                    f"({passes} of {units} units)"
+                )
+                panel.append(
+                    f'<circle class="dot {lang}" cx="{_n(x_of(j))}" cy="{_n(y_of(rate))}" r="3.5" '
+                    f"data-model={quoteattr(model)} data-lang={quoteattr(lang)} "
+                    f'data-words="{w}" data-value="{rate!r}">'
+                    f"<title>{escape(tip)}</title></circle>"
+                )
+        panel.append("</g>")
+        body.append(f'<g transform="translate({_n(ox)} {_n(oy + 8)})">' + "".join(panel) + "</g>")
+    rows = -(-len(order) // PER_ROW)
+    height = 66 + rows * SLOT_H + 10
+    names = _names(langs) if langs else "no language"
+    desc = (
+        f"Strict pass rate of the lipogram-length suite at each target word count, "
+        f"one panel per model, for {names}."
+    )
+    return _document(
+        height, "Lipograms at length: strict pass rate by target word count", desc, body
+    )
+
+
+def draw(headlines: Rows, answers: Rows) -> dict[str, str]:
+    """The three charts by file name."""
+    order = model_order(headlines)
+    return {
+        HEADLINE_FILE: headline_chart(headlines),
+        SUITES_FILE: suite_heatmap(headlines),
+        LADDER_FILE: length_ladder(answers, order, _set_of(headlines)),
+    }
+
+
+def _read_jsonl(path: Path) -> Rows:
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+
+
+def read(directory: Path) -> tuple[Rows, Rows]:
+    """(headlines, answers) of an exported dataset directory; `FileNotFoundError` if a table is
+    missing."""
+    return _read_jsonl(directory / "headlines.jsonl"), _read_jsonl(directory / "answers.jsonl")

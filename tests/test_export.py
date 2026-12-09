@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from denckring_bench import export, headline, pooling, upstream
+from denckring_bench import charts, export, headline, pooling, upstream
 from denckring_bench.cli import app
 from denckring_bench.manifest import RunResult
 from denckring_bench.models import SERVER_STOP
@@ -508,3 +508,52 @@ def test_the_card_states_the_statistics_and_the_field_meanings(
         "`server_stop` marks",
     ):
         assert needle in text, needle
+
+
+def test_the_dataset_has_the_three_charts_and_the_card_shows_the_headline(
+    tmp_path: Path, use_set: Any
+) -> None:
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    out = tmp_path / "out"
+    dataset = export.build(paths)
+    export.write(dataset, paths, out)
+    drawn = charts.draw(dataset.headlines, dataset.answers)
+    assert sorted(drawn) == ["headline.svg", "lipogram-length.svg", "suites.svg"]
+    for name, svg in drawn.items():
+        assert (out / "images" / name).read_bytes() == svg.encode("utf-8")
+    card = (out / "README.md").read_text(encoding="utf-8")
+    assert "![Headline per model and language](images/headline.svg)" in card
+    assert "`images/`" in card
+
+
+def test_the_charts_command_redraws_the_exports_images(tmp_path: Path, use_set: Any) -> None:
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    out = tmp_path / "out"
+    export.write(export.build(paths), paths, out)
+    target = tmp_path / "img"
+    target.mkdir()
+    (target / "keep.txt").write_text("mine", encoding="utf-8")
+    (target / "headline.svg").write_text("stale", encoding="utf-8")
+    result = CliRunner().invoke(app, ["charts", str(out), "--out", str(target / "sub" / "..")])
+    assert result.exit_code == 0, result.output
+    for name in ("headline.svg", "suites.svg", "lipogram-length.svg"):
+        assert (target / name).read_bytes() == (out / "images" / name).read_bytes()
+        assert name in result.output
+    assert (target / "keep.txt").read_text(encoding="utf-8") == "mine"
+
+
+@pytest.mark.parametrize("missing", ["headlines.jsonl", "answers.jsonl"])
+def test_the_charts_command_refuses_a_directory_missing_a_table(
+    tmp_path: Path, use_set: Any, missing: str
+) -> None:
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    out = tmp_path / "out"
+    export.write(export.build(paths), paths, out)
+    (out / missing).unlink()
+    target = tmp_path / "img"
+    result = CliRunner().invoke(app, ["charts", str(out), "--out", str(target)])
+    assert result.exit_code == 2 and "error:" in result.output
+    assert not target.exists()

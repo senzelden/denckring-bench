@@ -67,6 +67,8 @@ Each cell is the mean strict pass@1 with its interval, to three decimals. The he
 equal-weight mean of the five suites, with a 95% bootstrap interval; each suite's interval is a
 95% Wilson interval. Models are sorted by headline, highest first.
 
+![Headline per model and language](images/headline.svg)
+
 ${tables}
 ## Files
 
@@ -87,6 +89,8 @@ ${tables}
   and `aggregates` are JSON strings.
 - `headlines.jsonl`: one line per model and language, with the headline, its interval and the
   pooled suites (`suite`, `fingerprint`, `units`, `strict_pass_at_1`, `low`, `high`, `seeds`).
+- `images/`: three charts (`headline.svg`, `suites.svg`, `lipogram-length.svg`) drawn from the
+  rows of this dataset by `denckring-bench charts`.
 - `raw/`: the result files of the bench byte for byte, as `runs.jsonl` names them.
 
 ## Reproduce

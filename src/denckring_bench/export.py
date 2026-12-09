@@ -11,7 +11,7 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from denckring_bench import headline, pooling, templates, upstream
+from denckring_bench import charts, headline, pooling, templates, upstream
 from denckring_bench.manifest import (
     InstanceRecord,
     RunResult,
@@ -346,6 +346,9 @@ def write(dataset: Dataset, paths: list[Path], out: Path) -> None:
         (work / "raw").mkdir()
         for path in paths:
             shutil.copyfile(path, work / "raw" / path.name)
+        (work / "images").mkdir()
+        for name, svg in charts.draw(dataset.headlines, dataset.answers).items():
+            (work / "images" / name).write_bytes(svg.encode("utf-8"))
         (work / "README.md").write_bytes(card(dataset).encode("utf-8"))
         work.chmod(0o755)
         work.rename(out)
