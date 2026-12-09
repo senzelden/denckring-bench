@@ -308,7 +308,7 @@ the same bytes.
 repeated (model, suite, seed), two files of one name, a suite outside its language's current
 headline set or at another fingerprint, a run off that set's protocol, a model whose headline in
 a language is incomplete, and an existing `--out`. It writes into a temporary sibling directory
-and renames it at the end, so a failure leaves no partial dataset. It also writes three charts
+and renames it at the end, so a failure leaves no partial dataset. It also writes the charts
 into `images/` (below), and refuses a dataset the charts cannot draw (one model at two reasoning
 levels in one language).
 
@@ -327,9 +327,11 @@ uv run denckring-bench charts results-dataset --out docs/img
 - `lipogram-length.svg`: the `lipograms-length` pass rate at 75, 150, 300 and 600 words, one
   panel per model.
 
-Each comes in three files. `NAME.svg` follows the viewer's colour scheme (the one `export` puts
-in `images/`). `NAME-light.svg` and `NAME-dark.svg` are fixed, for a `<picture>` element, which
-is how the README picks one by GitHub's theme. The SVG is written by the bench itself, with no
+Each comes in three files. `NAME.svg` follows the viewer's colour scheme and is transparent.
+`NAME-light.svg` and `NAME-dark.svg` are fixed and sit on an opaque rounded surface (white or
+`#191919`), so they read on any page; the README picks one by GitHub's theme with a `<picture>`
+element. `export` writes all nine files to `images/`, the same bytes `charts` writes, and the
+dataset card embeds `images/headline-light.svg`. The SVG is written by the bench itself, with no
 plotting library; the files in `--out` are overwritten and nothing else there is touched.
 
 ## German

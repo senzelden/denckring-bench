@@ -22,3 +22,7 @@ updates:
     groups:
       python-packages:
         patterns: ["*"]
+    ignore:
+      # Pin bumps are deliberate: an exact-pin denckring bump fails the frozen and snapshot
+      # tests by design (CLAUDE.md, "Upstream dependency").
+      - dependency-name: "denckring"

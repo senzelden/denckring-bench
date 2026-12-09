@@ -67,6 +67,10 @@ CHAR_W = 7.2
 #: The German line of the ladder sits this far below the English one so that equal values both show.
 DE_NUDGE = 1.5
 
+#: The opaque rounded surface behind a fixed-theme chart (the auto chart stays transparent).
+SURFACES = {"light": "#ffffff", "dark": "#191919"}
+SURFACE_RADIUS = 8
+
 _FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 
 
@@ -121,12 +125,21 @@ def label_left(models: list[str]) -> int:
 def _document(
     width: float, height: float, title: str, desc: str, body: list[str], theme: Theme = "auto"
 ) -> str:
+    # A fixed theme paints its own page: the viewer's background may be the other scheme's.
+    surface = (
+        [
+            f'<rect width="{_n(width)}" height="{_n(height)}" rx="{SURFACE_RADIUS}" '
+            f'fill="{SURFACES[theme]}"/>'
+        ]
+        if theme != "auto"
+        else []
+    )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{_n(width)}" height="{_n(height)}" '
         f'viewBox="0 0 {_n(width)} {_n(height)}" role="img" aria-labelledby="title desc">\n'
         f"<style>{_css(theme)}</style>\n"
         f'<title id="title">{escape(title)}</title>\n'
-        f'<desc id="desc">{escape(desc)}</desc>\n' + "\n".join(body) + "\n</svg>\n"
+        f'<desc id="desc">{escape(desc)}</desc>\n' + "\n".join(surface + body) + "\n</svg>\n"
     )
 
 
@@ -196,7 +209,14 @@ def headline_chart(headlines: Rows, theme: Theme = "auto") -> str:
     def x_of(value: float) -> float:
         return left + value * HEAD_WIDTH
 
-    body = [_text(24, 24, "denckring-bench, protocol 2", "title")]
+    protocols = sorted({str(row["protocol"]) for row in headlines if row.get("protocol")})
+    if not protocols:
+        which = ""
+    elif len(protocols) == 1:
+        which = f", protocol {protocols[0]}"
+    else:
+        which = f", protocols {', '.join(protocols[:-1])} and {protocols[-1]}"
+    body = [_text(24, 24, f"denckring-bench{which}", "title")]
     if len(langs) > 1:
         body += _legend(46, langs, sets, left)
     for tick in (0, 0.25, 0.5, 0.75, 1):

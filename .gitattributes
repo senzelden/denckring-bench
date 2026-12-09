@@ -1,3 +1,5 @@
+# Checkouts on Windows runners (core.autocrlf=true) must not turn tracked files into CRLF.
+* text=auto eol=lf
 src/denckring_bench/data/*.toml text eol=lf
 # The frozen set is compared byte for byte (spec D19, R203): never convert its line endings.
 frozen/** -text

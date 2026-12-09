@@ -343,18 +343,19 @@ def write(dataset: Dataset, paths: list[Path], out: Path) -> None:
             ("headlines.jsonl", dataset.headlines),
         ):
             (work / name).write_bytes(_jsonl(rows).encode("utf-8"))
-        (work / "raw").mkdir()
-        for path in paths:
-            shutil.copyfile(path, work / "raw" / path.name)
-        (work / "images").mkdir()
+        # Drawn first: a refusal comes before the large copy of raw/.
         try:
-            drawn = charts.draw(dataset.headlines, dataset.answers)
+            drawn = charts.draw_all(dataset.headlines, dataset.answers)
         except ValueError as error:
             raise ExportRefused(
                 f"charts: {error} (the charts draw one row per model and language)"
             ) from error
+        (work / "images").mkdir()
         for name, svg in drawn.items():
             (work / "images" / name).write_bytes(svg.encode("utf-8"))
+        (work / "raw").mkdir()
+        for path in paths:
+            shutil.copyfile(path, work / "raw" / path.name)
         (work / "README.md").write_bytes(card(dataset).encode("utf-8"))
         work.chmod(0o755)
         work.rename(out)

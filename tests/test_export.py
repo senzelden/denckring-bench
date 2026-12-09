@@ -510,7 +510,7 @@ def test_the_card_states_the_statistics_and_the_field_meanings(
         assert needle in text, needle
 
 
-def test_the_dataset_has_the_three_charts_and_the_card_shows_the_headline(
+def test_the_dataset_has_the_nine_charts_and_the_card_shows_the_light_headline(
     tmp_path: Path, use_set: Any
 ) -> None:
     paths = _runs(tmp_path)
@@ -518,16 +518,17 @@ def test_the_dataset_has_the_three_charts_and_the_card_shows_the_headline(
     out = tmp_path / "out"
     dataset = export.build(paths)
     export.write(dataset, paths, out)
-    drawn = charts.draw(dataset.headlines, dataset.answers)
-    assert sorted(drawn) == ["headline.svg", "lipogram-length.svg", "suites.svg"]
+    drawn = charts.draw_all(dataset.headlines, dataset.answers)
+    assert len(drawn) == 9
+    assert {p.name for p in (out / "images").iterdir()} == set(drawn)
     for name, svg in drawn.items():
         assert (out / "images" / name).read_bytes() == svg.encode("utf-8")
     card = (out / "README.md").read_text(encoding="utf-8")
-    assert "![Headline per model and language](images/headline.svg)" in card
-    assert "`images/`" in card
+    assert "![Headline per model and language](images/headline-light.svg)" in card
+    assert "NAME-light.svg" in card and "NAME-dark.svg" in card
 
 
-def test_the_charts_command_redraws_the_exports_images(tmp_path: Path, use_set: Any) -> None:
+def test_the_charts_command_writes_what_the_export_wrote(tmp_path: Path, use_set: Any) -> None:
     paths = _runs(tmp_path)
     use_set(_set(paths))
     out = tmp_path / "out"
@@ -538,21 +539,12 @@ def test_the_charts_command_redraws_the_exports_images(tmp_path: Path, use_set: 
     (target / "headline.svg").write_text("stale", encoding="utf-8")
     result = CliRunner().invoke(app, ["charts", str(out), "--out", str(target / "sub" / "..")])
     assert result.exit_code == 0, result.output
-    for name in ("headline.svg", "suites.svg", "lipogram-length.svg"):
+    names = {p.name for p in (out / "images").iterdir()}
+    assert len(names) == 9
+    assert {p.name for p in target.glob("*.svg")} == names
+    for name in names:
         assert (target / name).read_bytes() == (out / "images" / name).read_bytes()
         assert name in result.output
-    nine = {
-        f"{n}{v}.svg"
-        for n in ("headline", "suites", "lipogram-length")
-        for v in ("", "-light", "-dark")
-    }
-    assert {p.name for p in target.glob("*.svg")} == nine
-    assert "@media" not in (target / "headline-dark.svg").read_text(encoding="utf-8")
-    assert {p.name for p in (out / "images").iterdir()} == {
-        "headline.svg",
-        "suites.svg",
-        "lipogram-length.svg",
-    }
     assert (target / "keep.txt").read_text(encoding="utf-8") == "mine"
 
 
@@ -581,7 +573,7 @@ def test_a_dataset_the_charts_cannot_draw_is_refused_and_leaves_nothing(
     def refuse(*args: Any, **kwargs: Any) -> Any:
         raise ValueError("two headline rows for model-a (en)")
 
-    monkeypatch.setattr(charts, "draw", refuse)
+    monkeypatch.setattr(charts, "draw_all", refuse)
     out = tmp_path / "out"
     with pytest.raises(export.ExportRefused, match="charts: two headline rows"):
         export.write(dataset, paths, out)
@@ -592,3 +584,22 @@ def test_a_dataset_the_charts_cannot_draw_is_refused_and_leaves_nothing(
         result.exit_code == 2 and "error:" in result.output and "nothing written" in result.output
     )
     assert not out.exists()
+
+
+def test_a_chart_refusal_comes_before_raw_is_copied(
+    tmp_path: Path, use_set: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    paths = _runs(tmp_path)
+    use_set(_set(paths))
+    dataset = export.build(paths)
+
+    def refuse(*args: Any, **kwargs: Any) -> Any:
+        raise ValueError("no")
+
+    def no_copy(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("raw/ was copied before the charts were drawn")
+
+    monkeypatch.setattr(charts, "draw_all", refuse)
+    monkeypatch.setattr(shutil, "copyfile", no_copy)
+    with pytest.raises(export.ExportRefused, match="charts: no"):
+        export.write(dataset, paths, tmp_path / "out")

@@ -314,3 +314,34 @@ def test_the_german_ladder_line_sits_below_the_english_when_values_are_equal() -
 def test_ladder_rows_leave_room_for_tick_labels() -> None:
     # a panel's x tick labels end at oy+26+PLOT_H+14+6; the next row's title sits at its oy+8
     assert charts.SLOT_H - 8 > 26 + charts.PLOT_H + 14 + 6 + 13
+
+
+def test_the_headline_title_names_the_rows_protocols() -> None:
+    def title(rows: list[dict[str, Any]]) -> str:
+        texts = [
+            t.text or ""
+            for t in _root(charts.headline_chart(rows)).iter()
+            if "title" in t.attrib.get("class", "")
+        ]
+        return texts[0]
+
+    assert title(_heads()) == "denckring-bench, protocol 2"
+    three = [{**row, "protocol": "3"} for row in _heads()]
+    assert title(three) == "denckring-bench, protocol 3"
+    mixed = [{**row, "protocol": "3"} if i == 0 else row for i, row in enumerate(_heads())]
+    assert title(mixed) == "denckring-bench, protocols 2 and 3"
+
+
+def test_fixed_themes_sit_on_an_opaque_rounded_surface_and_auto_does_not() -> None:
+    for theme, colour in (("light", "#ffffff"), ("dark", "#191919")):
+        for svg in charts.draw(_heads(), _answers(), theme=theme).values():  # type: ignore[arg-type]
+            root = _root(svg)
+            first = [e for e in root if e.tag.endswith("rect")][0]
+            assert first.attrib["fill"] == colour and first.attrib["rx"] == "8"
+            assert first.attrib["width"] == root.attrib["width"]
+            assert first.attrib["height"] == root.attrib["height"]
+            assert list(root).index(first) < list(root).index(
+                [e for e in root if e.tag.endswith("text")][0]
+            )
+    for svg in charts.draw(_heads(), _answers()).values():
+        assert not [e for e in _root(svg) if e.tag.endswith("rect")]
