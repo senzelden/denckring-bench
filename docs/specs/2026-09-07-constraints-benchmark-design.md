@@ -2626,7 +2626,7 @@ models (Roadmap workstream 4, "plan for saturation"). Sampled Flash-Lite lipogra
 read by hand: they are short, plain sentences that really avoid the letters, not artifacts of
 extraction or checking.
 
-### D21. Publishing the protocol 2 results (added 2026-12-08; R206-R211)
+### D21. Publishing the protocol 2 results (added 2026-12-08; R206-R213)
 
 The user decided on 2026-12-08 to publish the current results, first as a Hugging Face dataset,
 with the GitHub repository made public at the same time. This reverses decision 1 of 2026-10-09
@@ -2671,6 +2671,21 @@ Kaggle mirror. Each public step (upload, making the repository public) waits for
 
 **The README (R211).** The README stops saying "this release publishes no scores". It gains the
 two headline tables and a link to the dataset.
+
+**Charts (R212, added 2026-12-09).** Three charts, drawn by the bench as SVG from the dataset's
+own rows, so a figure cannot disagree with the table it shows: the headline per model with its
+interval, English and German side by side; strict pass@1 per model and suite, as a heatmap per
+language; and the lipogram length ladder (strict pass rate at each target length, per model and
+language). `export` writes them into the dataset (`images/`) and the card shows the headline
+chart. `denckring-bench charts DATASET --out DIR` draws the same files from an exported dataset;
+the README's copies under `docs/img/` are drawn that way. No plotting dependency (R208 holds):
+the SVG is written by hand, with a light and a dark colouring.
+
+**The public repository (R213, added 2026-12-09).** The user decided on 2026-12-09 that the
+project names its author by the handle `senzelden` everywhere (package metadata, citation, card),
+with no full name or e-mail in tracked files; commit identities stay as they are. The repository
+gains CI like `denckring`'s (lint, type check, tests on 3.11-3.14, build), Dependabot for
+Actions and uv, a `CITATION.cff`, and no absolute local paths in tracked files.
 
 ## Risks, stated rather than discovered later
 
