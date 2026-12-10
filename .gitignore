@@ -2,6 +2,7 @@
 __pycache__/
 runs/
 .superpowers/
+.envrc
 .envrc.local
 .mypy_cache/
 .ruff_cache/

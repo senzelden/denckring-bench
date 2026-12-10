@@ -117,10 +117,11 @@ nothing else is loaded (`ollama ps`) before a run you mean to time.
 
 `--backend openai|gemini|mistral` (spec D15) call the provider's API directly over HTTP, with no
 SDK and no default model: `--model` is required. The key comes from the environment, wired
-through `.envrc` with direnv and `pass`: `OPENAI_API_KEY` (`pass insert api/openai`),
+through `.envrc` with direnv and `pass` (copy the tracked `.envrc.example` to `.envrc`, which
+git ignores): `OPENAI_API_KEY` (`pass insert api/openai`),
 `GEMINI_API_KEY` (`pass insert api/google`), `MISTRAL_API_KEY` (`pass insert api/mistral`); a
-missing key refuses the run before any call. Point `.envrc` at another entry to reuse an existing
-key (this checkout reads an existing Google Cloud key for Gemini). `--reasoning off|low|medium|high` (default `high`,
+missing key refuses the run before any call. Point your `.envrc` at another entry to reuse an existing
+key. `--reasoning off|low|medium|high` (default `high`,
 R167) is one scale on every backend, and each backend sends exactly one provider setting for a
 level:
 

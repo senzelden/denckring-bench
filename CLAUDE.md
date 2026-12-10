@@ -20,7 +20,7 @@ uv run ruff format --check .
 
 Python >=3.11, `uv`, `src/` layout, hatchling, Typer CLI, Pydantic v2, ruff (line length 100),
 mypy strict. Tests never spend API money; `slow`, `gpu` and `live` markers are deselected by
-default. The API key comes from direnv + `pass` (`.envrc`); never write a key into a file.
+default. The API key comes from direnv + `pass` (`.envrc`, untracked, copied from `.envrc.example`); never write a key into a file.
 
 ## Commits
 

@@ -1,4 +1,4 @@
-# Never write the key itself into any file.
+# Copy to .envrc (untracked) and run `direnv allow`. Keys live in pass; never write one here.
 use_pass ANTHROPIC_API_KEY api/anthropic
 use_pass_optional OPENAI_API_KEY api/openai
 use_pass_optional GEMINI_API_KEY api/google
