@@ -189,6 +189,7 @@ differ. The frozen sets are versioned, and a published `frozen/vN/` is never rew
 - [Design spec](docs/specs/2026-09-07-constraints-benchmark-design.md): the binding design and
   every ruling.
 - [Roadmap](docs/roadmap.md): what is done, what comes next and the decisions still open.
+- [Contributing](CONTRIBUTING.md): the gate, the toolchain and the rules a change must keep.
 
 ## Citing
 

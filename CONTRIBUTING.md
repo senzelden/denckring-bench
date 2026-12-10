@@ -1,9 +1,10 @@
-# denckring-bench
+# Contributing to denckring-bench
 
-An LLM constraints benchmark built on the `denckring` library. The binding design authority is
+How the bench is built and the rules a change must keep. The bench is an LLM constraints
+benchmark built on the `denckring` library. The binding design authority is
 `docs/specs/2026-09-07-constraints-benchmark-design.md`; read it before changing behaviour.
 What comes next, the current results table and the decisions still open are in
-`docs/roadmap.md`; start a new session there.
+`docs/roadmap.md`; start there.
 
 ## Gate
 
@@ -20,12 +21,13 @@ uv run ruff format --check .
 
 Python >=3.11, `uv`, `src/` layout, hatchling, Typer CLI, Pydantic v2, ruff (line length 100),
 mypy strict. Tests never spend API money; `slow`, `gpu` and `live` markers are deselected by
-default. The API key comes from direnv + `pass` (`.envrc`, untracked, copied from `.envrc.example`); never write a key into a file.
+default. API keys come from direnv + `pass`: copy `.envrc.example` to `.envrc` (git ignores it)
+and never write a key into a file.
 
 ## Commits
 
-End each commit with one trailer, `Assisted-by: Claude:<model-id>`. Never `Co-Authored-By:` or
-`Claude-Session:`. Stage files by name, not `git add -A`. Commit `uv.lock`.
+Stage files by name, not `git add -A`. Commit `uv.lock`. A change that moves behaviour cites its
+spec ruling (`R<N>`) in the commit message.
 
 ## Upstream dependency
 

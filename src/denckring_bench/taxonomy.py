@@ -13,8 +13,8 @@ vocabulary each row declares (since 0.4.0, ADR 0059; under its stability promise
 proves every declared rule emittable and every emitted one declared). The bench no longer reads
 checker source. The mapping from rule to class stays the bench's own, kept in
 `data/failure_classes.toml` with a one-line definition per class, and is re-checked against every
-`denckring` release (CLAUDE.md). Upstream's `rule_categories` is its own classification and is
-not used for the bench's classes (the bench's differ in grain, and `wrong_letter` and
+`denckring` release (CONTRIBUTING.md). Upstream's `rule_categories` is its own classification
+and is not used for the bench's classes (the bench's differ in grain, and `wrong_letter` and
 `missing_letter` change category by row there).
 
 A published vocabulary is per row, declared where the row's call reaches a rule, so it can be

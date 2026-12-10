@@ -3,6 +3,7 @@ __pycache__/
 runs/
 .superpowers/
 .envrc
+CLAUDE.md
 .envrc.local
 .mypy_cache/
 .ruff_cache/

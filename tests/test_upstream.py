@@ -118,9 +118,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def _listed_submodules() -> tuple[frozenset[str], frozenset[str]]:
-    """The `denckring` submodules CLAUDE.md's "Upstream internals in use" names (every
+    """The `denckring` submodules CONTRIBUTING.md's "Upstream internals in use" names (every
     backticked `denckring.<sub>` in its first paragraph), and those it names "in tests only"."""
-    text = ROOT.joinpath("CLAUDE.md").read_text(encoding="utf-8")
+    text = ROOT.joinpath("CONTRIBUTING.md").read_text(encoding="utf-8")
     section = text.split("## Upstream internals in use", 1)[1].split("\n\n", 2)[1]
     named = set(re.findall(r"`(denckring(?:\.[a-z]\w*)+)`", section))
     tests_only = set(re.findall(r"in tests\s+only,\s+`(denckring(?:\.[a-z]\w*)+)`", section))
@@ -142,7 +142,7 @@ def _denckring_imports() -> list[tuple[str, str, str]]:
     return found
 
 
-def test_claude_md_names_the_submodules() -> None:
+def test_contributing_md_names_the_submodules() -> None:
     named, tests_only = _listed_submodules()
     assert "denckring.eval.harness" not in named, named
     assert tests_only <= named, tests_only
@@ -151,13 +151,13 @@ def test_claude_md_names_the_submodules() -> None:
 def test_public_names_come_from_the_top_level() -> None:
     """A name `denckring` exports is imported from `denckring` (public since 0.3.1, widened in
     0.4.0), never from the submodule that defines it; every other submodule import is one
-    CLAUDE.md's "Upstream internals in use" names, and one it names "in tests only" appears in
+    CONTRIBUTING.md's "Upstream internals in use" names, and one it names "in tests only" appears in
     tests alone."""
     imports = _denckring_imports()
     public = [i for i in imports if i[2] in denckring.__all__]
     assert not public, f"import these from denckring: {public}"
     named, tests_only = _listed_submodules()
     unlisted = [i for i in imports if i[1] not in named]
-    assert not unlisted, f"submodule imports CLAUDE.md does not list: {unlisted}"
+    assert not unlisted, f"submodule imports CONTRIBUTING.md does not list: {unlisted}"
     in_src = [i for i in imports if i[1] in tests_only and i[0].startswith("src")]
-    assert not in_src, f"CLAUDE.md says these are for tests only: {in_src}"
+    assert not in_src, f"CONTRIBUTING.md says these are for tests only: {in_src}"

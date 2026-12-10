@@ -2687,6 +2687,13 @@ with no full name or e-mail in tracked files; commit identities stay as they are
 gains CI like `denckring`'s (lint, type check, tests on 3.11-3.14, build), Dependabot for
 Actions and uv, a `CITATION.cff`, and no absolute local paths in tracked files.
 
+On 2026-12-10 the user decided that `.envrc` and `CLAUDE.md` are not tracked. `.envrc.example`
+carries generic `pass` entry names, and the contributor facts `CLAUDE.md` held move to a tracked
+`CONTRIBUTING.md`, which R89's import guard now reads (the R84 and R89 mentions of CLAUDE.md
+mean this file from then on). History was rewritten to drop a personal `pass` entry path from
+`.envrc`; every bench commit a run records before the rewrite resolves through
+`docs/history-rewrite.md`, which maps old commits to new.
+
 ## Risks, stated rather than discovered later
 
 **The benchmark inherits every checker's interpretation.** A checker that reads a
