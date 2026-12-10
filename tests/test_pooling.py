@@ -430,7 +430,7 @@ def test_the_pooled_keys_are_written_by_report(tmp_path: Path) -> None:
     out = tmp_path / "pooled.json"
     result = CliRunner().invoke(app, ["report", str(path), "--out", str(out)])
     assert result.exit_code == 0, result.output
-    (suite,) = json.loads(out.read_text())["pooled"]
+    (suite,) = json.loads(out.read_text(encoding="utf-8"))["pooled"]
     assert len(suite["unit_keys"]) == len(suite["units"]) == len(suite["unit_rows"])
 
 

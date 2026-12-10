@@ -132,7 +132,7 @@ def test_the_commands_write_and_score_a_sample(tmp_path: Path) -> None:
     assert len(items) == 4
     verdicts = tmp_path / "verdicts.json"
     first = items[0]["id"]
-    verdicts.write_text(json.dumps({first: {"blind": "fail", "final": "fail"}}))
+    verdicts.write_text(json.dumps({first: {"blind": "fail", "final": "fail"}}), encoding="utf-8")
     scored = CliRunner().invoke(app, ["audit-score", str(out), str(verdicts)])
     assert scored.exit_code == 0, scored.output
     assert "overall: 1 items" in scored.output

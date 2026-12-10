@@ -716,7 +716,7 @@ def _main() -> None:  # pragma: no cover - a maintenance command, run by hand
     path = Path(str(data_dir().joinpath("composition.toml")))
     text = path.read_text(encoding="utf-8")
     head = text[: text.index(EXCLUSIONS_MARKER) + len(EXCLUSIONS_MARKER)]
-    path.write_text(f"{head}\n\n{render_exclusions()}", encoding="utf-8")
+    path.write_text(f"{head}\n\n{render_exclusions()}", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":  # pragma: no cover

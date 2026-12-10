@@ -1108,7 +1108,7 @@ def run(
     with ExitStack() as stack:
         sink = None
         if journal is not None:
-            sink = stack.enter_context(journal.open("x", encoding="utf-8"))
+            sink = stack.enter_context(journal.open("x", encoding="utf-8", newline="\n"))
             sink.write(manifest(fallback_provenance).model_dump_json() + "\n")
             sink.flush()
         for (instance, sample), source in zip(asked, sources, strict=True):

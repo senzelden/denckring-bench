@@ -569,7 +569,9 @@ def test_report_warns_of_a_run_with_no_bench_source(tmp_path: Path) -> None:
     path = _fake_path(tmp_path, 1, "m", "--suite", "vigilance")
     result = RunResult.load(path)
     manifest = result.manifest.model_copy(update={"bench_source": None})
-    path.write_text(result.model_copy(update={"manifest": manifest}).model_dump_json())
+    path.write_text(
+        result.model_copy(update={"manifest": manifest}).model_dump_json(), encoding="utf-8"
+    )
     out = CliRunner().invoke(app, ["report", str(path)])
     assert f"warning: {path} records no bench checkout" in out.output
 
@@ -760,7 +762,9 @@ def _as_gptoss(path: Path) -> Path:
             ),
         }
     )
-    path.write_text(loaded.model_copy(update={"manifest": manifest}).model_dump_json())
+    path.write_text(
+        loaded.model_copy(update={"manifest": manifest}).model_dump_json(), encoding="utf-8"
+    )
     return path
 
 

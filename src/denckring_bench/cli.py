@@ -1476,7 +1476,7 @@ def report(
                 if h is not None
             ],
         }
-        out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        out.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
         typer.echo(f"wrote {out}")
 
 
@@ -1507,7 +1507,9 @@ def audit_sample(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(2) from error
     data = {"seed": seed, "quotas": quotas, "items": [i.model_dump(mode="json") for i in sample]}
-    out.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    out.write_text(
+        json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     typer.echo(f"wrote {len(sample)} items to {out}")
 
 

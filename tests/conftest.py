@@ -1,3 +1,10 @@
+import os
+
+# Typer forces a colour terminal when GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set, read once at
+# import; the ANSI codes then split the option names the usage-error tests look for. Set before
+# anything imports Typer.
+os.environ["_TYPER_FORCE_DISABLE_TERMINAL"] = "1"
+
 from typing import Any
 
 import anthropic

@@ -258,7 +258,7 @@ def test_a_fake_run_records_no_reasoning_level(tmp_path: Path, level: str) -> No
     manifest = RunResult.load(out).manifest
     assert manifest.sampling.reasoning is None and level_of(manifest) is None
     assert manifest.sampling.effort == (None if level == "off" else level)
-    assert "reasoning" not in json.loads(out.read_text())["manifest"]["sampling"]
+    assert "reasoning" not in json.loads(out.read_text(encoding="utf-8"))["manifest"]["sampling"]
 
 
 def test_effort_defaults_to_an_explicit_high_in_the_manifest(tmp_path: Path) -> None:

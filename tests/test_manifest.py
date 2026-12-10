@@ -176,8 +176,9 @@ def test_json_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "run.json"
     result.write(path)
     assert RunResult.load(path) == result
-    assert path.read_text().startswith("{\n  ")
-    assert json.loads(path.read_text())["manifest"]["started_at"] == "2026-09-29T12:34:56+00:00"
+    assert path.read_text(encoding="utf-8").startswith("{\n  ")
+    started = json.loads(path.read_text(encoding="utf-8"))["manifest"]["started_at"]
+    assert started == "2026-09-29T12:34:56+00:00"
 
 
 # --- aggregate arithmetic on hand-built records ---------------------------------------------

@@ -2097,7 +2097,7 @@ class RunResult(BaseModel):
             # (`json.dumps` writes 0.00001 as 1e-05).
             tree = _without_later_keys(json.loads(text))
             text = to_json(tree, indent=2).decode("utf-8")
-        path.write_text(text + "\n", encoding="utf-8")
+        path.write_text(text + "\n", encoding="utf-8", newline="\n")
 
     @classmethod
     def load(cls, path: Path) -> "RunResult":
