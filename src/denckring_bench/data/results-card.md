@@ -97,7 +97,10 @@ ${tables}
 ## Reproduce
 
 This export was made at bench commit `${export_commit}`, which has both headline sets. The runs
-themselves were made at ${commits} (each run's `bench_commit`).
+themselves were made at ${commits} (each run's `bench_commit`). The repository's history was rewritten
+once, on 2026-12-10, which gave every commit from 2026-10-11 on a new id; an older id a run
+records maps to its new one in
+[`docs/history-rewrite.md`](https://github.com/senzelden/denckring-bench/blob/main/docs/history-rewrite.md).
 
 ```bash
 hf download dsenzel/denckring-bench-results --repo-type dataset \
