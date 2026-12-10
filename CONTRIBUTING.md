@@ -140,7 +140,7 @@ moved or on prompts that changed (spec D12; `docs/usage.md`, "Versions and compa
 reporting across the pin.
 Results under 0.6.0 are comparable with 0.4.0 results where `rescore` finds no move (R185), and
 headline "4" is the protocol 1 set carried over (R186). Headline "5" is the first protocol 2
-set (English, six reference models, bench `d13963c`).
+set (English, six reference models, bench `bf769cb`).
 
 ## Upstream internals in use
 

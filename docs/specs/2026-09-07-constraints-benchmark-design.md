@@ -2191,7 +2191,7 @@ lipograms-length `2467e27e32028998`, vigilance `ef997dda2c8b68cd`. Headline "4" 
 0.527 (0.488-0.564), Sonnet 0.423 (0.387-0.459), gemma4 0.069 (0.052-0.087), the same as "3".
 
 **Validation, protocol 2 matrix and headline "5" (2026-11-26 to 2026-11-28).** Every run is from
-bench `d13963c` (0.1.0 plus docs), denckring 0.6.0, protocol 2, `--reasoning high`, seeds 1-3,
+bench `bf769cb` (0.1.0 plus docs), denckring 0.6.0, protocol 2, `--reasoning high`, seeds 1-3,
 English and German. Each paid batch had the user's yes. The models were Sonnet 5.5 ($63.19 by
 the price table) and three cheap models ($19.30): Haiku 5.5 ($7.79), gpt-6-luna ($2.84) and
 Mistral Small 4 (`mistral-small-2603`, $8.67). The two local models were gemma4 e4b and gpt-oss
@@ -2395,7 +2395,7 @@ pools with an English run of the same model. `--suite transforms`, `turns`, `pos
 `report runs/rescored-060-final/*.json --criterion` again yields the same five suites under
 headline "4"'s five fingerprints, with gpt-oss 0.527, Sonnet 0.423 and gemma4 0.069.
 
-**Validation, local smoke (2026-10-18).** gemma4 e4b, seed 1, protocol 1, from bench 8d4fe82
+**Validation, local smoke (2026-10-18).** gemma4 e4b, seed 1, protocol 1, from bench 75c2909
 (`runs/smoke-de.sh`, outputs `runs/smoke-de-gemma4-*.json`): all six German runs completed with
 no extraction or refusal failures beyond one server stop. Strict pass@1: constraints-easy-de 0.500
 (36 units; English gemma4 0.580), constraints-hard-de 0.125 (32 units; English 0.282),
@@ -2404,7 +2404,7 @@ vigilance-de 0 of 12. gemma4 is at the floor on the four letter suites in German
 English. This is a smoke test (one seed, small n) and chooses no headline.
 
 **Validation, German power runs (2026-10-19).** gemma4 e4b and gpt-oss 20b, seeds 1-3, the five
-headline suites with `--lang de` at the English power runs' sizes, from bench f307c65, clean
+headline suites with `--lang de` at the English power runs' sizes, from bench 3fa6f20, clean
 (`runs/power-local-de.sh`, outputs `runs/p1de-*.json`), at the run defaults (`--reasoning high`,
 protocol 2). Strict pass@1, gemma4 / gpt-oss: chronogram-de 0.000 / 0.231, constraints-hard-de
 0.375 / 0.583 (96 units each), lipograms-de 0.000 / 0.306, lipograms-length-de 0.000 / 0.259,
@@ -2422,7 +2422,7 @@ recorded until the fluent review of the German text. (The review was done on 202
 R205, records the set.)
 
 **gpt-oss in German at `medium` (2026-10-21).** One seed (1), the same five suites, from bench
-733885c, clean, `--reasoning medium` (`runs/power-local-de-medium.sh`, outputs
+8de678d, clean, `--reasoning medium` (`runs/power-local-de-medium.sh`, outputs
 `runs/p1demed-gptoss-*.json`). Strict pass@1, German at `medium` / German at `high` / English
 at `medium`, all seed 1: chronogram 0.361 / 0.194 / 0.389, constraints-hard 0.688 / 0.625 /
 0.727, lipograms 0.389 / 0.306 / 0.583, lipograms-length 0.333 / 0.306 / 0.222, vigilance 0.583 /
@@ -2431,7 +2431,7 @@ at `medium`, all seed 1: chronogram 0.361 / 0.194 / 0.389, constraints-hard 0.68
 what is left (lipograms 0.389 against 0.583) is within one seed's intervals. This seed is outside
 the `high` runs' fingerprints and pools with no other German run.
 
-Seeds 2 and 3 (2026-10-22) ran from bench f846714, a commit later than seed 1's that changes
+Seeds 2 and 3 (2026-10-22) ran from bench 58495d5, a commit later than seed 1's that changes
 only these docs; seeds pool only from one bench commit (`bench_source` is compared, `_check`),
 so `report` pools seeds 2 and 3 and refuses seed 1 beside them. Strict pass@1 over seeds 2-3,
 German / English (`medium`, same seeds): chronogram 0.333 / 0.389, constraints-hard 0.562 /
@@ -2588,7 +2588,7 @@ combined.
 
 **Validation, Gemini 3.1 Flash-Lite and Inkling 2 Mini (2026-12-03 to 2026-12-06).** Two more
 models under protocol 2, at `high`, seeds 1-3, the five headline suites in English and German.
-Every run is from bench `1b3ebf6`, which adds only the Flash-Lite price to `d13963c`'s code,
+Every run is from bench `4f1d8f7`, which adds only the Flash-Lite price to `bf769cb`'s code,
 with denckring 0.6.0. Each pools under headline "5" and German headline "1", at the fingerprints
 those sets record. Neither model is a reference model, and neither set changes.
 - `gemini-3.1-flash-lite` (paid, the user's yes; the user set a $20 cap and later approved the

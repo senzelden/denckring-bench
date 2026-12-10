@@ -3,7 +3,7 @@
 English stays as it was (R188), apart from the versions later rulings bumped:
 `test_the_english_suite_fields_are_unchanged` holds the manifest fields of the five headline
 suites' English runs to the dicts `suite_fields` returned before German text existed (bench
-3575cff), with prompt template version "6" (R202) and the current levels version.
+54c4fdf), with prompt template version "6" (R202) and the current levels version.
 Each German version is pinned here to the hash of its German inputs,
 and each German suite has its own snapshot, `tests/data/<suite>-snapshot.de.json`. Regenerate
 the snapshots after a deliberate change, with the German version bumped first (`write` refuses
@@ -115,7 +115,7 @@ _LIPOGRAM_CONSTANTS_EN: dict[str, Any] = {
 }
 
 #: The five headline suites' English `suite_fields` (minted, single-row, no repair), as
-#: returned at bench 3575cff, before any German text existed.
+#: returned at bench 54c4fdf, before any German text existed.
 ENGLISH_FIELDS: dict[tuple[Suite, Level, Ladder], dict[str, Any]] = {
     ("constraints", "hard", "size"): _fields(
         word_floor=300,

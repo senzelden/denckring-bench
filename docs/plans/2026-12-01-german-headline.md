@@ -73,7 +73,7 @@ reference_models = [
 ]
 
 # Version "1" (2026-12-01): the criterion at `high` on the German protocol 2 matrix, seeds 1-3,
-# bench d13963c, six reference models; all five -de suites enter.
+# bench bf769cb, six reference models; all five -de suites enter.
 [suites]
 chronogram-de = "71293b9914cfd371"
 constraints-hard-de = "0b1e834a12897e9b"

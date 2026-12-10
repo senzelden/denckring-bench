@@ -59,7 +59,7 @@ as "stopped by server", R166). The criterion keeps the same five suites; headlin
 
 **Protocol 2 matrix and headline v5 (2026-11-26 to 2026-11-28, spec D17 "Validation, protocol 2
 matrix and headline 5").** Six models at `high`, seeds 1-3, English and German, all at bench
-`d13963c`: Sonnet 5.5, Haiku 5.5, gpt-6-luna, Mistral Small 4, gemma4 e4b and gpt-oss 20b
+`bf769cb`: Sonnet 5.5, Haiku 5.5, gpt-6-luna, Mistral Small 4, gemma4 e4b and gpt-oss 20b
 (about $83 paid in all). The criterion on the English runs keeps the same five suites. Headline
 version "5" (protocol "2", six reference models): gpt-oss 0.500 (0.461-0.540), Sonnet 0.434
 (0.398-0.469), Haiku 0.251, Mistral Small 0.230, luna 0.197, gemma4 0.082. gpt-oss leads although
@@ -71,7 +71,7 @@ pass the criterion; German headline "1", D20 and R205, records them) the order c
 gemma4 0.094.
 
 **Two more models (2026-12-03 to 2026-12-06, spec D20 "Validation, Gemini 3.1 Flash-Lite and
-Inkling 2 Mini").** Same protocol, suites and seeds, at bench `1b3ebf6`. Neither set changes and
+Inkling 2 Mini").** Same protocol, suites and seeds, at bench `4f1d8f7`. Neither set changes and
 neither model is a reference model. Gemini 3.1 Flash-Lite ($22.68; 2.5 Flash-Lite is closed to
 new keys) scores 0.906 (0.882-0.929) on headline "5" and 0.887 on German "1". Inkling 2 Mini,
 local on Ollama 0.40.19, scores 0.883 (0.856-0.910) and 0.854. Both far ahead of every earlier

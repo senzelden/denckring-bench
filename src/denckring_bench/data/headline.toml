@@ -29,7 +29,7 @@ reference_models = [
 # (they now pin per-row checker versions, R183).
 #
 # Version "5" (2026-11-28), the first protocol 2 set (R177, R186): the criterion at `high` on the
-# English protocol 2 matrix, seeds 1-3, bench d13963c, six reference models. The same five
+# English protocol 2 matrix, seeds 1-3, bench bf769cb, six reference models. The same five
 # suites enter. English only: a headline set is in one language (R194).
 [suites]
 chronogram = "c6a261ccdcc35e36"
