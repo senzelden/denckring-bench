@@ -9,7 +9,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "senzelden" }]
 dependencies = [
     "denckring[en,de,de-frequency]==0.6.0",
-    "anthropic>=1.9,<2",
+    "anthropic>=1.9,<3",
     "httpx2>=2.13.1",
     "pydantic>=2.7",
     "typer>=0.12",
