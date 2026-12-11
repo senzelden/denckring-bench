@@ -86,6 +86,35 @@ the two strongest models are close to the ceiling: the headline is near saturati
 Per-suite intervals, the protocol and how to reproduce every cell are in the
 [dataset card](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 
+### Why the Claude models trail (hypotheses)
+
+These are readings of the published answers, not established causes.
+
+- **Small slips under letter bans.** Most of the gap sits in the lipogram and vigilance suites,
+  which forbid letters (English lipograms: Sonnet 0.16, Haiku 0.04, Gemini 3.1 Flash-Lite
+  0.99). The failures are mostly near misses: 397 of Sonnet's failed answers still score 0.99
+  or more, against 34 of Gemini's. A model that reads word pieces rather than letters writes a
+  fluent "pink" or "and" without seeing the *n*.
+- **Sonnet stops thinking early.** At reasoning `high`, Sonnet chooses how long to think, and
+  its median answer uses about 4,200 thinking tokens against Gemini's 12,700. Only 6 of its 1,092
+  answers reach the token limit, so the budget does not stop it. In an off-protocol diagnostic at
+  effort `max` (spec, D17), its pass rate on the same English lipogram prompts rose from 0.14 to 0.47, and every
+  answer that finished within the budget passed (26 of 26). The ones that failed had run out of
+  tokens.
+- **Haiku runs out of room.** 94 of Haiku's 1,092 answers (8.6%) hit the 32,000-token limit
+  while still thinking, 89 of them with no text at all; that alone costs about eight points. Its
+  English lipogram failures are seldom near misses: 113 of the 176 that break the letter ban
+  contain five or more forbidden letters.
+- **Refusals are not the reason.** Seven of the 2,184 Claude answers were stopped by Anthropic's
+  safety filter (`stop_reason` `refusal`, category `bio`) while the model was still thinking, all
+  on harmless letter-constraint prompts. That costs well under a point.
+- **Strict scoring magnifies the gap.** Strict pass@1 fails an answer for a single forbidden
+  letter in 600 words, which is the point of the benchmark, but a per-letter score would put the
+  Claude models much closer to the leaders.
+- **Open: German is easier for Claude.** Sonnet passes 0.61 of German vigilance against 0.32 in
+  English, and Haiku 0.53 against 0.14; Gemini scores the same in both. Neither the choice of
+  forbidden letters per language nor anything else explains this yet.
+
 ## What it measures
 
 The headline is the mean strict pass@1 over five suites. Strict means the answer passes the
