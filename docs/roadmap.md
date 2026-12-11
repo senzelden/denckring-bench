@@ -231,6 +231,14 @@ release may end.
   yes. 2026-12-09 (R212-R213): charts (`denckring-bench charts`, `docs/img/`), README rewrite
   around them, CI and Dependabot, `CITATION.cff`, the author named only as `senzelden`, no
   local paths in tracked files (branch `public-repo`).
+  2026-12-10/11: `.envrc` and `CLAUDE.md` untracked (`.envrc.example`, `CONTRIBUTING.md`),
+  history rewritten once to drop a personal `pass` entry path (`docs/history-rewrite.md` maps
+  old commits to new), the GitHub repository recreated with the clean history, CI green on
+  Linux, macOS and Windows, the dataset uploaded (export at `173ad40`). **Both public since
+  2026-12-11.** Open: the Anthropic SDK 2.x bump (Dependabot PR #2) wraps a stream cut
+  mid-body as `APIConnectionError`, which `models.py` does not yet map to a model-call error
+  (two tests in `tests/test_models.py`); Dependabot skips anthropic majors until it does. The
+  `.envrc` `huggingface/token` entry is read-only: a future upload needs a write token there.
 - Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
 - Short technical report or preprint.
 - Optionally German and French, which denckring supports.

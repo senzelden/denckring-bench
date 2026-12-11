@@ -26,3 +26,8 @@ updates:
       # Pin bumps are deliberate: an exact-pin denckring bump fails the frozen and snapshot
       # tests by design (CONTRIBUTING.md, "Upstream dependency").
       - dependency-name: "denckring"
+      # anthropic 2.x wraps a stream that breaks mid-body as APIConnectionError, which the
+      # client does not yet map to a model-call error (tests/test_models.py); adapting it is
+      # its own task (docs/roadmap.md).
+      - dependency-name: "anthropic"
+        update-types: ["version-update:semver-major"]
