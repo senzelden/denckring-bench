@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from denckring_bench import cli as cli_module
-from denckring_bench.api import ApiClient
+from denckring_bench.api import MAX_RETRIES, ApiClient
 from denckring_bench.cli import app
 from denckring_bench.mistral import MistralModel, _MistralReplay
 from denckring_bench.models import (
@@ -149,10 +149,47 @@ def test_a_truncated_answer_is_max_tokens(finish: str) -> None:
     assert (completion.stop_reason, completion.text) == ("max_tokens", "ab")
 
 
-@pytest.mark.parametrize("finish", ["error", "tool_calls"])
-def test_another_finish_reason_is_a_call_error(finish: str) -> None:
-    with pytest.raises(ModelCallError, match=finish):
-        _model(_finished(finish)).complete("p", params=PARAMS)
+def test_another_finish_reason_is_a_call_error() -> None:
+    with pytest.raises(ModelCallError, match="tool_calls"):
+        _model(_finished("tool_calls")).complete("p", params=PARAMS)
+
+
+def test_a_finish_error_is_retried_with_the_same_request() -> None:  # R214
+    seen: list[httpx2.Request] = []
+    model = _model(_finished("error"), _finished("error"), FINISHED, seen=seen)
+    completion = model.complete("p", params=PARAMS, seed=7)
+    assert (completion.stop_reason, completion.text, completion.retries) == ("end_turn", "ab", 2)
+    assert len(seen) == 3
+    assert len({request.content for request in seen}) == 1
+
+
+def test_a_finish_error_is_retried_with_backoff() -> None:  # R214
+    waits: list[float] = []
+    queue = [_finished("error"), _finished("error"), FINISHED]
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, content=queue.pop(0).encode())
+
+    client = ApiClient(
+        "https://api.mistral.ai",
+        {"Authorization": "Bearer k"},
+        transport=httpx2.MockTransport(handler),
+        sleep=waits.append,
+    )
+    MistralModel("mistral-x", client=client).complete("p", params=PARAMS)
+    assert len(waits) == 2
+    assert 0.5 <= waits[0] <= 1.0 and 1.0 <= waits[1] <= 2.0
+
+
+def test_a_finish_error_past_the_retries_is_a_labelled_server_stop() -> None:  # R214
+    seen: list[httpx2.Request] = []
+    bodies = [_finished("error")] * (MAX_RETRIES + 1)
+    with pytest.raises(
+        ModelCallError, match=f"finished 'error' after {MAX_RETRIES} retries"
+    ) as info:
+        _model(*bodies, seen=seen).complete("p", params=PARAMS)
+    assert len(seen) == MAX_RETRIES + 1
+    assert SERVER_STOP in str(info.value)
 
 
 def test_done_without_a_finish_reason_is_a_call_error() -> None:

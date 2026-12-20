@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from denckring_bench.api import (
+    MAX_RETRIES,
     ApiClient,
     ServerEvent,
     Unreadable,
@@ -46,8 +47,11 @@ DONE = "[DONE]"
 #: take is refused by the API (a 400, so a `ModelSetupError`, R170), never replaced.
 EFFORT: dict[Level, str] = {"off": "none", "low": "low", "medium": "medium", "high": "high"}
 
-#: `finish_reason` as the bench's stop reason; another reason (`error`, `tool_calls`) is a
+#: `finish_reason` as the bench's stop reason; another reason (`tool_calls`) is a
 #: `ModelCallError`. Mistral documents no refusal stop: until one is seen there is none (R174).
+#: `error` is the server giving up on the answer: the same request is sent again, with backoff,
+#: up to `MAX_RETRIES` times, and past them it is a labelled server stop (R214).
+FINISH_ERROR = "error"
 _STOPS: dict[str, str] = {"stop": "end_turn", "length": "max_tokens", "model_length": "max_tokens"}
 
 
@@ -209,17 +213,31 @@ class MistralModel:
         if seed is not None:
             body["random_seed"] = int32_seed(seed)
         body["reasoning_effort"] = EFFORT[self.reasoning]
-        start = time.perf_counter()
-        streamed = self._client.stream(PATH, body)
-        latency = time.perf_counter() - start
-        read = _Read()
-        done = False
+        failed = 0
+        while True:
+            start = time.perf_counter()
+            streamed = self._client.stream(PATH, body)
+            latency = time.perf_counter() - start
+            read = _Read()
+            done = False
+            try:
+                for event in streamed.events:
+                    if event.data == DONE:
+                        done = True
+                        break
+                    read.chunk(_chunk(event))
+            except Unreadable as exc:
+                raise ModelCallError(f"unreadable Mistral chunk: {exc}") from exc
+            if not (done and read.finish == FINISH_ERROR):
+                break
+            if failed >= MAX_RETRIES:
+                raise ModelCallError(
+                    f"Mistral answer finished {FINISH_ERROR!r} after {failed} retries "
+                    f"({SERVER_STOP})"
+                )
+            self._client.back_off(failed)
+            failed += 1
         try:
-            for event in streamed.events:
-                if event.data == DONE:
-                    done = True
-                    break
-                read.chunk(_chunk(event))
             stop_reason = _stop(read.finish, done)
             usage = as_dict(read.usage, "usage")
             input_tokens = as_count(usage, "prompt_tokens", "usage")
@@ -244,7 +262,7 @@ class MistralModel:
             cache_read_tokens=cached,
             first_token_s=streamed.first_event_s,
             request_id=read.id or streamed.request_id,
-            retries=streamed.retries,
+            retries=streamed.retries + failed,
         )
         replay = _MistralReplay(read.chunks) if read.thought else text_replay(text)
         return Turn(prompt=prompt, completion=completion, replay=replay)

@@ -1996,11 +1996,25 @@ turn sends earlier answers' parts back unchanged, `thoughtSignature`s included. 
 `random_seed` (seeded: true; reduced `% 2**31` as Gemini's), `reasoning_effort`. The stream's deltas carry content as a string
 or as chunks; `thinking` chunks are thinking, `text` chunks and strings are the answer; it ends
 with `data: [DONE]` after a chunk with `finish_reason`: `stop` is `end_turn`, `length` and
-`model_length` are `max_tokens`, `error` is a `ModelCallError`. A later turn sends earlier answers
+`model_length` are `max_tokens`, `error` is retried (R214, below). A later turn sends earlier answers
 back as the assistant message with its thinking chunks. Tokens: `usage.prompt_tokens`,
 `completion_tokens`, and `prompt_tokens_details.cached_tokens` as cache reads. The smoke test below
 settled the finish reasons, that `max_tokens` includes thinking and that no thinking count is
 reported; no refusal has been seen, so Mistral has no refusal stop.
+
+**A Mistral `finish_reason: "error"` is retried (R214, added 2026-12-20).** Mistral 5 Flash and
+Nano, run at bench `93fb798`, ended some answers with `finish_reason: "error"` and no text:
+Flash 14 of 564 English and 48 of 528 German answers, Nano 18 and 127. Mistral Small 4 had none.
+Under R174 each was a `ModelCallError` and a failed instance, and its message did not carry
+`models.SERVER_STOP`, so R166's rate showed 0. Five of Flash's German ones, one per suite, were
+sent again with the same body and seed: all five ended `stop`, with 8,000-27,000 output tokens.
+The failure is transient, not a reply the server cannot finish (unlike R166's Ollama cuts).
+Decided by the user on 2026-12-20: the backend sends the same request again, with the backoff of
+a transient status (`ApiClient.back_off`), up to `api.MAX_RETRIES` (6) times; the attempts count
+in `retries` (R175). Past them the instance fails with an error that carries
+`models.SERVER_STOP`, so R166's rate shows it. The protocol does not change (retries are not a
+protocol value); both Mistral 5 matrices are run again at the commit that adds this, and the
+`93fb798` runs are kept as the record of the finding, not pooled.
 
 **Per-call accounting (R175).** `Completion` gains, each `None` where the provider does not
 report it and omitted from the JSON when `None` (so older results rewrite byte for byte):

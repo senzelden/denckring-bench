@@ -237,6 +237,11 @@ class ApiClient:
             self._sleep(min(wait, MAX_WAIT_S))
             retries += 1
 
+    def back_off(self, retries: int) -> None:
+        """Wait before retry `retries + 1` of a call the backend retries itself (R214), with
+        the backoff of a transient status."""
+        self._sleep(_backoff(retries))
+
     @staticmethod
     def _request_id(response: httpx2.Response) -> str | None:
         for name in REQUEST_ID_HEADERS:
