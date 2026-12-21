@@ -17,7 +17,7 @@ judges another model, and the same answer always gets the same verdict.
   <img alt="Headline score per model, English and German, with 95% intervals" src="docs/img/headline-light.svg">
 </picture>
 
-Eight models, both languages, 8,736 graded answers. Every answer, its verdict and the raw
+Twelve models, both languages, 13,104 graded answers. Every answer, its verdict and the raw
 result files are published as a dataset:
 [dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 
@@ -51,19 +51,23 @@ answer the same way every time.
 ## Results (protocol 2)
 
 Mean strict pass@1 over the five headline suites, with a 95% bootstrap interval; reasoning
-`high`, seeds 1-3, at most 32000 output tokens per answer (thinking included). English is
-headline set "5", German headline set "1". The two languages are separate measurements and are
+`high` (qwen3.8, which has no `high`, at `medium`), seeds 1-3, at most 32000 output tokens per
+answer (thinking included). English is headline set "5", German headline set "1". The two languages are separate measurements and are
 never averaged.
 
 | Model | English | German |
 |---|---|---|
 | gemini-3.1-flash-lite | 0.906 (0.882-0.929) | 0.887 (0.859-0.913) |
 | inkling-2-mini:latest (local, Ollama) | 0.883 (0.856-0.910) | 0.854 (0.824-0.884) |
+| mistral-5-0-flash | 0.812 (0.782-0.843) | 0.700 (0.664-0.736) |
+| mistral-5-0-nano | 0.753 (0.720-0.786) | 0.740 (0.705-0.774) |
 | gpt-oss:20b (local, Ollama) | 0.500 (0.461-0.540) | 0.375 (0.335-0.416) |
 | claude-sonnet-5-5 | 0.434 (0.398-0.469) | 0.543 (0.504-0.581) |
+| qwen3.8:27b (local, Ollama; reasoning `medium`) | 0.427 (0.390-0.463) | 0.344 (0.307-0.381) |
 | claude-haiku-5-5 | 0.251 (0.221-0.281) | 0.391 (0.353-0.430) |
 | mistral-small-2603 | 0.230 (0.200-0.260) | 0.110 (0.087-0.135) |
 | gpt-6-luna | 0.197 (0.174-0.220) | 0.210 (0.181-0.239) |
+| qwen4:35b-a3b (local, Ollama) | 0.172 (0.147-0.197) | 0.239 (0.209-0.270) |
 | gemma4:e4b-it-q4_K_M (local, Ollama) | 0.082 (0.064-0.101) | 0.094 (0.070-0.118) |
 
 Where the models break, suite by suite:
