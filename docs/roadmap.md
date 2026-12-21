@@ -77,6 +77,14 @@ new keys) scores 0.906 (0.882-0.929) on headline "5" and 0.887 on German "1". In
 local on Ollama 0.40.19, scores 0.883 (0.856-0.910) and 0.854. Both far ahead of every earlier
 model, so the headline is near saturation for the newest small models (workstream 4).
 
+**Four more models (2026-12-13 to 2026-12-21, spec D20 "Validation, Qwen 3.8, Qwen4, Mistral 5
+Flash and Mistral 5 Nano").** Same protocol, suites and seeds. Headline "5" and German "1":
+Mistral 5 Flash 0.812 and 0.700 ($6.15), Mistral 5 Nano 0.753 and 0.740 ($3.25), Qwen 3.8 at
+`medium` (it has no `high`) 0.427 and 0.344, Qwen4 0.172 and 0.239, the last two local on Ollama
+0.40.21. Qwen 3.8 leaves about half its answers empty (it stops thinking without answering);
+Qwen4 breaks the letter constraints and truncates most chronograms. Mistral's
+`finish_reason: "error"` is now retried (R214), and both Mistral matrices were rerun under it.
+
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
   the length ladder and vigilance. Turns is at the floor for every model.
@@ -141,7 +149,7 @@ Findings worth carrying forward, all on one seed and so provisional:
    with 0.0.0 ones (R202 had moved every fingerprint already). The protocol 2 matrix is done and
    gives headline "5" (2026-11-28; English only, R194); German headline "1" (2026-12-01, D20,
    R205) is recorded. Gemini 3.1 Flash-Lite and Inkling 2 Mini
-   are measured (2026-12-06). Open: Gemini 3.8 Flash and Mistral Large (left out on cost), a
+   are measured (2026-12-06); Qwen 3.8, Qwen4, Mistral 5 Flash and Nano (2026-12-21). Open: Gemini 3.8 Flash and Mistral Large (left out on cost), a
    harder tier as the headline nears saturation, Kolibri (waits for Ollama
    support), making the repository public. Hugging Face publishing waits for the release and the
    user's yes. The user approved the R202 German supervocalic text on 2026-11-25, so no German text

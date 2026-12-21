@@ -139,3 +139,23 @@ input = 0.15
 output = 0.60
 cache_read = 0.015
 source = "https://docs.mistral.ai/inference/pricing"
+
+# Mistral 5 Flash and Nano, read 2026-12-19 (standard tier, USD; no sale shown). The page names
+# them "Mistral 5 Flash" and "Mistral 5 Nano"; the API ids are these.
+[[price]]
+backend = "mistral"
+model = "mistral-5-0-flash"
+since = 2026-12-19
+input = 0.21
+output = 0.60
+cache_read = 0.025
+source = "https://docs.mistral.ai/inference/pricing"
+
+[[price]]
+backend = "mistral"
+model = "mistral-5-0-nano"
+since = 2026-12-19
+input = 0.105
+output = 0.30
+cache_read = 0.0125
+source = "https://docs.mistral.ai/inference/pricing"

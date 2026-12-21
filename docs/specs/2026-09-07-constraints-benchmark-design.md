@@ -2640,6 +2640,51 @@ models (Roadmap workstream 4, "plan for saturation"). Sampled Flash-Lite lipogra
 read by hand: they are short, plain sentences that really avoid the letters, not artifacts of
 extraction or checking.
 
+**Validation, Qwen 3.8, Qwen4, Mistral 5 Flash and Mistral 5 Nano (2026-12-13 to 2026-12-21).**
+Four more models under protocol 2, seeds 1-3, the five headline suites in English and German,
+each pooling under headline "5" and German headline "1" at the fingerprints those sets record.
+None is a reference model, and neither set changes.
+- `qwen4:35b-a3b` (local, Ollama 0.40.21, family `qwen4exp`) at `high`, and `qwen3.8:27b` (local,
+  Ollama 0.40.21) at `medium`, because it reports no `high` (levels off, low, medium, xhigh; R167
+  refuses a level a model lacks, never replaces it, and `xhigh` is not on the bench's scale). Both
+  at bench `93fb798`, split across two GPUs, with the user's daily pauses. Qwen4 truncated 123 of
+  564 English and 189 of 528 German answers at 32000 tokens, most of them on the chronogram (its
+  median chronogram answer used the whole budget). Its other failures are real violations: on
+  the lipograms it writes ordinary prose that uses the forbidden letter about ten times a text.
+- Qwen 3.8 often ends its thinking with an ordinary stop and writes no answer: 286 of 564 English
+  and 332 of 528 German answers are empty with `done_reason: stop`, not truncated (3 and 0
+  were). The same seed does it again, and it does so with Ollama's draft model off, so it is the
+  model's behaviour, and each empty answer is a failed instance. Among the answers it did write,
+  it passes 0.81 (vigilance) to 0.97 (lipograms) in English, and 10 of 10 on the chronogram,
+  close to Inkling 2 Mini. Its score
+  should be read beside its empty-answer rate.
+- `mistral-5-0-flash` and `mistral-5-0-nano` (paid, the user's yes) at `high`. Their first
+  matrices, at `93fb798`, lost up to 24% of German answers to `finish_reason: "error"`, which led
+  to R214. These matrices are from `bba1bcc`, which retries it, and are the ones that pool; the
+  first ones are kept, not pooled. The retry recovered every such answer; two Nano answers the
+  server cut without a finish reason stay failures (R166's rate, 0.009 on two German suites).
+  Flash cost $6.15 and Nano $3.25 by the price table, besides $5.63 and $2.59 for the first
+  matrices.
+
+Strict pass@1, pooled, English then German:
+
+| Model | Single, hard | Lipograms | Length ladder | Vigilance | Chronogram | Headline |
+|---|---|---|---|---|---|---|
+| Mistral 5 Flash, "5" (en) | 0.886 | 0.787 | 0.574 | 0.861 | 0.954 | 0.812 (0.782-0.843) |
+| Mistral 5 Nano, "5" (en) | 0.924 | 0.583 | 0.519 | 0.907 | 0.833 | 0.753 (0.720-0.786) |
+| Qwen 3.8 @medium, "5" (en) | 0.652 | 0.639 | 0.491 | 0.259 | 0.093 | 0.427 (0.390-0.463) |
+| Qwen4, "5" (en) | 0.591 | 0.037 | 0.019 | 0.185 | 0.028 | 0.172 (0.147-0.197) |
+| Mistral 5 Flash, "1" (de) | 0.854 | 0.639 | 0.426 | 0.806 | 0.778 | 0.700 (0.664-0.736) |
+| Mistral 5 Nano, "1" (de) | 0.885 | 0.639 | 0.435 | 0.889 | 0.852 | 0.740 (0.705-0.774) |
+| Qwen 3.8 @medium, "1" (de) | 0.552 | 0.519 | 0.380 | 0.241 | 0.028 | 0.344 (0.307-0.381) |
+| Qwen4, "1" (de) | 0.510 | 0.074 | 0.046 | 0.556 | 0.009 | 0.239 (0.209-0.270) |
+
+Both Mistral 5 models lead every reference model, below Flash-Lite and Inkling 2 Mini; Nano
+leads Flash in German. Qwen 3.8 is just below Sonnet in English (0.434) and below Sonnet, Haiku
+and gpt-oss in German; Qwen4 is above only gemma4 in English and above luna, Mistral Small and
+gemma4 in German. Qwen 3.8's result is at `medium`, so it is kept
+apart from the `high` results (R177).
+
 ### D21. Publishing the protocol 2 results (added 2026-12-08; R206-R213)
 
 The user decided on 2026-12-08 to publish the current results, first as a Hugging Face dataset,
