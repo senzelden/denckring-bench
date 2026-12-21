@@ -2584,7 +2584,7 @@ English `headline v<N>` line for every model (a model with only German runs gets
 none (missing: ...)`), and a `headline-<lang> v<N>` line (`headline-de v1`) only for a model with
 a pooled suite in that language. Each pooled line is judged under
 its own language's set and that set's protocol. R194 stands: no set mixes languages, and the two
-languages are never averaged together. A new German set is a new version of `headline.de.toml`,
+languages are never averaged together (the charts' row order excepted, R215). A new German set is a new version of `headline.de.toml`,
 chosen by `--criterion`, appended to `HISTORY_DE` in `tests/test_headline.py`, and never edited.
 
 **Validation, German headline "1" (2026-12-01).** The set is German version "1", protocol "2",
@@ -2739,6 +2739,16 @@ language). `export` writes them into the dataset (`images/`) and the card shows 
 chart. `denckring-bench charts DATASET --out DIR` draws the same files from an exported dataset;
 the README's copies under `docs/img/` are drawn that way. No plotting dependency (R208 holds):
 the SVG is written by hand, with a light and a dark colouring.
+
+**Chart order, colours and marks (R215, added 2026-12-21).** Decided by the user on 2026-12-21,
+after the charts and the README table were sorted by the English headline alone. The charts and
+the README table order models by the mean of a model's headlines over the languages it has
+(`charts.model_order`; ties by model id). That mean is a sort key only: no chart shows it, and
+the README's column for it is labelled as the order, not as a score. R194's "never averaged"
+stands for scores: no headline, set or criterion combines languages. The charts write their
+colours as literal values rather than CSS custom properties, which some viewers (Inkscape, some
+image tools) ignore and drew every mark black; the automatic theme keeps its dark-mode override.
+German marks are diamonds and English marks circles, so the two languages differ without colour.
 
 **The public repository (R213, added 2026-12-09).** The user decided on 2026-12-09 that the
 project names its author by the handle `senzelden` everywhere (package metadata, citation, card),

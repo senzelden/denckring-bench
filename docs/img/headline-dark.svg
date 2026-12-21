@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="534" viewBox="0 0 760 534" role="img" aria-labelledby="title desc">
-<style>svg{--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:#191919;--en:#338ced;--de:#e76624;font-family:system-ui, -apple-system, "Segoe UI", sans-serif;font-size:13px}.t{fill:var(--ink)}.title{fill:var(--ink);font-size:15px;font-weight:600}.tick{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}.note{fill:var(--ink2)}.grid{stroke:var(--grid);stroke-width:1}.axis{stroke:var(--axis);stroke-width:1}.dot{stroke:var(--ring);stroke-width:2}.dot.en,.key.en{fill:var(--en)}.dot.de,.key.de{fill:var(--de)}.line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.line.en,.whisker.en{stroke:var(--en)}.line.de,.whisker.de{stroke:var(--de)}.cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}</style>
+<style>svg{font-family:system-ui, -apple-system, "Segoe UI", sans-serif;font-size:13px}.title{font-size:15px;font-weight:600}.tick{font-size:12px;font-variant-numeric:tabular-nums}.grid,.axis{stroke-width:1}.dot{stroke-width:2}.line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}.t{fill:#efefef}.title{fill:#efefef}.tick{fill:#9c9c9c}.note{fill:#9c9c9c}.grid{stroke:#303030}.axis{stroke:#474747}.dot{stroke:#191919}.dot.en,.key.en{fill:#338ced}.dot.de,.key.de{fill:#e76624}.line.en,.whisker.en{stroke:#338ced}.line.de,.whisker.de{stroke:#e76624}</style>
 <title id="title">denckring-bench headline per model and language</title>
 <desc id="desc">Strict pass@1 per model, the mean over the five headline suites with its 95% bootstrap interval, for English and German; 12 models, best first.</desc>
 <rect width="760" height="534" rx="8" fill="#191919"/>
 <text class="title" x="24" y="24" text-anchor="start" dominant-baseline="central">denckring-bench, protocol 2</text>
 <circle class="key en" cx="235" cy="46" r="5"/>
 <text class="note" x="246" y="46" text-anchor="start" dominant-baseline="central">English (headline set 5)</text>
-<circle class="key de" cx="447.8" cy="46" r="5"/>
+<polygon class="key de" points="447.8,39.8 454.1,46 447.8,52.2 441.6,46"/>
 <text class="note" x="458.8" y="46" text-anchor="start" dominant-baseline="central">German (headline set 1)</text>
 <line class="grid" x1="230" y1="70" x2="230" y2="478"/>
 <text class="tick" x="230" y="494" text-anchor="middle" dominant-baseline="central">0</text>
@@ -24,60 +24,60 @@
 <line class="whisker en" x1="676.3" y1="81" x2="700.1" y2="81"/>
 <circle class="dot en" cx="688.4" cy="81" r="4.5" data-model="gemini-3.1-flash-lite" data-lang="en" data-value="0.9058922558922559"><title>gemini-3.1-flash-lite, English: 0.906 (0.882-0.929)</title></circle>
 <line class="whisker de" x1="664.9" y1="93" x2="692.2" y2="93"/>
-<circle class="dot de" cx="679" cy="93" r="4.5" data-model="gemini-3.1-flash-lite" data-lang="de" data-value="0.8872685185185185"><title>gemini-3.1-flash-lite, German: 0.887 (0.859-0.913)</title></circle>
+<polygon class="dot de" points="679,87.4 684.6,93 679,98.6 673.3,93" data-model="gemini-3.1-flash-lite" data-lang="de" data-value="0.8872685185185185"><title>gemini-3.1-flash-lite, German: 0.887 (0.859-0.913)</title></polygon>
 <text class="t" x="218" y="121" text-anchor="end" dominant-baseline="central">inkling-2-mini:latest</text>
 <line class="whisker en" x1="663.3" y1="115" x2="690.3" y2="115"/>
 <circle class="dot en" cx="677" cy="115" r="4.5" data-model="inkling-2-mini:latest" data-lang="en" data-value="0.8833333333333334"><title>inkling-2-mini:latest, English: 0.883 (0.856-0.910)</title></circle>
 <line class="whisker de" x1="646.7" y1="127" x2="677.2" y2="127"/>
-<circle class="dot de" cx="662.3" cy="127" r="4.5" data-model="inkling-2-mini:latest" data-lang="de" data-value="0.8543981481481481"><title>inkling-2-mini:latest, German: 0.854 (0.824-0.884)</title></circle>
+<polygon class="dot de" points="662.3,121.4 668,127 662.3,132.6 656.7,127" data-model="inkling-2-mini:latest" data-lang="de" data-value="0.8543981481481481"><title>inkling-2-mini:latest, German: 0.854 (0.824-0.884)</title></polygon>
 <text class="t" x="218" y="155" text-anchor="end" dominant-baseline="central">mistral-5-0-flash</text>
 <line class="whisker en" x1="625.5" y1="149" x2="656.4" y2="149"/>
 <circle class="dot en" cx="641.1" cy="149" r="4.5" data-model="mistral-5-0-flash" data-lang="en" data-value="0.8124579124579124"><title>mistral-5-0-flash, English: 0.812 (0.782-0.843)</title></circle>
 <line class="whisker de" x1="566" y1="161" x2="602.5" y2="161"/>
-<circle class="dot de" cx="584.4" cy="161" r="4.5" data-model="mistral-5-0-flash" data-lang="de" data-value="0.700462962962963"><title>mistral-5-0-flash, German: 0.700 (0.664-0.736)</title></circle>
+<polygon class="dot de" points="584.4,155.4 590.1,161 584.4,166.6 578.8,161" data-model="mistral-5-0-flash" data-lang="de" data-value="0.700462962962963"><title>mistral-5-0-flash, German: 0.700 (0.664-0.736)</title></polygon>
 <text class="t" x="218" y="189" text-anchor="end" dominant-baseline="central">mistral-5-0-nano</text>
 <line class="whisker en" x1="594.5" y1="183" x2="627.9" y2="183"/>
 <circle class="dot en" cx="611.2" cy="183" r="4.5" data-model="mistral-5-0-nano" data-lang="en" data-value="0.7533670033670034"><title>mistral-5-0-nano, English: 0.753 (0.720-0.786)</title></circle>
 <line class="whisker de" x1="586.9" y1="195" x2="621.8" y2="195"/>
-<circle class="dot de" cx="604.5" cy="195" r="4.5" data-model="mistral-5-0-nano" data-lang="de" data-value="0.7400462962962963"><title>mistral-5-0-nano, German: 0.740 (0.705-0.774)</title></circle>
-<text class="t" x="218" y="223" text-anchor="end" dominant-baseline="central">gpt-oss:20b</text>
-<line class="whisker en" x1="463.2" y1="217" x2="503.1" y2="217"/>
-<circle class="dot en" cx="483.1" cy="217" r="4.5" data-model="gpt-oss:20b" data-lang="en" data-value="0.5001683501683502"><title>gpt-oss:20b, English: 0.500 (0.461-0.540)</title></circle>
-<line class="whisker de" x1="399.6" y1="229" x2="440.4" y2="229"/>
-<circle class="dot de" cx="419.6" cy="229" r="4.5" data-model="gpt-oss:20b" data-lang="de" data-value="0.3747685185185185"><title>gpt-oss:20b, German: 0.375 (0.335-0.416)</title></circle>
-<text class="t" x="218" y="257" text-anchor="end" dominant-baseline="central">claude-sonnet-5-5</text>
-<line class="whisker en" x1="431.2" y1="251" x2="467.4" y2="251"/>
-<circle class="dot en" cx="449.4" cy="251" r="4.5" data-model="claude-sonnet-5-5" data-lang="en" data-value="0.4335016835016835"><title>claude-sonnet-5-5, English: 0.434 (0.398-0.469)</title></circle>
-<line class="whisker de" x1="485" y1="263" x2="524.1" y2="263"/>
-<circle class="dot de" cx="504.7" cy="263" r="4.5" data-model="claude-sonnet-5-5" data-lang="de" data-value="0.5428240740740741"><title>claude-sonnet-5-5, German: 0.543 (0.504-0.581)</title></circle>
+<polygon class="dot de" points="604.5,189.4 610.1,195 604.5,200.6 598.8,195" data-model="mistral-5-0-nano" data-lang="de" data-value="0.7400462962962963"><title>mistral-5-0-nano, German: 0.740 (0.705-0.774)</title></polygon>
+<text class="t" x="218" y="223" text-anchor="end" dominant-baseline="central">claude-sonnet-5-5</text>
+<line class="whisker en" x1="431.2" y1="217" x2="467.4" y2="217"/>
+<circle class="dot en" cx="449.4" cy="217" r="4.5" data-model="claude-sonnet-5-5" data-lang="en" data-value="0.4335016835016835"><title>claude-sonnet-5-5, English: 0.434 (0.398-0.469)</title></circle>
+<line class="whisker de" x1="485" y1="229" x2="524.1" y2="229"/>
+<polygon class="dot de" points="504.7,223.4 510.3,229 504.7,234.6 499,229" data-model="claude-sonnet-5-5" data-lang="de" data-value="0.5428240740740741"><title>claude-sonnet-5-5, German: 0.543 (0.504-0.581)</title></polygon>
+<text class="t" x="218" y="257" text-anchor="end" dominant-baseline="central">gpt-oss:20b</text>
+<line class="whisker en" x1="463.2" y1="251" x2="503.1" y2="251"/>
+<circle class="dot en" cx="483.1" cy="251" r="4.5" data-model="gpt-oss:20b" data-lang="en" data-value="0.5001683501683502"><title>gpt-oss:20b, English: 0.500 (0.461-0.540)</title></circle>
+<line class="whisker de" x1="399.6" y1="263" x2="440.4" y2="263"/>
+<polygon class="dot de" points="419.6,257.4 425.3,263 419.6,268.6 414,263" data-model="gpt-oss:20b" data-lang="de" data-value="0.3747685185185185"><title>gpt-oss:20b, German: 0.375 (0.335-0.416)</title></polygon>
 <text class="t" x="218" y="291" text-anchor="end" dominant-baseline="central">qwen3.8:27b</text>
 <line class="whisker en" x1="427.4" y1="285" x2="464.5" y2="285"/>
 <circle class="dot en" cx="445.9" cy="285" r="4.5" data-model="qwen3.8:27b" data-lang="en" data-value="0.42659932659932653"><title>qwen3.8:27b, English: 0.427 (0.390-0.463)</title></circle>
 <line class="whisker de" x1="385.4" y1="297" x2="422.7" y2="297"/>
-<circle class="dot de" cx="403.9" cy="297" r="4.5" data-model="qwen3.8:27b" data-lang="de" data-value="0.34375"><title>qwen3.8:27b, German: 0.344 (0.307-0.381)</title></circle>
+<polygon class="dot de" points="403.9,291.4 409.6,297 403.9,302.6 398.3,297" data-model="qwen3.8:27b" data-lang="de" data-value="0.34375"><title>qwen3.8:27b, German: 0.344 (0.307-0.381)</title></polygon>
 <text class="t" x="218" y="325" text-anchor="end" dominant-baseline="central">claude-haiku-5-5</text>
 <line class="whisker en" x1="341.9" y1="319" x2="372.1" y2="319"/>
 <circle class="dot en" cx="356.9" cy="319" r="4.5" data-model="claude-haiku-5-5" data-lang="en" data-value="0.25084175084175087"><title>claude-haiku-5-5, English: 0.251 (0.221-0.281)</title></circle>
 <line class="whisker de" x1="408.7" y1="331" x2="447.4" y2="331"/>
-<circle class="dot de" cx="427.7" cy="331" r="4.5" data-model="claude-haiku-5-5" data-lang="de" data-value="0.3907407407407407"><title>claude-haiku-5-5, German: 0.391 (0.353-0.430)</title></circle>
-<text class="t" x="218" y="359" text-anchor="end" dominant-baseline="central">mistral-small-2603</text>
-<line class="whisker en" x1="331.1" y1="353" x2="361.7" y2="353"/>
-<circle class="dot en" cx="346.4" cy="353" r="4.5" data-model="mistral-small-2603" data-lang="en" data-value="0.22996632996632999"><title>mistral-small-2603, English: 0.230 (0.200-0.260)</title></circle>
-<line class="whisker de" x1="273.8" y1="365" x2="298.3" y2="365"/>
-<circle class="dot de" cx="285.9" cy="365" r="4.5" data-model="mistral-small-2603" data-lang="de" data-value="0.11041666666666668"><title>mistral-small-2603, German: 0.110 (0.087-0.135)</title></circle>
+<polygon class="dot de" points="427.7,325.4 433.3,331 427.7,336.6 422.1,331" data-model="claude-haiku-5-5" data-lang="de" data-value="0.3907407407407407"><title>claude-haiku-5-5, German: 0.391 (0.353-0.430)</title></polygon>
+<text class="t" x="218" y="359" text-anchor="end" dominant-baseline="central">qwen4:35b-a3b</text>
+<line class="whisker en" x1="304.6" y1="353" x2="329.8" y2="353"/>
+<circle class="dot en" cx="317" cy="353" r="4.5" data-model="qwen4:35b-a3b" data-lang="en" data-value="0.1718855218855219"><title>qwen4:35b-a3b, English: 0.172 (0.147-0.197)</title></circle>
+<line class="whisker de" x1="335.8" y1="365" x2="366.6" y2="365"/>
+<polygon class="dot de" points="351,359.4 356.6,365 351,370.6 345.4,365" data-model="qwen4:35b-a3b" data-lang="de" data-value="0.23912037037037037"><title>qwen4:35b-a3b, German: 0.239 (0.209-0.270)</title></polygon>
 <text class="t" x="218" y="393" text-anchor="end" dominant-baseline="central">gpt-6-luna</text>
 <line class="whisker en" x1="317.8" y1="387" x2="341.4" y2="387"/>
 <circle class="dot en" cx="329.5" cy="387" r="4.5" data-model="gpt-6-luna" data-lang="en" data-value="0.19663299663299663"><title>gpt-6-luna, English: 0.197 (0.174-0.220)</title></circle>
 <line class="whisker de" x1="321.8" y1="399" x2="351" y2="399"/>
-<circle class="dot de" cx="336.2" cy="399" r="4.5" data-model="gpt-6-luna" data-lang="de" data-value="0.20995370370370373"><title>gpt-6-luna, German: 0.210 (0.181-0.239)</title></circle>
-<text class="t" x="218" y="427" text-anchor="end" dominant-baseline="central">qwen4:35b-a3b</text>
-<line class="whisker en" x1="304.6" y1="421" x2="329.8" y2="421"/>
-<circle class="dot en" cx="317" cy="421" r="4.5" data-model="qwen4:35b-a3b" data-lang="en" data-value="0.1718855218855219"><title>qwen4:35b-a3b, English: 0.172 (0.147-0.197)</title></circle>
-<line class="whisker de" x1="335.8" y1="433" x2="366.6" y2="433"/>
-<circle class="dot de" cx="351" cy="433" r="4.5" data-model="qwen4:35b-a3b" data-lang="de" data-value="0.23912037037037037"><title>qwen4:35b-a3b, German: 0.239 (0.209-0.270)</title></circle>
+<polygon class="dot de" points="336.2,393.4 341.9,399 336.2,404.6 330.6,399" data-model="gpt-6-luna" data-lang="de" data-value="0.20995370370370373"><title>gpt-6-luna, German: 0.210 (0.181-0.239)</title></polygon>
+<text class="t" x="218" y="427" text-anchor="end" dominant-baseline="central">mistral-small-2603</text>
+<line class="whisker en" x1="331.1" y1="421" x2="361.7" y2="421"/>
+<circle class="dot en" cx="346.4" cy="421" r="4.5" data-model="mistral-small-2603" data-lang="en" data-value="0.22996632996632999"><title>mistral-small-2603, English: 0.230 (0.200-0.260)</title></circle>
+<line class="whisker de" x1="273.8" y1="433" x2="298.3" y2="433"/>
+<polygon class="dot de" points="285.9,427.4 291.5,433 285.9,438.6 280.2,433" data-model="mistral-small-2603" data-lang="de" data-value="0.11041666666666668"><title>mistral-small-2603, German: 0.110 (0.087-0.135)</title></polygon>
 <text class="t" x="218" y="461" text-anchor="end" dominant-baseline="central">gemma4:e4b-it-q4_K_M</text>
 <line class="whisker en" x1="262.4" y1="455" x2="280.9" y2="455"/>
 <circle class="dot en" cx="271.5" cy="455" r="4.5" data-model="gemma4:e4b-it-q4_K_M" data-lang="en" data-value="0.08198653198653198"><title>gemma4:e4b-it-q4_K_M, English: 0.082 (0.064-0.101)</title></circle>
 <line class="whisker de" x1="265.5" y1="467" x2="289.5" y2="467"/>
-<circle class="dot de" cx="277.3" cy="467" r="4.5" data-model="gemma4:e4b-it-q4_K_M" data-lang="de" data-value="0.09351851851851853"><title>gemma4:e4b-it-q4_K_M, German: 0.094 (0.070-0.118)</title></circle>
+<polygon class="dot de" points="277.3,461.4 282.9,467 277.3,472.6 271.7,467" data-model="gemma4:e4b-it-q4_K_M" data-lang="de" data-value="0.09351851851851853"><title>gemma4:e4b-it-q4_K_M, German: 0.094 (0.070-0.118)</title></polygon>
 </svg>

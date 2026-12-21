@@ -87,8 +87,21 @@ def _root(svg: str) -> ET.Element:
     return ET.fromstring(svg)
 
 
-def _marks(root: ET.Element, tag: str = "circle") -> list[ET.Element]:
-    return [e for e in root.iter(NS + tag) if "data-value" in e.attrib]
+def _marks(root: ET.Element) -> list[ET.Element]:
+    """The data marks: English circles and German diamonds (R215)."""
+    return [
+        e
+        for e in root.iter()
+        if e.tag in (NS + "circle", NS + "polygon") and "data-value" in e.attrib
+    ]
+
+
+def _centre(mark: ET.Element) -> tuple[float, float]:
+    if mark.tag == NS + "circle":
+        return float(mark.get("cx", "")), float(mark.get("cy", ""))
+    points = [tuple(map(float, p.split(","))) for p in mark.get("points", "").split()]
+    xs, ys = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
 
 
 def test_every_chart_is_xml_with_title_and_desc_and_deterministic() -> None:
@@ -116,14 +129,35 @@ def test_dark_mode_overrides_every_role() -> None:
     assert style is not None and style.text is not None
     light, dark = style.text.split("@media (prefers-color-scheme: dark)")
     for name, light_value, dark_value in charts.ROLES:
-        assert f"--{name}:{light_value}" in light
-        assert f"--{name}:{dark_value}" in dark
+        assert light_value in light, name
+        assert dark_value in dark, name
+
+
+def test_no_colour_depends_on_css_custom_properties() -> None:  # R215
+    # A viewer without CSS variables (Inkscape, some image tools) drew every mark black.
+    for theme in charts.THEMES:
+        for name, svg in charts.draw(_heads(), _answers(), theme=theme).items():
+            assert "var(" not in svg and "--" not in svg.split("<style>")[1].split("</style>")[0], (
+                theme,
+                name,
+            )
+
+
+def test_german_marks_are_diamonds_and_english_marks_circles() -> None:  # R215
+    for svg in charts.draw(_heads(), _answers()).values():
+        root = _root(svg)
+        for mark in _marks(root):
+            lang = mark.get("data-lang")
+            assert mark.tag == NS + ("circle" if lang == "en" else "polygon"), (lang, mark.tag)
+    root = _root(charts.headline_chart(_heads()))
+    keys = {e.get("class"): e.tag for e in root.iter() if "key" in (e.get("class") or "")}
+    assert keys == {"key en": NS + "circle", "key de": NS + "polygon"}
     assert [r[1:] for r in charts.ROLES][:2] == [("#191919", "#efefef"), ("#666666", "#9c9c9c")]
 
 
 def test_the_model_order() -> None:
-    # English mean descending (ties by id), then German-only models by German mean
-    assert charts.model_order(_heads()) == ["alpha", "beta", "zeta", "omega", "german-only"]
+    # R215: the mean of the languages a model has, descending; ties by id
+    assert charts.model_order(_heads()) == ["german-only", "alpha", "beta", "zeta", "omega"]
 
 
 def test_headline_dots_sit_at_the_axis_mapping_of_the_mean() -> None:
@@ -136,12 +170,12 @@ def test_headline_dots_sit_at_the_axis_mapping_of_the_mean() -> None:
         dot = dots[(row["model_id"], row["lang"])]
         assert dot.get("data-value") == repr(row["mean"])
         expected = charts.label_left(order) + row["mean"] * charts.HEAD_WIDTH
-        assert float(dot.get("cx", "")) == pytest.approx(expected, abs=0.06)
+        assert _centre(dot)[0] == pytest.approx(expected, abs=0.06)
     # rows in the stated order, English above German within a row
     for lang in ("en", "de"):
-        ys = [float(dots[(m, lang)].get("cy", "")) for m in order if (m, lang) in dots]
+        ys = [_centre(dots[(m, lang)])[1] for m in order if (m, lang) in dots]
         assert ys == sorted(ys)
-    assert float(dots[("alpha", "en")].get("cy", "")) < float(dots[("alpha", "de")].get("cy", ""))
+    assert _centre(dots[("alpha", "en")])[1] < _centre(dots[("alpha", "de")])[1]
     title = dots[("alpha", "en")].find(NS + "title")
     assert title is not None and title.text == "alpha, English: 0.900 (0.850-0.950)"
 
@@ -272,9 +306,9 @@ def test_fixed_themes_have_no_media_query_and_their_own_inks() -> None:
         drawn = charts.draw(_heads(), _answers(), theme=theme)  # type: ignore[arg-type]
         assert set(drawn) == {"headline.svg", "suites.svg", "lipogram-length.svg"}
         for svg in drawn.values():
-            assert "@media" not in svg and f"--ink:{ink}" in svg
+            assert "@media" not in svg and f".t{{fill:{ink}}}" in svg
             other = "#efefef" if theme == "light" else "#191919"
-            assert f"--ink:{other}" not in svg
+            assert f".t{{fill:{other}}}" not in svg
     assert charts.draw(_heads(), _answers()) == charts.draw(_heads(), _answers(), theme="auto")
     assert "@media (prefers-color-scheme: dark)" in charts.draw(_heads(), _answers())["suites.svg"]
 
@@ -305,7 +339,7 @@ def test_the_german_ladder_line_sits_below_the_english_when_values_are_equal() -
     rows = [_answer("alpha", "en", 75, True), _answer("alpha", "de", 75, True)]
     root = _root(charts.length_ladder(rows, ["alpha"]))
     dots = {d.get("data-lang"): d for d in _marks(root)}
-    assert float(dots["de"].get("cy", "")) - float(dots["en"].get("cy", "")) == 1.5
+    assert _centre(dots["de"])[1] - _centre(dots["en"])[1] == pytest.approx(1.5, abs=0.06)
     assert dots["de"].get("data-value") == dots["en"].get("data-value") == "1.0"
     desc = root.find(NS + "desc")
     assert desc is not None and desc.text is not None and "lower" in desc.text

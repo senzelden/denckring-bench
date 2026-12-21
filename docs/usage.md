@@ -92,7 +92,8 @@ versioned suites in `src/denckring_bench/data/headline.toml`, with a bootstrap i
 only for a model with a result for every one of them under the definition recorded there; until a
 set is chosen `report` says so. German has its own set, `headline.de.toml` (R205): for a model
 with German runs `report` adds a `headline-de v1: ...` line beside `headline v5: ...`. Each line
-is judged under its own language's set and protocol, and the two are never averaged.
+is judged under its own language's set and protocol, and the two are never averaged (the
+charts order models by the mean of the two, as a sort key only, R215).
 
 A live run calls the Anthropic API once per instance, once per turn in a turns conversation
 (`ANTHROPIC_API_KEY`, via direnv), streaming

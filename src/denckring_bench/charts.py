@@ -1,8 +1,10 @@
 """The three charts of the published results (spec D21, R212), drawn as hand-written SVG from the
 dataset's own rows (`export.Dataset.headlines` and `.answers`, or the same rows read back from an
 exported directory), so a figure cannot disagree with the table it shows. No plotting library;
-the output is deterministic (same rows, same bytes), has a transparent background and takes its
-colours from CSS custom properties with a dark-mode override."""
+the output is deterministic (same rows, same bytes), has a transparent background, and writes its
+colours as literal values (no CSS custom properties, which some viewers ignore, R215) with a
+dark-mode override. German marks are diamonds and English marks circles, so the languages differ
+without colour."""
 
 import json
 import math
@@ -74,27 +76,52 @@ SURFACE_RADIUS = 8
 _FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif'
 
 
+#: The rules that carry a colour role, `{role}` filled with the theme's literal value (R215).
+_COLOURED = (
+    ".t{{fill:{ink}}}.title{{fill:{ink}}}.tick{{fill:{ink2}}}.note{{fill:{ink2}}}"
+    ".grid{{stroke:{grid}}}.axis{{stroke:{axis}}}.dot{{stroke:{ring}}}"
+    ".dot.en,.key.en{{fill:{en}}}.dot.de,.key.de{{fill:{de}}}"
+    ".line.en,.whisker.en{{stroke:{en}}}.line.de,.whisker.de{{stroke:{de}}}"
+)
+
+
+def _colours(dark: bool) -> str:
+    return _COLOURED.format(**{name: d if dark else lt for name, lt, d in ROLES})
+
+
 def _css(theme: Theme = "auto") -> str:
-    light = ";".join(f"--{name}:{light}" for name, light, _ in ROLES)
-    dark = ";".join(f"--{name}:{dark}" for name, _, dark in ROLES)
+    colours = _colours(theme == "dark")
     if theme == "auto":
-        colours = f"svg{{{light};font-family:{_FONT};font-size:13px}}"
-        colours += f"@media (prefers-color-scheme: dark){{svg{{{dark}}}}}"
-    else:
-        colours = f"svg{{{dark if theme == 'dark' else light};font-family:{_FONT};font-size:13px}}"
+        colours += f"@media (prefers-color-scheme: dark){{{_colours(True)}}}"
     return (
-        colours + ".t{fill:var(--ink)}"
-        ".title{fill:var(--ink);font-size:15px;font-weight:600}"
-        ".tick{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}"
-        ".note{fill:var(--ink2)}"
-        ".grid{stroke:var(--grid);stroke-width:1}"
-        ".axis{stroke:var(--axis);stroke-width:1}"
-        ".dot{stroke:var(--ring);stroke-width:2}"
-        ".dot.en,.key.en{fill:var(--en)}.dot.de,.key.de{fill:var(--de)}"
+        f"svg{{font-family:{_FONT};font-size:13px}}"
+        ".title{font-size:15px;font-weight:600}"
+        ".tick{font-size:12px;font-variant-numeric:tabular-nums}"
+        ".grid,.axis{stroke-width:1}.dot{stroke-width:2}"
         ".line,.whisker{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}"
-        ".line.en,.whisker.en{stroke:var(--en)}.line.de,.whisker.de{stroke:var(--de)}"
         ".cell rect{stroke:none}.cell text{font-size:12px;font-variant-numeric:tabular-nums}"
+        + colours
     )
+
+
+#: A diamond's half-diagonal against a circle's radius, so the two marks cover about the same area.
+DIAMOND = 1.25
+
+
+def _mark(cls: str, lang: str, cx: float, cy: float, r: float, rest: str = "") -> str:
+    """An English circle or a German diamond (R215) centred on (cx, cy); `rest` is the mark's
+    further attributes and content, ending `>...` (an empty `rest` closes the element)."""
+    if lang == "de":
+        h = r * DIAMOND
+        corners = ((cx, cy - h), (cx + h, cy), (cx, cy + h), (cx - h, cy))
+        points = " ".join(f"{_n(x)},{_n(y)}" for x, y in corners)
+        head, tag = f'<polygon class="{cls} {lang}" points="{points}"', "polygon"
+    else:
+        head, tag = (
+            f'<circle class="{cls} {lang}" cx="{_n(cx)}" cy="{_n(cy)}" r="{_n(r)}"',
+            "circle",
+        )
+    return f"{head}{rest}</{tag}>" if rest else f"{head}/>"
 
 
 def _n(value: float) -> str:
@@ -157,21 +184,13 @@ def _unique(headlines: Rows) -> None:
 
 
 def model_order(headlines: Rows) -> list[str]:
-    """English headline mean descending; models without an English headline after, by German
-    mean descending; ties by model id."""
+    """Descending by the mean of the model's headlines over the languages it has, ties by model
+    id (R215). The mean only orders the rows: no chart or table shows it as a score."""
     _unique(headlines)
     means: dict[str, dict[str, float]] = {}
     for row in headlines:
         means.setdefault(row["model_id"], {})[row["lang"]] = row["mean"]
-    ranked = sorted(
-        means,
-        key=lambda m: (
-            "en" not in means[m],
-            -means[m].get("en", means[m].get("de", 0.0)),
-            m,
-        ),
-    )
-    return ranked
+    return sorted(means, key=lambda m: (-sum(means[m].values()) / len(means[m]), m))
 
 
 def _languages(headlines: Rows) -> list[str]:
@@ -191,7 +210,7 @@ def _legend(y: float, langs: list[str], sets: dict[str, str], left: float) -> li
         label = LANGUAGE_NAMES[lang]
         if lang in sets:
             label += f" (headline set {sets[lang]})"
-        parts.append(f'<circle class="key {lang}" cx="{_n(x + 5)}" cy="{_n(y)}" r="5"/>')
+        parts.append(_mark("key", lang, x + 5, y, 5))
         parts.append(_text(x + 16, y, label, "note"))
         x += 16 + 7.2 * len(label) + 24
     return parts
@@ -248,9 +267,15 @@ def headline_chart(headlines: Rows, theme: Theme = "auto") -> str:
                 f'x2="{_n(x_of(row["high"]))}" y2="{_n(y)}"/>'
             )
             body.append(
-                f'<circle class="dot {lang}" cx="{_n(x_of(row["mean"]))}" cy="{_n(y)}" r="4.5" '
-                f"data-model={quoteattr(model)} data-lang={quoteattr(lang)} "
-                f'data-value="{float(row["mean"])!r}"><title>{escape(tip)}</title></circle>'
+                _mark(
+                    "dot",
+                    lang,
+                    x_of(row["mean"]),
+                    y,
+                    4.5,
+                    f" data-model={quoteattr(model)} data-lang={quoteattr(lang)} "
+                    f'data-value="{float(row["mean"])!r}"><title>{escape(tip)}</title>',
+                )
             )
     height = plot_bottom + 56
     desc = (
@@ -411,10 +436,16 @@ def length_ladder(
                     f"({passes} of {units} units)"
                 )
                 panel.append(
-                    f'<circle class="dot {lang}" cx="{_n(x_of(j))}" cy="{_n(y_of(rate, lang))}" '
-                    f'r="3.5" data-model={quoteattr(model)} data-lang={quoteattr(lang)} '
-                    f'data-words="{w}" data-value="{float(rate)!r}">'
-                    f"<title>{escape(tip)}</title></circle>"
+                    _mark(
+                        "dot",
+                        lang,
+                        x_of(j),
+                        y_of(rate, lang),
+                        3.5,
+                        f" data-model={quoteattr(model)} data-lang={quoteattr(lang)} "
+                        f'data-words="{w}" data-value="{float(rate)!r}">'
+                        f"<title>{escape(tip)}</title>",
+                    )
                 )
         panel.append("</g>")
         body.append(f'<g transform="translate({_n(ox)} {_n(oy + 8)})">' + "".join(panel) + "</g>")
