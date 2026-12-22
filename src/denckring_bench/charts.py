@@ -1,16 +1,18 @@
-"""The three charts of the published results (spec D21, R212), drawn as hand-written SVG from the
-dataset's own rows (`export.Dataset.headlines` and `.answers`, or the same rows read back from an
-exported directory), so a figure cannot disagree with the table it shows. No plotting library;
-the output is deterministic (same rows, same bytes), has a transparent background, and writes its
-colours as literal values (no CSS custom properties, which some viewers ignore, R215) with a
-dark-mode override. German marks are diamonds and English marks circles, so the languages differ
-without colour."""
+"""The charts of the published results (spec D21, R212; the outcome chart R216), drawn as
+hand-written SVG from the dataset's own rows (`export.Dataset.headlines` and `.answers`, or the same
+rows read back from an exported directory), so a figure cannot disagree with the table it shows. No
+plotting library; the output is deterministic (same rows, same bytes), has a transparent background,
+and writes its colours as literal values (no CSS custom properties, which some viewers ignore, R215)
+with a dark-mode override. German marks are diamonds and English marks circles, so the languages
+differ without colour."""
 
 import json
 import math
 from pathlib import Path
 from typing import Any, Literal
 from xml.sax.saxutils import escape, quoteattr
+
+from denckring_bench import outcomes
 
 Rows = list[dict[str, Any]]
 Theme = Literal["auto", "light", "dark"]
@@ -85,14 +87,30 @@ _COLOURED = (
 )
 
 
-def _colours(dark: bool) -> str:
-    return _COLOURED.format(**{name: d if dark else lt for name, lt, d in ROLES})
+#: The outcome chart's fills (R216), in `outcomes.OUTCOMES` order: the reference categorical
+#: palette's first seven slots in order, validated as adjacent pairs of a stack in both modes.
+OUTCOME_ROLES = (
+    ("pass", "#257de0", "#338ced"),
+    ("rule_broken", "#f47230", "#e76624"),
+    ("length_missed", "#00b894", "#00a888"),
+    ("no_answer", "#f2a600", "#d28e05"),
+    ("truncated", "#ee7fac", "#e24d8b"),
+    ("call_error", "#008a17", "#0aac23"),
+    ("refused", "#6a4ce2", "#9887ef"),
+)
 
 
-def _css(theme: Theme = "auto") -> str:
-    colours = _colours(theme == "dark")
+def _colours(dark: bool, fills: tuple[tuple[str, str, str], ...] = ()) -> str:
+    rules = _COLOURED.format(**{name: d if dark else lt for name, lt, d in ROLES})
+    return rules + "".join(
+        f".seg.{name},.swatch.{name}{{fill:{d if dark else lt}}}" for name, lt, d in fills
+    )
+
+
+def _css(theme: Theme = "auto", fills: tuple[tuple[str, str, str], ...] = ()) -> str:
+    colours = _colours(theme == "dark", fills)
     if theme == "auto":
-        colours += f"@media (prefers-color-scheme: dark){{{_colours(True)}}}"
+        colours += f"@media (prefers-color-scheme: dark){{{_colours(True, fills)}}}"
     return (
         f"svg{{font-family:{_FONT};font-size:13px}}"
         ".title{font-size:15px;font-weight:600}"
@@ -150,7 +168,13 @@ def label_left(models: list[str]) -> int:
 
 
 def _document(
-    width: float, height: float, title: str, desc: str, body: list[str], theme: Theme = "auto"
+    width: float,
+    height: float,
+    title: str,
+    desc: str,
+    body: list[str],
+    theme: Theme = "auto",
+    fills: tuple[tuple[str, str, str], ...] = (),
 ) -> str:
     # A fixed theme paints its own page: the viewer's background may be the other scheme's.
     surface = (
@@ -164,7 +188,7 @@ def _document(
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{_n(width)}" height="{_n(height)}" '
         f'viewBox="0 0 {_n(width)} {_n(height)}" role="img" aria-labelledby="title desc">\n'
-        f"<style>{_css(theme)}</style>\n"
+        f"<style>{_css(theme, fills)}</style>\n"
         f'<title id="title">{escape(title)}</title>\n'
         f'<desc id="desc">{escape(desc)}</desc>\n' + "\n".join(surface + body) + "\n</svg>\n"
     )
@@ -469,8 +493,93 @@ def length_ladder(
     )
 
 
+OUTCOMES_FILE = "outcomes.svg"
+#: The outcome chart: a panel's bar length, the gap between panels, a row's height, a bar's.
+BAR_W, PANEL_GAP, BAR_ROW, BAR_H = 250, 28, 26, 16
+#: The 2px surface gap between touching segments.
+SEG_GAP = 2
+
+
+def _swatch_legend(y: float, left: float, width: float) -> tuple[list[str], float]:
+    """A swatch and a label per outcome, wrapped to `width`; the parts and the y after it."""
+    parts: list[str] = []
+    x = left
+    for name, label in outcomes.OUTCOMES:
+        room = 16 + CHAR_W * len(label) + 20
+        if x + room > width and x > left:
+            x, y = left, y + 20
+        parts.append(
+            f'<rect class="swatch {name}" x="{_n(x)}" y="{_n(y - 5)}" width="10" height="10" '
+            'rx="2"/>'
+        )
+        parts.append(_text(x + 16, y, label, "note"))
+        x += room
+    return parts, y
+
+
+def outcome_chart(headlines: Rows, answers: Rows, theme: Theme = "auto") -> str:
+    """What became of each answer (R216): per model and language, a bar of the outcome shares,
+    each the mean over the headline's suites; the `pass` segment is the headline."""
+    order = model_order(headlines)
+    rows = {(r["model_id"], r["lang"]): r for r in outcomes.breakdown(headlines, answers)}
+    langs = _languages(headlines)
+    sets = _set_of(headlines)
+    left = label_left(order)
+    width = max(WIDTH, left + len(langs) * (BAR_W + PANEL_GAP) + 24 - PANEL_GAP)
+    body = [_text(24, 24, "What became of each answer", "title")]
+    legend, y = _swatch_legend(50, left, width - 24)
+    body += legend
+    head_y = y + 30
+    top = head_y + 18
+    for p, lang in enumerate(langs):
+        x0 = left + p * (BAR_W + PANEL_GAP)
+        body.append(_text(x0, head_y, f"{LANGUAGE_NAMES[lang]}, headline set {sets[lang]}", "t"))
+        for i, model in enumerate(order):
+            cy = top + i * BAR_ROW + BAR_ROW / 2
+            if p == 0:
+                body.append(_text(left - 12, cy, model, "t", "end"))
+            row = rows.get((model, lang))
+            if row is None:
+                continue
+            x = x0
+            for name, label in outcomes.OUTCOMES:
+                share = row["shares"][name]
+                w = share * BAR_W
+                if w >= SEG_GAP + 0.5:
+                    tip = f"{model}, {LANGUAGE_NAMES[lang]}: {label} {share:.3f}"
+                    body.append(
+                        f'<rect class="seg {name}" x="{_n(x)}" y="{_n(cy - BAR_H / 2)}" '
+                        f'width="{_n(w - SEG_GAP)}" height="{BAR_H}" rx="2" '
+                        f"data-model={quoteattr(model)} data-lang={quoteattr(lang)} "
+                        f'data-outcome="{name}" data-value="{float(share)!r}">'
+                        f"<title>{escape(tip)}</title></rect>"
+                    )
+                x += w
+        bottom = top + len(order) * BAR_ROW
+        for tick in (0, 0.5, 1):
+            body.append(_text(x0 + tick * BAR_W, bottom + 12, f"{tick:g}", "tick", "middle"))
+    bottom = top + len(order) * BAR_ROW
+    body.append(
+        _text(
+            left,
+            bottom + 36,
+            "Share of answers, mean over the five headline suites; Pass is the headline",
+            "note",
+        )
+    )
+    desc = (
+        f"Per model and language ({_names(langs)}), the shares of the answers that passed, broke "
+        "a rule, missed a length, gave no usable answer, were cut off at the token budget, failed "
+        f"as a call or were refused; {len(order)} models in the headline chart's order."
+    )
+    return _document(
+        width, bottom + 52, "denckring-bench outcomes per model", desc, body, theme, OUTCOME_ROLES
+    )
+
+
 def draw(headlines: Rows, answers: Rows, theme: Theme = "auto") -> dict[str, str]:
-    """The three charts by file name, in `theme` ("auto" follows the viewer's colour scheme;
+    """The three charts drawn from any rows by file name (the outcome chart is `draw_all`'s), in
+    `theme` ("auto" follows the viewer's colour scheme;
     "light" and "dark" fix the colours and carry no media query)."""
     order = model_order(headlines)
     return {
@@ -486,12 +595,17 @@ def variant_name(name: str, theme: Theme) -> str:
 
 
 def draw_all(headlines: Rows, answers: Rows) -> dict[str, str]:
-    """The three charts in all three themes (nine files)."""
-    return {
+    """The three charts and the outcome chart (R216) in all three themes (twelve files). The
+    outcome chart needs every headline suite's answers, which `outcomes.breakdown` checks against
+    the headline: a published dataset has them."""
+    drawn = {
         variant_name(name, theme): svg
         for theme in THEMES
         for name, svg in draw(headlines, answers, theme).items()
     }
+    for theme in THEMES:
+        drawn[variant_name(OUTCOMES_FILE, theme)] = outcome_chart(headlines, answers, theme)
+    return drawn
 
 
 def _read_jsonl(path: Path) -> Rows:

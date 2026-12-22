@@ -20,6 +20,7 @@ judges another model, and the same answer always gets the same verdict.
 Twelve models, both languages, 13,104 graded answers. Every answer, its verdict and the raw
 result files are published as a dataset:
 [dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
+The [technical report](docs/report.md) describes the method, the results and their limits.
 
 ## One task, two answers
 
@@ -86,8 +87,22 @@ And how attention holds as the text gets longer: the same two forbidden letters 
   <img alt="Lipograms at length: strict pass rate by target word count" src="docs/img/lipogram-length-light.svg">
 </picture>
 
-The 32000-token budget binds some models (gpt-oss cuts off about a third of its answers), and
-the two strongest models are close to the ceiling: the headline is near saturation for them.
+What became of each answer: every answer has exactly one outcome, and the blue Pass segment is
+the headline.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/outcomes-dark.svg">
+  <img alt="Share of each outcome per model, English and German: pass, rule broken, length missed, no usable answer, truncated, call failed, refused" src="docs/img/outcomes-light.svg">
+</picture>
+
+Most low scores are rules broken in answers that were given, mostly a forbidden letter: Sonnet,
+GPT-6 Luna and Gemma 4 lose almost nothing to anything else; Haiku also loses 7-11 points to the
+token budget, and Mistral Small 4 12 points of German to unusable answers. Three models lose most of their gap elsewhere: Qwen 3.8 gives no usable answer to about half the
+prompts (and those are mostly the hardest suites'), gpt-oss runs out of its 32000 tokens on about
+a third and Ollama stops another tenth, and Qwen4 runs out of tokens on a fifth to a third. The
+tables are in the dataset card and `denckring-bench analyse` prints them; the
+[technical report](docs/report.md) discusses them. The two strongest models are close to the
+ceiling: the headline is near saturation for them.
 Per-suite intervals, the protocol and how to reproduce every cell are in the
 [dataset card](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 

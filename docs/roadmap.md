@@ -247,7 +247,9 @@ release may end.
   `APIConnectionError` that wraps a stream cut mid-body to a model-call error, as before (R55).
   The `.envrc` `huggingface/token` entry is read-only: a future upload needs a write token there.
 - Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
-- Short technical report or preprint.
+- Short technical report: `docs/report.md` (2026-12-22), with the outcome breakdown (R216,
+  `denckring-bench analyse`) and the Artificial Analysis index beside the headlines. A preprint
+  is open.
 - Optionally German and French, which denckring supports.
 
 ## Operations notes for whoever continues

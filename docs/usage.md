@@ -328,13 +328,32 @@ uv run denckring-bench charts results-dataset --out docs/img
 - `suites.svg`: strict pass@1 per model and suite, one heatmap per language.
 - `lipogram-length.svg`: the `lipograms-length` pass rate at 75, 150, 300 and 600 words, one
   panel per model.
+- `outcomes.svg`: what became of each answer (R216), one stacked bar per model and language;
+  `analyse` below prints the same numbers as tables.
 
 Each comes in three files. `NAME.svg` follows the viewer's colour scheme and is transparent.
 `NAME-light.svg` and `NAME-dark.svg` are fixed and sit on an opaque rounded surface (white or
 `#191919`), so they read on any page; the README picks one by GitHub's theme with a `<picture>`
-element. `export` writes all nine files to `images/`, the same bytes `charts` writes, and the
+element. `export` writes all twelve files to `images/`, the same bytes `charts` writes, and the
 dataset card embeds `images/headline-light.svg`. The SVG is written by the bench itself, with no
 plotting library; the files in `--out` are overwritten and nothing else there is touched.
+
+## What became of each answer
+
+`analyse` explains a dataset's headlines from its own rows (spec R216):
+
+```bash
+uv run denckring-bench analyse results-dataset \
+    --external docs/report/artificial-analysis-2026-12-22.toml
+```
+
+It prints Markdown, per language: the share of each outcome per model (pass, rule broken, length
+missed, no usable answer, truncated at the token budget, call failed, refused; each answer has
+exactly one, and the Pass column is the headline), with "Pass of graded", the pass share among the
+answers that were graded, which explains a score and is never one; then the three most broken
+rules per model. `--external` adds a TOML file of another benchmark's published scores beside the
+headlines, each with the variant its source measured, and a `*` where that is not the bench's
+reasoning level. Nothing is written; `outcomes.svg` (above) draws the same shares.
 
 ## German
 

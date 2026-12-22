@@ -70,6 +70,20 @@ equal-weight mean of the five suites, with a 95% bootstrap interval; each suite'
 ![Headline per model and language](images/headline-light.svg)
 
 ${tables}
+## What became of each answer
+
+Every answer of a headline suite has exactly one outcome, read from its row in `answers.jsonl`
+in this order: a strict pass; refused; the call failed (`error`); cut off at the token budget
+(`truncated`); no usable answer (nothing extracted, or several candidate answers); the checker
+passed but a stated length was missed; otherwise a rule of the task was broken. Each share is the
+mean over the five suites with the headline's weights, so the Pass column is the headline and a
+row adds up to 1. "Pass of graded" is the pass share among the answers that were graded (pass,
+rule broken, length missed): it shows how a model does when it does answer, but a model may
+answer mostly the easier instances, so it is no score.
+
+![Outcomes per model and language](images/outcomes-light.svg)
+
+${outcome_tables}
 ## Files
 
 - `answers.jsonl`: one line per answer (${answer_count} lines). Fields: `model_id`,
@@ -89,7 +103,7 @@ ${tables}
   and `aggregates` are JSON strings.
 - `headlines.jsonl`: one line per model and language, with the headline, its interval and the
   pooled suites (`suite`, `fingerprint`, `units`, `strict_pass_at_1`, `low`, `high`, `seeds`).
-- `images/`: three charts (`headline`, `suites`, `lipogram-length`), each in an auto file
+- `images/`: four charts (`headline`, `suites`, `lipogram-length`, `outcomes`), each in an auto file
   (`NAME.svg`, which follows the viewer's colour scheme), a light file (`NAME-light.svg`) and a
   dark file (`NAME-dark.svg`), drawn from the rows of this dataset by `denckring-bench charts`.
 - `raw/`: the result files of the bench byte for byte, as `runs.jsonl` names them.

@@ -97,6 +97,12 @@ RUN...` (`export.py`, card text in `data/results-card.md`, canary `export.CANARY
 that pool, clean and on protocol, under the current headline sets. Its charts are
 `charts.py` (hand-written SVG, R212); the README's copies in `docs/img/` are drawn by
 `denckring-bench charts DATASET --out docs/img` from the published export, never edited by hand.
+What became of each answer (R216) is `outcomes.py`: one outcome per answer, shares whose pass
+column must equal the headline, drawn as `outcomes.svg` and printed by `denckring-bench analyse`,
+which with `--external` sets published scores of other benchmarks (`external.py`, files under
+`docs/report/`) beside the headlines without combining them. The technical report is
+`docs/report.md`; its tables are `analyse`'s output on the published export, so refresh them when
+the dataset changes.
 The project names its author only by the handle `senzelden` (R213); `tests/test_hygiene.py`
 holds tracked files to no local paths and no e-mail addresses. CI is `.github/workflows/ci.yml`. The dataset is
 `dsenzel/denckring-bench-results` on Hugging Face (`HF_TOKEN` from `.envrc`); each upload and any

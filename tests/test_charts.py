@@ -313,8 +313,13 @@ def test_fixed_themes_have_no_media_query_and_their_own_inks() -> None:
     assert "@media (prefers-color-scheme: dark)" in charts.draw(_heads(), _answers())["suites.svg"]
 
 
-def test_draw_all_names_nine_files() -> None:
-    names = set(charts.draw_all(_heads(), _answers()))
+def test_the_three_charts_have_three_theme_files_each() -> None:
+    # draw_all adds the outcome chart (tests/test_outcomes.py), which needs every suite's answers
+    names = {
+        charts.variant_name(name, theme)
+        for theme in charts.THEMES
+        for name in charts.draw(_heads(), _answers(), theme)
+    }
     assert len(names) == 9 and "headline-dark.svg" in names and "lipogram-length-light.svg" in names
 
 

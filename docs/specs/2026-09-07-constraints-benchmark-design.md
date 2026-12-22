@@ -2750,6 +2750,29 @@ colours as literal values rather than CSS custom properties, which some viewers 
 image tools) ignore and drew every mark black; the automatic theme keeps its dark-mode override.
 German marks are diamonds and English marks circles, so the two languages differ without colour.
 
+**What became of each answer (R216, added 2026-12-22).** Decided by the user on 2026-12-22, to
+explain the ranking from the published rows. Each answer of a headline suite has exactly one
+outcome (`outcomes.outcome_of`), the first that matches, in this order: a strict pass, refused,
+the call failed (`error`), cut off at the token budget (`truncated`), no usable answer (nothing
+extracted or several candidates: extraction status `empty`, `ambiguous` or none), the checker
+passed but a stated length was missed, otherwise a broken rule. The cause comes before its
+symptom: an answer cut off at the budget is usually also empty and counts as truncated. A
+model's share of each outcome is the mean over the headline's suites with the headline's equal
+weights, so the pass share is the headline and a row adds up to 1; `outcomes.breakdown` refuses
+rows whose pass share is not the published headline, so the table cannot disagree with it. "Pass
+of graded" (the pass share among the answers that were graded: pass, rule broken, length missed,
+averaged over the suites) shows how a model does when it answers; a model may answer mostly the
+easier instances, so it is an explanation and never a score. `denckring-bench analyse DATASET`
+prints the outcome table and the three most broken rules per model and language;
+`charts.outcome_chart` draws the shares (`outcomes.svg`, one of `draw_all`'s files), its seven
+fills the reference categorical palette's first seven slots in stack order, validated as
+adjacent pairs in both modes; the dataset card carries both. Published scores of other
+benchmarks (`--external FILE`, `external.py`) are printed beside the headlines, each with the
+variant its source measured and whether that is the bench's reasoning level, and never combined
+with the bench's numbers: with the few models a source covers at a matching level, no
+correlation is computed. The scores read on 2026-12-22 are in
+`docs/report/artificial-analysis-2026-12-22.toml`.
+
 **The public repository (R213, added 2026-12-09).** The user decided on 2026-12-09 that the
 project names its author by the handle `senzelden` everywhere (package metadata, citation, card),
 with no full name or e-mail in tracked files; commit identities stay as they are. The repository

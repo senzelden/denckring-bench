@@ -11,7 +11,7 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from denckring_bench import charts, headline, pooling, templates, upstream
+from denckring_bench import charts, headline, outcomes, pooling, templates, upstream
 from denckring_bench.manifest import (
     InstanceRecord,
     RunResult,
@@ -298,10 +298,16 @@ def _listed(items: list[str]) -> str:
 
 def card(dataset: Dataset) -> str:
     """The dataset card (README.md, spec D21 R209): `data/results-card.md` with the counts, the
-    headline tables (one per language) and the bench commits filled in."""
+    headline tables and the outcome tables (R216, one each per language) and the bench commits
+    filled in."""
     langs = sorted({row["lang"] for row in dataset.headlines})
     tables = "\n".join(
         _table(lang, [row for row in dataset.headlines if row["lang"] == lang]) for lang in langs
+    )
+    order = charts.model_order(dataset.headlines)
+    shares = outcomes.breakdown(dataset.headlines, dataset.answers)
+    outcome_tables = "\n".join(
+        f"### {lang}\n\n" + outcomes.table(lang, shares, order) for lang in langs
     )
     commits = sorted({run["bench_commit"] for run in dataset.runs})
     levels = sorted({run["reasoning"] or "-" for run in dataset.runs})
@@ -319,6 +325,7 @@ def card(dataset: Dataset) -> str:
         run_count=len(dataset.runs),
         held=held,
         tables=tables,
+        outcome_tables=outcome_tables,
         commits=", ".join(f"`{c}`" for c in commits),
         export_commit=dataset.export_commit,
         canary=CANARY,

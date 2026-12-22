@@ -23,6 +23,8 @@ from denckring_bench import (
 )
 from denckring_bench import charts as charting
 from denckring_bench import export as exporting
+from denckring_bench import external as externals
+from denckring_bench import outcomes as outcoming
 from denckring_bench import rescore as rescoring
 from denckring_bench.chronograms import RUNGS, NoChronogramDraw
 from denckring_bench.composition import COMPOSE_SIZES, NoComposite
@@ -1616,14 +1618,43 @@ def export_command(
     )
 
 
+@app.command(name="analyse")
+def analyse_command(
+    dataset: Annotated[Path, typer.Argument(help="An exported dataset directory.")],
+    external: Annotated[
+        Path | None,
+        typer.Option(help="A TOML file of published scores to print beside the headlines."),
+    ] = None,
+) -> None:
+    """Print what became of each answer (spec R216): per language, the outcome shares per model
+    (the Pass column is the headline), the most broken rules, and with --external the published
+    scores of another benchmark beside the headlines. Markdown on stdout; nothing is written."""
+    try:
+        headlines, answers_rows = charting.read(dataset)
+        order = charting.model_order(headlines)
+        shares = outcoming.breakdown(headlines, answers_rows)
+        rules = outcoming.broken_rules(headlines, answers_rows)
+        scores = externals.load(external) if external is not None else None
+    except (OSError, ValueError, KeyError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(2) from error
+    langs = [lang for lang in charting.LANGUAGES if any(h["lang"] == lang for h in headlines)]
+    for lang in langs:
+        name = charting.LANGUAGE_NAMES[lang]
+        typer.echo(f"## {name}: outcomes\n\n{outcoming.table(lang, shares, order)}")
+        typer.echo(f"## {name}: most broken rules\n\n{outcoming.rules_table(lang, rules, order)}")
+    if scores is not None:
+        typer.echo(f"## Published scores\n\n{externals.table(scores, headlines, order)}")
+
+
 @app.command(name="charts")
 def charts_command(
     dataset: Annotated[Path, typer.Argument(help="An exported dataset directory.")],
-    out: Annotated[Path, typer.Option(help="Write the three SVG files into this directory.")],
+    out: Annotated[Path, typer.Option(help="Write the chart files into this directory.")],
 ) -> None:
-    """Draw the three charts of a dataset's own rows (spec D21, R212): the headline per model, the
-    suite heatmap and the lipogram length ladder. Only those three files in `--out` are written or
-    overwritten."""
+    """Draw the charts of a dataset's own rows (spec D21, R212, R216): the headline per model, the
+    suite heatmap, the lipogram length ladder and the outcomes, each in three themes. Only those
+    files in `--out` are written or overwritten."""
     try:
         headlines, answers_rows = charting.read(dataset)
         drawn = charting.draw_all(headlines, answers_rows)

@@ -1,0 +1,83 @@
+# Published scores of the twelve models (spec R216), read from artificialanalysis.ai on
+# 2026-12-22, each value from the model's own page, read twice independently. A score the page
+# did not show is left out. `*_same_level` is true only when the page's variant is the reasoning
+# level the bench ran (`high`; `medium` for qwen3.8). Print beside the headlines with
+# `denckring-bench analyse DATASET --external docs/report/artificial-analysis-2026-12-22.toml`.
+
+[source]
+name = "Artificial Analysis Intelligence Index"
+version = "v5.1"
+accessed = "2026-12-22"
+note = "IFBench is no longer part of the index (v5.1); the pages show it only for older models."
+
+[[model]]
+model_id = "gemini-3.1-flash-lite"
+url = "https://artificialanalysis.ai/models/gemini-3-1-flash-lite-preview"
+ifbench = 77.2
+
+[[model]]
+model_id = "inkling-2-mini:latest"
+url = "https://artificialanalysis.ai/models/inkling-2-mini"
+index = 19
+
+[[model]]
+model_id = "mistral-5-0-flash"
+url = "https://artificialanalysis.ai/models/mistral-5-0-flash"
+index = 37
+index_variant = "Max"
+
+[[model]]
+model_id = "mistral-5-0-nano"
+url = "https://artificialanalysis.ai/models/mistral-5-0-nano"
+index = 33
+index_variant = "Max"
+
+[[model]]
+model_id = "claude-sonnet-5-5"
+url = "https://artificialanalysis.ai/models/claude-sonnet-5-5"
+index = 38
+index_variant = "High"
+index_same_level = true
+
+[[model]]
+model_id = "gpt-oss:20b"
+url = "https://artificialanalysis.ai/models/gpt-oss-20b"
+ifbench = 65.1
+ifbench_variant = "High"
+ifbench_same_level = true
+
+[[model]]
+model_id = "qwen3.8:27b"
+url = "https://artificialanalysis.ai/models/qwen3-8-27b"
+
+[[model]]
+model_id = "claude-haiku-5-5"
+url = "https://artificialanalysis.ai/models/claude-haiku-5-5"
+index = 26
+index_variant = "High"
+index_same_level = true
+
+[[model]]
+model_id = "qwen4:35b-a3b"
+url = "https://artificialanalysis.ai/models/qwen4-35b-a3b"
+index = 24
+index_variant = "Xhigh"
+
+[[model]]
+model_id = "gpt-6-luna"
+url = "https://artificialanalysis.ai/models/gpt-6-luna"
+index = 19
+index_variant = "High"
+index_same_level = true
+
+[[model]]
+model_id = "mistral-small-2603"
+url = "https://artificialanalysis.ai/models/mistral-small-4"
+ifbench = 48.2
+ifbench_variant = "Reasoning"
+
+[[model]]
+model_id = "gemma4:e4b-it-q4_K_M"
+url = "https://artificialanalysis.ai/models/gemma-4-e4b"
+ifbench = 44.2
+ifbench_variant = "Reasoning"
