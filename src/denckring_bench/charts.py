@@ -517,6 +517,13 @@ def _swatch_legend(y: float, left: float, width: float) -> tuple[list[str], floa
     return parts, y
 
 
+def _count(headlines: Rows) -> str:
+    """The number of suites per headline row, as words if all rows agree ("five")."""
+    counts = sorted({len(row["suites"]) for row in headlines})
+    words = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six"}
+    return " or ".join(words.get(n, str(n)) for n in counts)
+
+
 def outcome_chart(headlines: Rows, answers: Rows, theme: Theme = "auto") -> str:
     """What became of each answer (R216): per model and language, a bar of the outcome shares,
     each the mean over the headline's suites; the `pass` segment is the headline."""
@@ -563,7 +570,8 @@ def outcome_chart(headlines: Rows, answers: Rows, theme: Theme = "auto") -> str:
         _text(
             left,
             bottom + 36,
-            "Share of answers, mean over the five headline suites; Pass is the headline",
+            f"Share of answers, mean over the {_count(headlines)} headline suites; "
+            "Pass is the headline",
             "note",
         )
     )

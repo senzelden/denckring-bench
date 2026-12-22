@@ -97,6 +97,9 @@ def test_each_outcome_is_read_from_its_fields(outcome: str) -> None:
         # the cause before its symptom: a truncated answer is usually also empty
         ({"truncated": True, "extraction_status": "empty"}, "truncated"),
         ({"error": "x", "extraction_status": None}, "call_error"),
+        ({"error": "x", "truncated": True}, "call_error"),
+        ({"passed": True, "extraction_status": "empty"}, "no_answer"),
+        ({"passed": True, "truncated": True}, "truncated"),
         ({"refused": True, "error": "x", "truncated": True}, "refused"),
         ({"extraction_status": "ambiguous"}, "no_answer"),
         ({"extraction_status": None}, "no_answer"),
@@ -178,8 +181,9 @@ def test_broken_rules_count_each_rule_once_per_answer_with_ties_by_name() -> Non
         _answer("m", "en", "t", "rule_broken", violation_rules=["a"]),
         _answer("m", "en", "other-suite", "rule_broken", violation_rules=["z"]),
         _answer("m", "en", "s", "truncated", violation_rules=["z"]),
+        _answer("m", "en", "s", "rule_broken", violation_rules=["z"], is_control=True),
+        _answer("m", "en", "s", "rule_broken", violation_rules=["z"], reasoning="low"),
     ]
-    heads[0]["mean"] = 0.5  # 1 of 4 in s, 1 of 2 in t
     (row,) = outcomes.broken_rules(heads, rows, top=2)
     assert row["broken"] == 3
     assert row["rules"] == [("a", 2 / 3), ("b", 1 / 3)]
@@ -239,6 +243,11 @@ def test_the_chart_colours_are_literal_with_a_dark_override_and_the_order_is_r21
     for theme in ("light", "dark"):
         fixed = charts.outcome_chart(heads, rows, theme)
         assert "@media" not in fixed
+
+
+def test_the_chart_footnote_counts_the_suites_of_the_rows() -> None:
+    heads, rows = _standard()
+    assert "mean over the two headline suites" in charts.outcome_chart(heads, rows)
 
 
 def test_the_chart_is_deterministic_xml_with_one_decimal_coordinates() -> None:
@@ -302,6 +311,9 @@ def test_published_scores_sit_beside_the_headlines_and_mark_another_level(tmp_pa
         _TOML + '\n[[model]]\nmodel_id = "alpha"\nurl = "u"\n',
         _TOML.replace('note = "A note."', 'note = "A note."\nextra = 1'),
         _TOML.replace("index = 38", 'index = "high"'),
+        # a level match must name the level it matches, and have a score
+        _TOML.replace('index_variant = "High"\n', ""),
+        _TOML + "ifbench_same_level = true\n",
     ],
 )
 def test_a_malformed_scores_file_is_refused(tmp_path: Path, text: str) -> None:

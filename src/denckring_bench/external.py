@@ -7,7 +7,7 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Source(BaseModel):
@@ -32,6 +32,18 @@ class Score(BaseModel):
     #: names no level).
     index_same_level: bool = False
     ifbench_same_level: bool = False
+
+    @model_validator(mode="after")
+    def _a_level_match_names_its_level(self) -> "Score":
+        for what, value, variant, same in (
+            ("index", self.index, self.index_variant, self.index_same_level),
+            ("ifbench", self.ifbench, self.ifbench_variant, self.ifbench_same_level),
+        ):
+            if same and (value is None or not variant):
+                raise ValueError(
+                    f"{self.model_id}: {what}_same_level needs a {what} and its variant"
+                )
+        return self
 
 
 class External(BaseModel):

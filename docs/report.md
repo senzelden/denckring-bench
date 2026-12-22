@@ -9,7 +9,7 @@ denckring-bench asks language models for texts under formal writing rules (lipog
 univocalics, letter banks, acrostics, chronograms) and grades every answer with the deterministic
 checkers of the [denckring](https://pypi.org/project/denckring/) library. No model judges another
 model, and the same answer always gets the same verdict. Twelve models were run under one
-protocol on five headline suites, in English and in German: 13,104 graded answers, all published
+protocol on five headline suites, in English and in German: 13,104 answers, all published
 with their verdicts and the raw result files as the dataset
 [dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 

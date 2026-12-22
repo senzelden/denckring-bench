@@ -17,7 +17,7 @@ judges another model, and the same answer always gets the same verdict.
   <img alt="Headline score per model, English and German, with 95% intervals" src="docs/img/headline-light.svg">
 </picture>
 
-Twelve models, both languages, 13,104 graded answers. Every answer, its verdict and the raw
+Twelve models, both languages, 13,104 answers. Every answer, its verdict and the raw
 result files are published as a dataset:
 [dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 The [technical report](docs/report.md) describes the method, the results and their limits.
