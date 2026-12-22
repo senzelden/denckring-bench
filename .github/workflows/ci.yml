@@ -44,26 +44,18 @@ jobs:
       - run: uv run mypy --strict src tests
 
   test:
-    # The suite on every supported Python, and on macOS and Windows once, because paths
-    # and line endings are where a pure-Python package breaks first. macOS is advisory: when
-    # GitHub has no macOS runner the job is cancelled unrun, which must not fail the run. A real
-    # macOS failure still shows as a red job; read it, since the run stays green.
+    # The suite on every supported Python, and on Windows once, because paths and line endings
+    # are where a pure-Python package breaks first. macOS runs in macos.yml, apart from this
+    # workflow (see there).
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13", "3.14"]
-        advisory: [false]
         include:
-          - os: macos-latest
-            python: "3.13"
-            advisory: true
           - os: windows-latest
             python: "3.13"
-            advisory: false
-    name: test (${{ matrix.os }}, ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.advisory }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
