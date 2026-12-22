@@ -551,6 +551,17 @@ def test_a_stream_cut_mid_body_is_a_model_call_error() -> None:
     assert isinstance(info.value.__cause__, httpx.RemoteProtocolError)
 
 
+def test_a_connection_error_opening_the_request_stays_the_sdks() -> None:
+    """Only a cut after the stream opened is relabelled; the SDK's own connection error (after
+    its retries) is still recorded as an `anthropic.APIError` (R54)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("no route to host")
+
+    with pytest.raises(anthropic.APIConnectionError):
+        _wire_model(handler).complete("p", params=SamplingParams())
+
+
 def test_an_api_error_event_is_the_sdks_api_error() -> None:
     error = {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
 

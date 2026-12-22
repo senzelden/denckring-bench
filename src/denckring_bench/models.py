@@ -366,17 +366,25 @@ class AnthropicModel:
         """
         start = time.perf_counter()
         first: float | None = None
+        opened = False
         try:
             with self._stream(messages, params) as stream:
+                opened = True
                 for _ in stream:
                     first = time.perf_counter() - start
                     break
                 message = stream.get_final_message()
         except (httpx2.TransportError, httpx2.DecodingError) as exc:
-            # A connection lost mid-stream, or a body whose content-encoding breaks off,
-            # surfaces from the body iterator unwrapped (R55); the SDK wraps (and retries) only
-            # the errors of opening the request.
+            # A connection lost mid-stream, or a body whose content-encoding breaks off
+            # (R55). The SDK retries only the errors of opening the request.
             raise ModelCallError(f"{type(exc).__name__} while streaming: {exc}") from exc
+        except anthropic.APIConnectionError as exc:
+            # anthropic 2.x wraps the same mid-stream errors as an APIConnectionError; the
+            # transport error is its cause. An error of opening the request stays the SDK's.
+            cause = exc.__cause__
+            if not opened or not isinstance(cause, (httpx2.TransportError, httpx2.DecodingError)):
+                raise
+            raise ModelCallError(f"{type(cause).__name__} while streaming: {cause}") from cause
         except _REFUSED as exc:
             # R167, R170: a level the model does not take, a wrong model id or a bad key is the
             # same for every call, so the run stops; a spent credit balance stays this

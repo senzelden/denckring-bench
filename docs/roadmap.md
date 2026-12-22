@@ -243,10 +243,9 @@ release may end.
   history rewritten once to drop a personal `pass` entry path (`docs/history-rewrite.md` maps
   old commits to new), the GitHub repository recreated with the clean history, CI green on
   Linux, macOS and Windows, the dataset uploaded (export at `173ad40`). **Both public since
-  2026-12-11.** Open: the Anthropic SDK 2.x bump (Dependabot PR #2) wraps a stream cut
-  mid-body as `APIConnectionError`, which `models.py` does not yet map to a model-call error
-  (two tests in `tests/test_models.py`); Dependabot skips anthropic majors until it does. The
-  `.envrc` `huggingface/token` entry is read-only: a future upload needs a write token there.
+  2026-12-11.** The Anthropic SDK is on 2.x since 2026-12-22: `models.py` maps the
+  `APIConnectionError` that wraps a stream cut mid-body to a model-call error, as before (R55).
+  The `.envrc` `huggingface/token` entry is read-only: a future upload needs a write token there.
 - Integration with a common harness (Inspect AI or lm-eval-harness): after the first release.
 - Short technical report or preprint.
 - Optionally German and French, which denckring supports.
