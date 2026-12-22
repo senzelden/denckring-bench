@@ -398,7 +398,7 @@ def _sse_body(message: dict[str, Any]) -> str:
     reason, any stop details and the cumulative output tokens; `message_stop` ends it.
     """
     usage = message["usage"]
-    start = {
+    start: dict[str, Any] = {
         **message,
         "content": [],
         "stop_reason": None,
