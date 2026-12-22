@@ -135,6 +135,34 @@ These are readings of the published answers, not established causes.
   English, and Haiku 0.53 against 0.14; Gemini scores the same in both. Neither the choice of
   forbidden letters per language nor anything else explains this yet.
 
+### Beside other benchmarks
+
+Published scores of the same models, read from Artificial Analysis on 2026-12-22, set beside the
+headlines and never combined with them (`denckring-bench analyse DATASET --external
+docs/report/artificial-analysis-2026-12-22.toml`). Only models with a published value are listed.
+
+| Model | English | German | AA Intelligence Index v5.1 | IFBench |
+|---|---|---|---|---|
+| gemini-3.1-flash-lite | 0.906 | 0.887 | - | 77.2* |
+| inkling-2-mini | 0.883 | 0.854 | 19* | - |
+| mistral-5-0-flash | 0.812 | 0.700 | 37 (Max)* | - |
+| mistral-5-0-nano | 0.753 | 0.740 | 33 (Max)* | - |
+| claude-sonnet-5-5 | 0.434 | 0.543 | 38 (High) | - |
+| gpt-oss:20b | 0.500 | 0.375 | - | 65.1 (High) |
+| claude-haiku-5-5 | 0.251 | 0.391 | 26 (High) | - |
+| qwen4:35b-a3b | 0.172 | 0.239 | 24 (Xhigh)* | - |
+| gpt-6-luna | 0.197 | 0.210 | 19 (High) | - |
+| mistral-small-2603 | 0.230 | 0.110 | - | 48.2 (Reasoning)* |
+| gemma4:e4b | 0.082 | 0.094 | - | 44.2 (Reasoning)* |
+
+`*`: not at the reasoning level the bench ran, or the source names no level.
+
+General ability does not predict the score here: Inkling 2 Mini has GPT-6 Luna's index (19) and
+more than four times its score, and the two Mistral 5 models score well above Sonnet with no
+higher an index. The four models with an IFBench value come out in the same order here. Both are
+observations on a handful of models, not correlations; the
+[technical report](docs/report.md#5-beside-a-general-ability-index) has the details.
+
 ## What it measures
 
 The headline is the mean strict pass@1 over five suites. Strict means the answer passes the

@@ -173,6 +173,12 @@ correlation is computed (R216); the honest reading is that a model's general sta
 predict its score here, which is what a narrow benchmark should show, not yet proof of what it
 measures instead.
 
+The four models with an IFBench value (Gemini 3.1 Flash-Lite 77.2, gpt-oss 65.1, Mistral Small 4
+48.2, Gemma 4 44.2) come out in the same order here, in both languages (English 0.906, 0.500,
+0.230, 0.082). That fits the bench measuring instruction following more than general ability, but
+four models are no evidence of a correlation, and three of the four values are at another
+reasoning level than the bench ran.
+
 ## 6. Are the checkers right?
 
 The bench takes the checkers' verdicts as its premise, so their correctness bounds every number
