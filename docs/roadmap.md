@@ -1,6 +1,6 @@
 # Roadmap: from validation runs to a benchmark others can trust
 
-**Status as of 2026-12-08.** Living document: update it when an item lands or a decision is
+**Status as of 2026-12-25.** Living document: update it when an item lands or a decision is
 taken, and record decisions and results in the spec, which stays the binding authority
 (`docs/specs/2026-09-07-constraints-benchmark-design.md`). Each workstream below becomes its own
 dated plan in `docs/plans/` when work starts.
@@ -85,6 +85,26 @@ Mistral 5 Flash 0.812 and 0.700 ($6.15), Mistral 5 Nano 0.753 and 0.740 ($3.25),
 Qwen4 breaks the letter constraints and truncates most chronograms. Mistral's
 `finish_reason: "error"` is now retried (R214), and both Mistral matrices were rerun under it.
 
+**Pilot: Flint v1.1 and Muse Glimmer 1.5 (2026-12-23 to 2026-12-25).** Both local on Ollama
+0.40.25 at `high`, English, seed 1 only, the five headline suites, at bench `a582c41`.
+Flint (`hf.co/unsloth/flint-v1.1-GGUF:UD-Q4_K_XL`) takes `off` and `high`. Muse Glimmer 1.5
+needs a local Modelfile build, because Ollama 0.40.25 wires its prompt format only to
+safetensors imports: `FROM` unsloth's UD-Q4_K_XL weights, plus `RENDERER glimmer-1.5` and
+`PARSER glimmer`, as `muse-glimmer-1.5:30b-text`. Built that way it takes `low`, `medium` and
+`high`. Both models reason even at `off`, which stops a run (R181).
+
+Strict pass rates, seed 1, in the order constraints-hard, lipograms, length ladder, vigilance,
+chronogram:
+- Flint: 0.705, 0.944, 0.722, 0.861, 0.833. About 10,400 tokens per answer, 4 of 188 answers cut
+  off, 3 h 09 min.
+- Glimmer: 0.682, 0.667, 0.694, 0.444, 0.889. About 15,000 tokens per answer, 3 h 50 min a
+  suite on average.
+
+29 of Glimmer's 188 answers use the whole 32000-token budget and return nothing, most of them in
+vigilance (13 of 36) and constraints-hard (11 of 44). That bears on the parked 64000-token
+question. Full runs (seeds 2-3, German) are open: about 16 h for Flint and about 89 h for
+Glimmer on the local GPUs, or a rented GPU for Glimmer.
+
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
   the length ladder and vigilance. Turns is at the floor for every model.
@@ -149,9 +169,17 @@ Findings worth carrying forward, all on one seed and so provisional:
    with 0.0.0 ones (R202 had moved every fingerprint already). The protocol 2 matrix is done and
    gives headline "5" (2026-11-28; English only, R194); German headline "1" (2026-12-01, D20,
    R205) is recorded. Gemini 3.1 Flash-Lite and Inkling 2 Mini
-   are measured (2026-12-06); Qwen 3.8, Qwen4, Mistral 5 Flash and Nano (2026-12-21). Open: Gemini 3.8 Flash and Mistral Large (left out on cost), a
-   harder tier as the headline nears saturation, Kolibri (waits for Ollama
-   support), making the repository public. Hugging Face publishing waits for the release and the
+   are measured (2026-12-06); Qwen 3.8, Qwen4, Mistral 5 Flash and Nano (2026-12-21). Open (2026-12-25):
+   - Models: the Flint and Glimmer full runs (pilot above); Gemini 3.8 Flash, Mistral Large and
+     Opus 5.6 (left out on cost); the matched-level Anthropic runs proposed on 2026-12-22 (on
+     hold by the user); DeepSeek (API only); Kolibri (waits for Ollama support).
+   - A harder tier, now pressing: Inkling, Flint and Gemini 3.1 Flash-Lite are near the
+     ceiling.
+   - A `matrix` command that runs the whole protocol for one model, resumable and with time
+     windows, so outsiders can reproduce a headline without the batch scripts in `runs/`.
+   - A generic OpenAI-compatible backend with a configurable URL, for vLLM, llama.cpp server,
+     OpenRouter and DeepSeek.
+   The repository is public since 2026-12-11. Hugging Face publishing waits for the release and the
    user's yes. The user approved the R202 German supervocalic text on 2026-11-25, so no German text
    awaits review.
 
@@ -264,4 +292,6 @@ release may end.
   (`eval "$(direnv export bash)"`) and refuse to start if it is empty, because gpg-agent's idle
   expiry locks a key read per run midway through a batch. Seed 1 and `--max-tokens 32000` so far.
 - **Backups:** `runs/` holds every raw result and is git-ignored, so it is not on the GitHub
-  remote and a disk failure loses it. Back it up before spending more on runs.
+  remote. The published export on Hugging Face covers only the pooled protocol runs. The machine
+  has one disk, so a backup has to leave it: `tar -cf - runs | zstd -19 -T0` makes an archive of
+  about 13 MB (2026-12-25), and a SHA-256 of it is written beside it.
