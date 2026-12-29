@@ -102,8 +102,16 @@ chronogram:
 
 29 of Glimmer's 188 answers use the whole 32000-token budget and return nothing, most of them in
 vigilance (13 of 36) and constraints-hard (11 of 44). That bears on the parked 64000-token
-question. Full runs (seeds 2-3, German) are open: about 16 h for Flint and about 89 h for
-Glimmer on the local GPUs, or a rented GPU for Glimmer.
+question. The Glimmer full run (seeds 2-3, German) is open: about 89 h on the local GPUs, or a
+rented GPU.
+
+**Flint full run (2026-12-27 to 2026-12-29).** Seeds 2-3 in English and seeds 1-3 in German, in
+two night windows at bench `9118e64`. The five pilot runs were re-scored at that commit
+(`rescore`, R185: nothing moved), so all 30 runs pool. Headline "5" 0.805 (0.773-0.838), German
+"1" 0.696 (0.657-0.734): close behind Mistral 5 Flash (0.812, 0.700) and ahead of every other
+local model except Inkling. English per suite: constraints-hard 0.795, lipograms 0.926, length
+ladder 0.704, vigilance 0.815, chronogram 0.787. German: 0.646, 0.704, 0.565, 0.694, 0.870.
+Wall clock 19 h 42 min for the 30 runs.
 
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
@@ -170,7 +178,7 @@ Findings worth carrying forward, all on one seed and so provisional:
    gives headline "5" (2026-11-28; English only, R194); German headline "1" (2026-12-01, D20,
    R205) is recorded. Gemini 3.1 Flash-Lite and Inkling 2 Mini
    are measured (2026-12-06); Qwen 3.8, Qwen4, Mistral 5 Flash and Nano (2026-12-21). Open (2026-12-25):
-   - Models: the Flint and Glimmer full runs (pilot above); Gemini 3.8 Flash, Mistral Large and
+   - Models: the Glimmer full run (pilot above; Flint is done, 2026-12-29); Gemini 3.8 Flash, Mistral Large and
      Opus 5.6 (left out on cost); the matched-level Anthropic runs proposed on 2026-12-22 (on
      hold by the user); DeepSeek (API only); Kolibri (waits for Ollama support).
    - A harder tier, now pressing: Inkling, Flint and Gemini 3.1 Flash-Lite are near the
