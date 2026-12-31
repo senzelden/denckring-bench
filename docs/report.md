@@ -1,6 +1,6 @@
 # denckring-bench: can a language model obey a letter-level rule?
 
-*Technical report, 2026-12-22. Bench 0.1.0, protocol 2, English headline set "5", German
+*Technical report, 2026-12-22, results updated 2026-12-31. Bench 0.1.0, protocol 2, English headline set "5", German
 headline set "1". Author: senzelden.*
 
 ## Summary
@@ -8,8 +8,8 @@ headline set "1". Author: senzelden.*
 denckring-bench asks language models for texts under formal writing rules (lipograms,
 univocalics, letter banks, acrostics, chronograms) and grades every answer with the deterministic
 checkers of the [denckring](https://pypi.org/project/denckring/) library. No model judges another
-model, and the same answer always gets the same verdict. Twelve models were run under one
-protocol on five headline suites, in English and in German: 13,104 answers, all published
+model, and the same answer always gets the same verdict. Fourteen models were run under one
+protocol on five headline suites, in English and in German: 15,288 answers, all published
 with their verdicts and the raw result files as the dataset
 [dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 
@@ -68,7 +68,9 @@ bootstrap over units; each suite's is a 95% Wilson interval.
 | gemini-3.1-flash-lite | 0.906 (0.882-0.929) | 0.887 (0.859-0.913) |
 | inkling-2-mini (local, Ollama) | 0.883 (0.856-0.910) | 0.854 (0.824-0.884) |
 | mistral-5-0-flash | 0.812 (0.782-0.843) | 0.700 (0.664-0.736) |
+| flint-v1.1 UD-Q4_K_XL (local) | 0.805 (0.773-0.838) | 0.696 (0.657-0.734) |
 | mistral-5-0-nano | 0.753 (0.720-0.786) | 0.740 (0.705-0.774) |
+| muse-glimmer-1.5:30b-text (Ollama) | 0.640 (0.600-0.679) | 0.464 (0.422-0.506) |
 | claude-sonnet-5-5 | 0.434 (0.398-0.469) | 0.543 (0.504-0.581) |
 | gpt-oss:20b (local) | 0.500 (0.461-0.540) | 0.375 (0.335-0.416) |
 | qwen3.8:27b (local, `medium`) | 0.427 (0.390-0.463) | 0.344 (0.307-0.381) |
@@ -81,16 +83,17 @@ bootstrap over units; each suite's is a 95% Wilson interval.
 ![Headline per model and language](img/headline-light.svg)
 
 The suites differ sharply. `constraints-hard` is the easiest (every model passes at least 0.29
-of it), the chronogram the most separating: the four leaders pass 0.78-0.95, every other model
-except Sonnet (0.65-0.67) passes 0.34 or less, and five pass under 0.11. The letter bans
+of it), the chronogram the most separating: the four leaders and Flint pass 0.78-0.95, Glimmer passes
+0.78 in English and 0.44 in German, Sonnet 0.65-0.67, every other model 0.34 or less, and five
+pass under 0.11. The letter bans
 (`lipograms`, `lipograms-length`) carry most of the gap between the leaders and the Claude
 models: Sonnet passes 0.16 of the English lipograms, Gemini 0.99.
 
 ![Strict pass@1 per model and suite](img/suites-light.svg)
 
-Length costs every model. Pooled over all twelve models, the share of strict passes on the
-length ladder falls from 0.55 at 75 words to 0.41, 0.27 and 0.14 at 150, 300 and 600 words in
-English, and from 0.49 to 0.15 in German.
+Length costs every model. Pooled over all fourteen models, the share of strict passes on the
+length ladder falls from 0.59 at 75 words to 0.47, 0.32 and 0.17 at 150, 300 and 600 words in
+English, and from 0.53 to 0.16 in German.
 
 ![Lipograms at length](img/lipogram-length-light.svg)
 
@@ -112,7 +115,9 @@ English shares (German in the card):
 | gemini-3.1-flash-lite | 0.906 | 0.078 | 0.014 | 0.000 | 0.002 | 0.000 | 0.000 |
 | inkling-2-mini | 0.883 | 0.058 | 0.006 | 0.004 | 0.038 | 0.011 | 0.000 |
 | mistral-5-0-flash | 0.812 | 0.172 | 0.002 | 0.002 | 0.013 | 0.000 | 0.000 |
+| flint-v1.1 | 0.805 | 0.046 | 0.105 | 0.010 | 0.034 | 0.000 | 0.000 |
 | mistral-5-0-nano | 0.753 | 0.225 | 0.005 | 0.000 | 0.017 | 0.000 | 0.000 |
+| muse-glimmer-1.5:30b-text | 0.640 | 0.174 | 0.000 | 0.000 | 0.186 | 0.000 | 0.000 |
 | claude-sonnet-5-5 | 0.434 | 0.552 | 0.000 | 0.013 | 0.000 | 0.000 | 0.002 |
 | gpt-oss:20b | 0.500 | 0.070 | 0.020 | 0.000 | 0.313 | 0.097 | 0.000 |
 | qwen3.8:27b | 0.427 | 0.043 | 0.002 | 0.519 | 0.006 | 0.003 | 0.000 |
@@ -137,6 +142,10 @@ What this shows:
   pass 0.85 and 0.71. Its score measures the protocol's budget as much as the model.
 - **Qwen4 both breaks rules and truncates.** 22% and 36% truncated, and 60% and 39% broken
   rules: unlike Qwen 3.8, more room would not make it a leader.
+- **Glimmer and Flint lose in different places.** Muse Glimmer 1.5 truncates 19% (English) and
+  37% (German) of its answers and passes 0.79 and 0.75 of those graded, so the budget, not the
+  rule, separates it from the leaders. Flint seldom breaks a rule (5% and 6%) but misses a stated
+  length in 11% and 16%: its answers are often too short.
 - **Haiku loses a little to the budget.** 7% and 11% truncated, against 0% and 1% for Sonnet.
 - **Refusals do not matter.** No model has more than 0.009.
 
@@ -153,7 +162,9 @@ pages show it only for four older models.
 | gemini-3.1-flash-lite | 0.906 | 0.887 | - | 77.2* |
 | inkling-2-mini | 0.883 | 0.854 | 19* | - |
 | mistral-5-0-flash | 0.812 | 0.700 | 37 (Max)* | - |
+| flint-v1.1 | 0.805 | 0.696 | - | - |
 | mistral-5-0-nano | 0.753 | 0.740 | 33 (Max)* | - |
+| muse-glimmer-1.5:30b-text | 0.640 | 0.464 | - | - |
 | claude-sonnet-5-5 | 0.434 | 0.543 | 38 (High) | - |
 | gpt-oss:20b | 0.500 | 0.375 | - | 65.1 (High) |
 | qwen3.8:27b | 0.427 | 0.344 | - | - |
@@ -200,7 +211,7 @@ above.
   model's tokenizer makes hard. A critic can fairly say this measures a tokenizer artefact more
   than instruction-following in general; section 5 shows the scores do not follow general
   ability, but nothing yet shows they follow any other instruction-following measure.
-- **Serving shapes some scores.** For gpt-oss, Qwen 3.8 and Qwen4 the protocol's 32000-token
+- **Serving shapes some scores.** For gpt-oss, Qwen 3.8, Qwen4 and Muse Glimmer the protocol's 32000-token
   budget, Ollama and the quantised weights are part of the number (section 4). A different
   budget is a different measurement.
 - **Reasoning levels are the providers' own.** `high` maps to one setting per provider, and

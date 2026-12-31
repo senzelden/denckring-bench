@@ -17,7 +17,7 @@ judges another model, and the same answer always gets the same verdict.
   <img alt="Headline score per model, English and German, with 95% intervals" src="docs/img/headline-light.svg">
 </picture>
 
-Twelve models, both languages, 13,104 answers. Every answer, its verdict and the raw
+Fourteen models, both languages, 15,288 answers. Every answer, its verdict and the raw
 result files are published as a dataset:
 [dsenzel/denckring-bench-results](https://huggingface.co/datasets/dsenzel/denckring-bench-results).
 The [technical report](docs/report.md) describes the method, the results and their limits.
@@ -62,7 +62,9 @@ sort key (the mean of the two headlines), which also orders the charts.
 | gemini-3.1-flash-lite | 0.906 (0.882-0.929) | 0.887 (0.859-0.913) | 0.897 |
 | inkling-2-mini:latest (local, Ollama) | 0.883 (0.856-0.910) | 0.854 (0.824-0.884) | 0.869 |
 | mistral-5-0-flash | 0.812 (0.782-0.843) | 0.700 (0.664-0.736) | 0.756 |
+| hf.co/unsloth/flint-v1.1-GGUF:UD-Q4_K_XL (local, Ollama) | 0.805 (0.773-0.838) | 0.696 (0.657-0.734) | 0.751 |
 | mistral-5-0-nano | 0.753 (0.720-0.786) | 0.740 (0.705-0.774) | 0.747 |
+| muse-glimmer-1.5:30b-text (Ollama) | 0.640 (0.600-0.679) | 0.464 (0.422-0.506) | 0.552 |
 | claude-sonnet-5-5 | 0.434 (0.398-0.469) | 0.543 (0.504-0.581) | 0.488 |
 | gpt-oss:20b (local, Ollama) | 0.500 (0.461-0.540) | 0.375 (0.335-0.416) | 0.437 |
 | qwen3.8:27b (local, Ollama; reasoning `medium`) | 0.427 (0.390-0.463) | 0.344 (0.307-0.381) | 0.385 |
@@ -99,7 +101,9 @@ Most low scores are rules broken in answers that were given, mostly a forbidden 
 GPT-6 Luna and Gemma 4 lose almost nothing to anything else; Haiku also loses 7-11 points to the
 token budget, and Mistral Small 4 12 points of German to unusable answers. Three models lose most of their gap elsewhere: Qwen 3.8 gives no usable answer to about half the
 prompts (and those are mostly the hardest suites'), gpt-oss runs out of its 32000 tokens on about
-a third and Ollama stops another tenth, and Qwen4 runs out of tokens on a fifth to a third. The
+a third and Ollama stops another tenth, and Qwen4 runs out of tokens on a fifth to a third.
+Muse Glimmer 1.5 runs out of tokens on a fifth of its English and over a third of its German
+answers, and Flint misses a stated length in 11-16% of them. The
 tables are in the dataset card and `denckring-bench analyse` prints them; the
 [technical report](docs/report.md) discusses them. The two strongest models are close to the
 ceiling: the headline is near saturation for them.
