@@ -102,8 +102,7 @@ chronogram:
 
 29 of Glimmer's 188 answers use the whole 32000-token budget and return nothing, most of them in
 vigilance (13 of 36) and constraints-hard (11 of 44). That bears on the parked 64000-token
-question. The Glimmer full run (seeds 2-3, German) is open: about 89 h on the local GPUs, or a
-rented GPU.
+question. The Glimmer full run (seeds 2-3, German) followed on a rented GPU (below).
 
 **Flint full run (2026-12-27 to 2026-12-29).** Seeds 2-3 in English and seeds 1-3 in German, in
 two night windows at bench `9118e64`. The five pilot runs were re-scored at that commit
@@ -112,6 +111,19 @@ two night windows at bench `9118e64`. The five pilot runs were re-scored at that
 local model except Inkling. English per suite: constraints-hard 0.795, lipograms 0.926, length
 ladder 0.704, vigilance 0.815, chronogram 0.787. German: 0.646, 0.704, 0.565, 0.694, 0.870.
 Wall clock 19 h 42 min for the 30 runs.
+
+**Glimmer full run (2026-12-30 to 2026-12-31).** Seeds 2-3 in English and seeds 1-3 in German at
+bench `9118e64`, on a rented RTX PRO 6000 (Hugging Face Jobs, Ollama 0.40.25, eight suites at
+once with `OLLAMA_NUM_PARALLEL=8`). The pinned Hub GGUF was built into the same Ollama model as the
+local one (digest `9df6736b463a`), so the manifests match and the pilot's English seed-1 runs,
+re-scored at `9118e64` (R185: nothing moved), pool with them. English chronogram seed 2 is the
+single-stream speed test. Headline "5" 0.640 (0.600-0.679), German "1" 0.464 (0.422-0.506): below
+Mistral 5 Nano and ahead of gpt-oss in English; in German below Sonnet 5.5 and ahead of Haiku.
+English per suite: constraints-hard 0.652, lipograms 0.648, length ladder 0.602, vigilance 0.519,
+chronogram 0.778. German: 0.646, 0.343, 0.472, 0.417, 0.444. 300 of the 1092 answers use the whole
+32000-token budget (106 of 564 in English, 194 of 528 in German; German chronogram 57 of 108), so
+much of the gap is the budget, which bears on the parked 64000-token question. Fourteen and a half
+hours on the GPU, about $40, plus about $10 of set-up and speed tests.
 
 Findings worth carrying forward, all on one seed and so provisional:
 - Single-row tasks saturate for strong models (0.8–0.9); the separating suites are lipograms,
@@ -177,8 +189,9 @@ Findings worth carrying forward, all on one seed and so provisional:
    with 0.0.0 ones (R202 had moved every fingerprint already). The protocol 2 matrix is done and
    gives headline "5" (2026-11-28; English only, R194); German headline "1" (2026-12-01, D20,
    R205) is recorded. Gemini 3.1 Flash-Lite and Inkling 2 Mini
-   are measured (2026-12-06); Qwen 3.8, Qwen4, Mistral 5 Flash and Nano (2026-12-21). Open (2026-12-25):
-   - Models: the Glimmer full run (pilot above; Flint is done, 2026-12-29); Gemini 3.8 Flash, Mistral Large and
+   are measured (2026-12-06); Qwen 3.8, Qwen4, Mistral 5 Flash and Nano (2026-12-21); Flint v1.1 (2026-12-29) and Muse
+   Glimmer 1.5 (2026-12-31). Open (2026-12-31):
+   - Models: Gemini 3.8 Flash, Mistral Large and
      Opus 5.6 (left out on cost); the matched-level Anthropic runs proposed on 2026-12-22 (on
      hold by the user); DeepSeek (API only); Kolibri (waits for Ollama support).
    - A harder tier, now pressing: Inkling, Flint and Gemini 3.1 Flash-Lite are near the
